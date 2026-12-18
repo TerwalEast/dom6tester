@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>选择战役</title>
+  <link rel="stylesheet" href="app.css">
+  <script defer src="app.js"></script>
+  <link rel="stylesheet" href="combat_review.css">
+  <script defer src="combat_review.js"></script>
+  <script defer src="codex-icons.js"></script>
+  <script defer src="codex-help.js"></script>
+  <script defer src="armory.js"></script>
+  <script defer src="codex.js"></script>
+  <script defer src="views.js"></script>
+  <script defer src="roster.js"></script>
+  <link rel="stylesheet" href="research.css">
+  <script defer src="research.js"></script>
+  <link rel="stylesheet" href="archive.css">
+  <script defer src="archive.js"></script>
+  <link rel="stylesheet" href="pretenders.css">
+  <script defer src="pretenders.js"></script>
+  <link rel="stylesheet" href="tracking.css">
+  <script defer src="tracking_metrics.js"></script>
+  <script defer src="tracking.js"></script>
+  <link rel="stylesheet" href="crosspaths.css">
+  <script defer src="crosspaths.js"></script>
+  <link rel="stylesheet" href="codex.css">
+</head>
+<body class="welcome">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <defs>
+  <symbol id="codex-seal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m12 1 2.5 8.5L23 12l-8.5 2.5L12 23l-2.5-8.5L1 12l8.5-2.5Z M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/></symbol>
+  <symbol id="crown" viewBox="0 0 24 24"><path d="M3 7l5 5 4-8 4 8 5-5-2 11H5zM5 15h14M5 21h14"/><circle cx="12" cy="3" r="1"/><circle cx="3" cy="6" r="1"/><circle cx="21" cy="6" r="1"/></symbol>
+  <symbol id="volumes" viewBox="0 0 24 24"><path d="M2 4h5v17H2zM7 2h5v19H7zM13 5l5-1 4 16-5 1zM2 8h5m0-2h5M2 17h10m2-8 5-1m-3 9 5-1"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 8C9 5 5 5 2 5v14c4 0 7 0 10 2 3-2 6-2 10-2V5c-3 0-7 0-10 3v13M5 9l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1M12 1v3"/></symbol>
+  <symbol id="school-conj" viewBox="0 0 24 24"><path d="M3 16 12 2l9 14zM12 10v12M8 19l4 3 4-3"/><circle cx="12" cy="11" r="2"/></symbol>
+  <symbol id="school-alt" viewBox="0 0 24 24"><path d="M5 15a8 8 0 0 1 11-10l3 2m0-5v5h-5M19 9a8 8 0 0 1-11 10l-3-2m0 5v-5h5M12 9l2 3-2 3-2-3z"/></symbol>
+  <symbol id="school-evo" viewBox="0 0 24 24"><path d="m12 1 2 7 6-4-4 6 7 2-7 2 4 6-6-4-2 7-2-7-6 4 4-6-7-2 7-2-4-6 6 4z"/></symbol>
+  <symbol id="school-cons" viewBox="0 0 24 24"><path d="m3 8 4-5h10l4 5-9 13zM3 8h18M7 3l3 5 2 13 2-13 3-5M4 21h16"/></symbol>
+  <symbol id="school-enc" viewBox="0 0 24 24"><path d="M12 2 20 7v10l-8 5-8-5V7zM12 5l2 5 4 2-4 2-2 5-2-5-4-2 4-2z"/></symbol>
+  <symbol id="school-thau" viewBox="0 0 24 24"><path d="M1 12q11-13 22 0Q12 25 1 12Zm11-10v2m0 16v2M4 4l2 2m12 0 2-2"/><circle cx="12" cy="12" r="3.5"/></symbol>
+  <symbol id="school-blood" viewBox="0 0 24 24"><path d="M12 2C9 8 5 11 5 15a7 7 0 0 0 14 0c0-4-4-7-7-13ZM8 15q0 3 3 4"/></symbol>
+  <linearGradient id="leaf" x2="0" y2="1"><stop stop-color="#ffe399"/><stop offset=".5" stop-color="#e9b869"/><stop offset="1" stop-color="#a06934"/></linearGradient>
+  <path id="ray" d="M50 1 53 22 50 28 47 22Z M50 70 53 78 50 99 47 78Z"/>
+  <g id="rays"><use href="#ray"/><use href="#ray" transform="rotate(45 50 50)"/><use href="#ray" transform="rotate(90 50 50)"/><use href="#ray" transform="rotate(135 50 50)"/></g>
+  <symbol id="seal" viewBox="0 0 100 100">
+   <g fill="url(#leaf)"><use href="#rays"/><use href="#rays" transform="translate(50 50) scale(.79) rotate(22.5) translate(-50 -50)"/></g>
+   <g stroke="url(#leaf)" fill="none"><circle cx="50" cy="50" r="35"/><circle cx="50" cy="50" r="31" stroke-dasharray="1.2 3.67" stroke-width="5"/>
+    <circle cx="50" cy="50" r="23" stroke-width="2"/><path d="m50 22 15 28-15 28-15-28Z"/></g>
+   <path d="M26 50Q50 26 74 50Q50 74 26 50Z" fill="#140e09" stroke="#ffdc8e" stroke-width="2"/>
+   <circle cx="50" cy="50" r="8" fill="url(#leaf)"/><path d="M50 43 53 50 50 57 47 50Z"/>
+  </symbol>
+  <symbol id="atlas" viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6 3V5M4 13l3-3 4 2m6 0 3-3"/></symbol>
+  <symbol id="scroll" viewBox="0 0 24 24"><path d="M6 2h14a2 2 0 0 1 2 2v3h-4M6 2a2 2 0 0 0-2 2v13m16-15a2 2 0 0 0-2 2v15a3 3 0 0 1-6 0v-2H2v2a3 3 0 0 0 3 3h10M8 7h6M8 11h5"/></symbol>
+  <symbol id="swords" viewBox="0 0 24 24"><path d="M14 16 3 5 2 2l3 1 11 11m-4 4 6-6m-3 3 6 6m-1 1 2-2M14 8l5-5 3-1-1 3-5 5M8 12l-2 2m0-2 6 6m-3-3-6 6m1 1-2-2"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5L7 6l2-1z"/></symbol>
+  <symbol id="power" viewBox="0 0 24 24"><path d="M12 2v10M6.5 5a9 9 0 1 0 11 0"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/></symbol>
+  <symbol id="banner" viewBox="0 0 24 24"><path d="M5 22V2m0 2c6-5 8 5 16 0l-2 6 2 5c-8 5-10-5-16 0"/><circle cx="5" cy="2" r="1"/></symbol>
+  <symbol id="frame" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M8 21H3v-5m13 5h5v-5M8 12h8m-4-4v8"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M3 4 12 2 21 4v5q0 8-9 13-9-5-9-13ZM12 3v18M4 9h16"/></symbol>
+  <symbol id="formation" viewBox="0 0 24 24"><path d="m12 1 4 6-4 5-4-5ZM6 11l4 6-4 5-4-5Zm12 0 4 6-4 5-4-5Z"/></symbol>
+ </defs>
+</svg>
+<header class="masthead" id="summit">
+  <div class="sky" aria-hidden="true">
+    <svg class="heavens" viewBox="-740 -180 1480 360" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <path id="spark" d="M0 -8 1.3 -1.4 7 0 1.3 1.4 0 8 -1.3 1.4 -7 0 -1.3 -1.4Z"/>
+        <pattern id="stars" width="337" height="177" patternUnits="userSpaceOnUse">
+          <g fill="#e6d6b7" opacity=".6">
+            <circle cx="13" cy="34" r=".7"/><circle cx="158" cy="47" r="1"/><circle cx="62" cy="95" r=".8"/>
+            <circle cx="142" cy="6" r=".55"/><circle cx="285" cy="51" r=".85"/><circle cx="268" cy="137" r=".6"/>
+            <circle cx="37" cy="151" r=".5"/><circle cx="141" cy="110" r=".65"/><circle cx="249" cy="103" r=".9"/>
+            <circle cx="82" cy="48" r=".5"/><circle cx="196" cy="152" r=".8"/><circle cx="125" cy="134" r=".6"/>
+            <circle cx="94" cy="153" r=".75"/><circle cx="130" cy="39" r=".55"/><circle cx="202" cy="81" r=".55"/>
+          </g>
+        </pattern>
+        <g id="meridian" fill="none">
+          <path d="M-670 -208Q-106 105 610 213 M-765 164Q-136 -191 767 -146 M-462 -200Q-364 -85 -107 -47T516 190"/>
+          <path d="M-765 175Q-136 -180 767 -135" stroke-dasharray="1 5" stroke-width="4"/>
+          <circle r="375"/><circle r="382" stroke-dasharray="1 5" stroke-width="6"/><circle r="565"/>
+        </g>
+        <g id="constellation">
+          <path d="M-713 70 -610 91 -558 63 -466 119 -379 95 -301 128 -242 68 -170 102 M-610 91 -568 139 -466 119 M-625 -77 -499 -115 -427 -72 -341 -99 -312 -145 -228 -61 -159 -90 M-499 -115 -467 -150 -312 -145" fill="none" stroke="#d6b575" stroke-width=".85" opacity=".36"/>
+          <g fill="#f8d590">
+            <use href="#spark" x="-558" y="63"/><use href="#spark" x="-301" y="128"/>
+            <use href="#spark" x="-499" y="-115"/><use href="#spark" x="-228" y="-61"/>
+            <circle cx="-466" cy="119" r="2.5"/><circle cx="-379" cy="95" r="1.4"/><circle cx="-568" cy="139" r="1"/>
+            <circle cx="-242" cy="68" r="1.7"/><circle cx="-170" cy="102" r="1.4"/><circle cx="-610" cy="91" r="2.2"/>
+            <circle cx="-427" cy="-72" r="2"/><circle cx="-341" cy="-99" r="1.5"/><circle cx="-312" cy="-145" r="2.3"/>
+          </g>
+        </g>
+      </defs>
+      <rect x="-740" y="-180" width="1480" height="360" fill="url(#stars)"/>
+      <g stroke="#d8b672" stroke-width=".8" opacity=".24">
+        <use href="#meridian"/><use href="#meridian" transform="scale(-1 -1)"/>
+        <ellipse rx="641" ry="135"/><ellipse rx="635" ry="129" stroke-dasharray="1 4"/>
+        <circle r="209"/><circle r="219" stroke-dasharray="1 5" stroke-width="9"/><circle r="228"/>
+        <circle r="253"/><circle r="262"/>
+      </g>
+      <use class="glimmer" href="#constellation"/>
+      <use class="glimmer" href="#constellation" transform="scale(-1 -1)"/>
+    </svg>
+    <div id="embers"></div>
+  </div>
+  <section class="crosspaths" id="crosspaths" aria-label="交叉道系">
+    <svg class="tracery" viewBox="-600 -24 1200 48" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <g id="inlay" stroke="#bc995b" fill="none">
+          <path d="M76 0H593M92 0 160 -6 211 0 160 6Z M430 0 480 -7 536 0 480 7Z M449 0 480 -12 504 0 480 12Z"/>
+          <path d="M197 0 208-4 219 0 208 4Z M531 0 543-4 555 0 543 4Z M556 0 565-2 596 0 565 2Z" fill="#efc574"/>
+        </g>
+      </defs>
+      <use href="#inlay"/><use href="#inlay" transform="scale(-1 1)"/>
+    </svg>
+    <div class="emblem" aria-hidden="true">
+      <svg viewBox="-90 -90 180 180">
+        <defs>
+          <linearGradient id="enamel" gradientUnits="userSpaceOnUse" x1="-8" y1="-36" x2="10" y2="40">
+            <stop stop-color="#fff8d6"/><stop offset=".5" stop-color="var(--aura)"/><stop offset="1" stop-color="var(--shade)"/>
+          </linearGradient>
+          <radialGradient id="pearl" cx=".32" cy=".25" r=".78">
+            <stop stop-color="#fff"/><stop offset=".21" stop-color="#d3f3ff"/>
+            <stop offset=".58" stop-color="#778fa0"/><stop offset=".75" stop-color="#324356"/><stop offset="1" stop-color="#ebffff"/>
+          </radialGradient>
+          <linearGradient id="argent" x2=".2" y2="1">
+            <stop stop-color="#edf7ff"/><stop offset=".3" stop-color="#8799b5"/><stop offset=".54" stop-color="#fff"/>
+            <stop offset=".8" stop-color="#8195ac"/><stop offset="1" stop-color="#f3fcff"/>
+          </linearGradient>
+          <path id="finial" d="M0 -88 4 -71 0 -64 -4 -71Z M0 -59 2 -56 0 -53 -2 -56Z"/>
+        </defs>
+        <g fill="none" stroke="#bc985a">
+          <circle r="76" stroke-opacity=".47"/><circle r="70" stroke-width="4" stroke-dasharray="1 4.498"/>
+          <circle r="64" stroke-width=".9"/><circle r="61" stroke-width=".6"/>
+          <path d="M-49 -49H49V49H-49Z M0-69 69 0 0 69-69 0Z" opacity=".55"/>
+        </g>
+        <g fill="url(#leaf)">
+          <use href="#finial"/><use href="#finial" transform="rotate(90)"/><use href="#finial" transform="rotate(180)"/><use href="#finial" transform="rotate(270)"/>
+        </g>
+        <g id="ether"></g>
+        <g id="engraving" fill="none" stroke="url(#enamel)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></g>
+      </svg>
+    </div>
+    <div class="wheel" id="wheel" role="group" aria-label="九道星盘" aria-describedby="path-help">
+      <div class="rotor">
+        <svg class="dial" viewBox="0 0 400 400" aria-hidden="true">
+          <defs>
+            <linearGradient id="thread" gradientUnits="userSpaceOnUse">
+              <stop stop-color="var(--first)"/><stop offset=".5" stop-color="#ffffdd"/><stop offset="1" stop-color="var(--last)"/>
+            </linearGradient>
+            <path id="nock" d="M-4-181 0-195 4-181 0-174Z M-3-120 0-113 3-120Z"/>
+            <g id="sector">
+              <use href="#nock"/><use href="#nock" transform="rotate(45)"/>
+              <path d="M0-176 11-147 0-118-11-147Z" transform="rotate(22.5) scale(.97)" fill="none" stroke="#bd914b" stroke-width=".9"/>
+              <use href="#spark" transform="rotate(22.5) translate(0 -143)"/>
+            </g>
+          </defs>
+          <g transform="translate(200 200)">
+            <g fill="none" stroke="#c29e5b">
+              <circle r="187" opacity=".45"/><circle r="180" stroke-width="7" stroke-dasharray="1.5 5.569"/>
+              <circle r="172"/><circle r="146" opacity=".62"/><circle r="121" stroke-dasharray="1 5.335" stroke-width="3"/>
+              <path d="M0-146 146 0 0 146-146 0Z M0-140 140 0 0 140-140 0Z" stroke="#d2aa62"/>
+              <path d="M-103.24-103.24H103.24V103.24H-103.24Z M-99-99H99V99H-99Z" stroke="#b8b09a"/>
+              <circle r="98" opacity=".42"/><circle r="64" opacity=".6"/>
+              <circle r="54" stroke-dasharray="1 3.24" stroke-width="6"/>
+              <path d="M0-68 68 0 0 68-68 0Z M-48-48H48V48H-48Z" opacity=".72"/>
+            </g>
+            <g fill="url(#leaf)">
+              <use href="#sector"/><use href="#sector" transform="rotate(90)"/><use href="#sector" transform="rotate(180)"/><use href="#sector" transform="rotate(270)"/>
+            </g>
+          </g>
+          <g fill="none" stroke="url(#thread)" stroke-linecap="round">
+            <defs><path id="link-curve" pathLength="100"/></defs>
+            <use href="#link-curve" class="radiance"/>
+            <use href="#link-curve" class="filament" stroke-width="2.7" opacity="1"/>
+            <use href="#link-curve" class="current" stroke="#fffbe6" stroke-width="4.5" opacity="1"/>
+          </g>
+        </svg>
+        <button type="button" class="orb fire" data-path="F" aria-label="火系" aria-pressed="false">
+          <svg viewBox="-30 -30 60 60" aria-hidden="true"><path d="M0 18C-16 14-17 2-9-8Q-9 0-6 0C-8-10 2-11-1-20Q10-12 7 0L12-6Q19 11 0 18Z"/>
+        <path d="M0 17Q-8 12-2 4L1-4Q3 4 6 8Q8 13 0 17Z" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="orb astral" data-path="S" aria-label="星系" aria-pressed="false">
+          <svg viewBox="-30 -30 60 60" aria-hidden="true"><path d="M0-20 4-5 18 0 4 5 0 20-4 5-18 0-4-5Z" fill="currentColor"/><path d="M-12-13 12 13M12-13-12 13"/><circle r="3.6" fill="#302a29"/></svg>
+        </button>
+        <button type="button" class="orb air" data-path="A" aria-label="气系" aria-pressed="false">
+          <svg viewBox="-30 -30 60 60" aria-hidden="true"><path d="M-17 -5H4C18-5 11-20 4-14Q1-12 3-10 M-11 1H12Q19 1 18-6 M-18 7H4C14 7 10 18 4 15Q1 14 2 11"/>
+        <path d="M-2-12-7-15-12-12-7-9Z" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="orb death" data-path="D" aria-label="死系" aria-pressed="false">
+          <svg viewBox="-30 -30 60 60" aria-hidden="true"><path d="M-8 9C-17 8-20-16 0-16S17 8 8 9L7 15H-7ZM-3 15V10M3 15V10M0 3V6"/>
+        <path d="M-10-4Q-1-3-4 2Q-10 4-10-4ZM10-4Q1-3 4 2Q10 4 10-4Z" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="orb water" data-path="W" aria-label="水系" aria-pressed="false">
+          <svg viewBox="-30 -30 60 60" aria-hidden="true"><path d="M-13 5Q-13 0 0-19Q13 0 13 5C13 22-13 22-13 5Z"/>
+        <path d="M-13 4C-3-7 3 13 13 1M-11 9C-3 1 4 17 12 7M0-10V-5"/></svg>
+        </button>
+        <button type="button" class="orb nature" data-path="N" aria-label="自然系" aria-pressed="false">
+          <svg viewBox="-30 -30 60 60" aria-hidden="true"><path d="M0 18V-6M0-5C-8-11-3-14 0-19Q8-11 0-5ZM0 2Q-13 3-14-11Q-1-10 0 2ZM0 2Q13 3 14-11Q1-10 0 2ZM0 12Q-11 14-16 2Q-6 2 0 12ZM0 12Q11 14 16 2Q6 2 0 12Z"/></svg>
+        </button>
+        <button type="button" class="orb earth" data-path="E" aria-label="土系" aria-pressed="false">
+          <svg viewBox="-30 -30 60 60" aria-hidden="true"><path d="M-17 10 0-17 17 10Z M-17 10 -5-1 0 4 5-2 17 10 M0-17V-2M-9 15H9"/>
+        <path d="M-4 10 0 6 4 10Z" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="orb glamour" data-path="G" aria-label="幻系" aria-pressed="false">
+          <svg viewBox="-30 -30 60 60" aria-hidden="true"><path d="M-1-17A17 17 0 1 0 13 10Q-11 13-1-17Z"/>
+        <use href="#spark" x="10" y="-7" fill="currentColor"/>
+        <path d="m-13-1 2 5 4 4"/></svg>
+        </button>
+        <button type="button" class="orb blood" data-path="B" aria-label="血系" aria-pressed="false">
+          <svg viewBox="-30 -30 60 60" aria-hidden="true"><path d="M-15-11Q-15 2-4 3M15-11Q15 2 4 3M0-19 5-8Q7-1 0-1Q-7-1-5-8Z M0 0V17M-6 11H6"/>
+        <path d="M-14 1Q-10 9 0 7Q10 9 14 1"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="aspect">
+      <div id="path-title-pair"><span></span><i aria-hidden="true">✦</i><span></span></div>
+      <div id="aspect-name"></div>
+      <div class="cycles">
+        <button type="button" id="path-prev" title="上一组" aria-label="上一组"><svg class="icon" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+        <button type="button" id="path-play" aria-label="暂停轮播" title="暂停轮播"><svg class="icon" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/><path d="M7 4 19 12 7 20Z"/></svg></button>
+        <button type="button" id="path-next" title="下一组" aria-label="下一组"><svg class="icon" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+    </div>
+    <p id="path-help" class="sr-only">划过徽记预览组合，点击固定或取消。</p>
+  </section>
+  <div class="utilities">
+    <button id="settings" disabled><svg class="icon"><use href="#gear"/></svg>路径设置</button>
+    <button id="quit" title="退出" aria-label="退出"><svg class="icon"><use href="#power"/></svg></button>
+  </div>
+</header>
+<div class="rail">
+  <nav aria-label="工作区">
+    <a href="#summit"><svg class="icon"><use href="#atlas"/></svg>战场</a>
+    <button id="open-research" type="button" aria-haspopup="dialog" disabled><svg class="icon"><use href="#book"/></svg>诸国科研</button>
+    <button id="open-gods" type="button" aria-haspopup="dialog" disabled><svg class="icon"><use href="#crown"/></svg>神祇祝福</button>
+    <button id="open-codex" type="button" aria-haspopup="dialog"><svg class="icon"><use href="#codex-seal"/></svg>万物图鉴</button>
+    <button id="open-archive" type="button" aria-haspopup="dialog" disabled><svg class="icon"><use href="#volumes"/></svg>战役档案</button>
+    <a href="#reports"><svg class="icon"><use href="#scroll"/></svg>战报簿<span id="total" hidden></span></a>
+  </nav>
+  <div class="top">
+    <label class="game-choice">存档<select id="game" aria-label="存档" disabled><option>正在扫描存档…</option></select></label>
+    <label>回合文件<select id="turn" aria-label="回合文件" disabled><option>选择回合</option></select></label>
+    <button id="reload" title="重新读取" aria-label="重新读取"><svg class="icon"><use href="#refresh"/></svg></button>
+    <strong id="chapter"></strong>
+  </div>
+</div>
+<section id="library" aria-label="选择战役">
+  <div class="library-heading"><h2>选择战役</h2><input id="filter-games" type="search" aria-label="筛选存档" placeholder="按存档名称查找"></div>
+  <div id="campaigns">正在扫描存档…</div>
+</section>
+<main id="workspace">
+  <section class="map-area" aria-label="战役地图">
+    <div class="panel-heading"><h2><svg class="icon"><use href="#atlas"/></svg>战役地图</h2>
+      <label class="force-toggle"><input type="checkbox" id="show-forces" checked> 显示兵力</label>
+
+    </div>
+    <div id="map-campaigns" role="group" aria-label="切换选军地图" hidden>
+      <button type="button" class="player" id="player-map"></button>
+      <button type="button" class="enemy" id="enemy-map"></button>
+    </div>
+    <div class="bar map-toolbar">
+      <select id="planes" aria-label="地图位面" disabled></select>
+      <label class="map-view">着色
+        <select id="map-view" disabled><option value="owners">国家归属</option><option value="terrain">地形</option></select>
+      </label>
+
+      <form id="province-search" class="bar"><label class="sr-only" for="province-id">省份编号</label>
+        <input id="province-id" type="number" min="1" max="65535" placeholder="省份编号" required disabled><button id="locate" disabled>定位</button>
+      </form>
+
+    </div>
+    <div id="viewport">
+      <canvas id="map" aria-label="可点击的省份地图"></canvas>
+      <div class="rose" aria-hidden="true"><b>N</b><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="32"/><circle cx="50" cy="50" r="36" stroke-dasharray="1 4" stroke-width="3"/><use href="#rays"/><path fill="currentColor" d="M50 2 58 51 50 43 42 51Z"/></svg></div>
+      <div class="zoom"><button id="zoom-in" aria-label="放大地图" title="放大">+</button><button id="zoom-out" aria-label="缩小地图" title="缩小">−</button><button id="fit" type="button" disabled title="适合窗口" aria-label="适合窗口"><svg class="icon"><use href="#frame"/></svg></button></div>
+      <div id="focus-ring" hidden></div>
+      <div id="map-tip" hidden></div>
+      <p id="empty">正在扫描 Dominions 6 存档…</p>
+    </div>
+    <div class="force-key" id="force-key" hidden>
+      <span><i class="force-solid"></i>本国现兵</span>
+      <span><i class="force-other"></i>他国现兵</span>
+      <span><i class="force-ring"></i>侦察估计</span>
+      <span><i class="report-gem"></i>有战报</span>
+      <span class="size-key"><i></i>1–9 <i></i>10–49 <i></i>50–99 <i></i>100+</span>
+    </div>
+    <section class="source-picker" aria-label="省份部队" hidden>
+      <div class="map-info">
+        <strong id="province"></strong>
+        <label id="phase-control" hidden>战报取兵
+          <select id="phase"><option value="before">战前</option><option value="after">战后</option></select>
+        </label>
+      </div>
+      <div id="sources"></div>
+      <p id="pick-status" role="status" hidden></p>
+    </section>
+    <div id="map-key" class="map-key" hidden>
+      <ul id="map-legend" aria-label="地图着色图例"></ul>
+      <ul class="map-selection-key" aria-label="部队标记">
+        <li><span class="map-swatch player-mark"></span>我方已选</li>
+        <li><span class="map-swatch enemy-mark"></span>敌方已选</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="configuration" aria-label="测试配置">
+    <div class="panel-heading"><h2><svg class="icon"><use href="#swords"/></svg>交战配置</h2>
+      <div class="bar formation-actions">
+        <button id="track-config" type="button" aria-haspopup="dialog" disabled>☆ 关键单位</button>
+        <button id="preview" type="button" disabled><svg class="icon"><use href="#formation"/></svg>预览布阵</button>
+      </div>
+    </div>
+    <div class="opponent-picker">
+      <label for="opponent-game">敌方存档</label>
+      <select id="opponent-game" disabled><option value="">与我方相同</option></select>
+      <select id="opponent-turn" aria-label="敌方回合文件" hidden></select>
+    </div>
+    <div id="armies"></div>
+    <fieldset class="orders">
+      <legend class="sr-only">测试设置</legend>
+      <div id="modes" role="group" aria-label="测试模式"></div>
+      <div class="test-settings">
+        <div class="terrain-setting">
+          <div><label for="terrain">战场地形</label><button type="button" id="restore-terrain" hidden>还原</button></div>
+          <select id="terrain"><option value="plains">平原</option><option value="forest">森林</option><option value="mountains">山地</option><option value="highland">高地</option><option value="swamp">沼泽</option><option value="waste">荒地</option><option value="farm">农田</option><option value="cave">洞穴</option><option value="sea">海洋</option><option value="deep">深海</option></select>
+        </div>
+        <label>进攻方 <select id="attacker"><option value="player">我方</option><option value="enemy">敌方</option></select></label>
+        <label hidden>模式 <select id="mode"><option value="prebattle">战前存档</option><option value="auto">自动结算</option><option value="batch">批量结算</option></select></label>
+        <label id="count-group" hidden>场数 <input id="count" type="number" min="1" max="500" value="30"></label>
+      </div>
+      <label id="capture-group" class="combat-opt" hidden title="使用 macOS 的 LLDB 读取战斗记录，结算较慢。首次运行可能需要开发者工具授权。">
+        <input type="checkbox" id="capture-log">采集详细战斗日志 <small>含掷骰 · 耗时较长</small>
+      </label>
+      <div class="condition-origin" hidden>
+        <label>来源 <select id="condition-source"></select></label>
+        <button type="button" id="restore-source">按来源还原</button>
+      </div>
+      <div class="pd-controls">
+        <label class="pd-toggle"><input id="pd-enabled" type="checkbox" checked>省防参战</label>
+        <label for="poptype">人口类型</label>
+        <button type="button" id="restore-pd" disabled>自动</button>
+        <input id="pd-level" type="number" min="0" max="125" step="1" placeholder="默认" aria-label="省防等级">
+        <select id="poptype"></select>
+      </div>
+      <details id="conditions">
+        <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v17m-4 1h8M3 7l9-2 9 2M5 7l-3 7h6L5 7m14 0-3 7h6l-3-7M2 14q3 5 6 0m8 0q3 5 6 0"/></svg>
+          神域与天平 <small id="condition-summary"></small>
+        </summary>
+        <div class="dominion">
+          <label>神域 <select id="dominion-side">
+            <option value="">游戏默认</option><option value="player">我方</option>
+            <option value="enemy">敌方</option><option value="none">无神域</option>
+          </select></label>
+          <label>强度 <select id="dominion-strength" disabled></select></label>
+        </div>
+        <div id="scales"></div>
+        <div class="bar condition-actions">
+          <button type="button" id="neutral-scales">天平全部归零</button>
+          <button type="button" id="reset-conditions">恢复默认</button>
+        </div>
+        <small id="condition-drift" hidden>战前存档继续过回合时，神域和天平仍会变化。</small>
+      </details>
+    </fieldset>
+    <div class="bar run-actions">
+      <button id="save-plan" type="button" disabled><svg class="icon"><use href="#book"/></svg>保存方案</button>
+      <button id="start" class="primary" type="button" disabled><svg class="icon"><use href="#swords"/></svg>生成测试</button>
+      <button id="cancel" type="button" disabled>取消结算</button>
+    </div>
+  </section>
+</main>
+
+<section id="reports" class="results" aria-label="测试结果">
+  <div class="panel-heading"><h2><svg class="icon"><use href="#scroll"/></svg>战报簿</h2>
+    <div class="bar"><button id="latest-archive" type="button" hidden>查看本批档案</button><button id="backup-list" type="button" disabled>备份战前存档</button></div>
+  </div>
+  <div id="dispatch" hidden><progress id="completion"></progress><span></span><button id="stop-job" type="button">取消结算</button></div>
+  <div class="bar track-tabs" id="report-tabs" hidden>
+    <button id="report-overview" aria-pressed="true">逐场战报</button>
+    <button id="report-tracks" aria-pressed="false">★ 关键单位</button>
+  </div>
+  <div id="track-live" hidden></div>
+  <div id="batch-summary" hidden>
+    <div class="balance" aria-hidden="true">
+      <div class="player"><img alt="" hidden><strong></strong><span></span></div>
+      <svg class="balance-seal"><use href="#seal"/></svg>
+      <div class="enemy"><img alt="" hidden><strong></strong><span></span></div>
+      <div class="balance-bar"><i></i></div>
+    </div>
+    <table>
+      <caption id="batch-summary-title">批量汇总</caption>
+      <thead><tr><th scope="col">阵营</th><th scope="col">胜场</th><th scope="col">负场</th><th scope="col">胜率</th><th scope="col">估计金币损失 / 场</th><th scope="col">指挥官损失 / 场</th></tr></thead>
+      <tbody id="batch-averages"></tbody>
+    </table>
+  </div>
+  <section id="loss-chart" hidden aria-labelledby="chart-title">
+    <div class="chart-tools"><h3 id="chart-title">逐场战损</h3>
+      <label>指标 <select id="chart-metric"><option value="gold_loss">估计金币损失</option><option value="lost_commanders">指挥官损失</option><option value="lost_units">总单位损失</option></select></label>
+      <span id="chart-legend"></span>
+    </div>
+    <canvas id="chart-plot" aria-label="双方逐场损失折线图，具体数值可用下方场次选择器查看"></canvas>
+    <div class="bar chart-probe"><label for="chart-trial">查看场次</label><input id="chart-trial" type="range" min="1" value="1"><output id="chart-values" for="chart-trial"></output></div>
+  </section>
+  <div class="table-scroll" hidden>
+    <table><thead><tr><th scope="col">场次</th><th scope="col">胜方 / 状态</th><th scope="col">我方总损失 / 指挥官</th><th scope="col">敌方总损失 / 指挥官</th><th scope="col">估计金币损失（我方 / 敌方）</th><th scope="col">回放种子</th><th scope="col">存档</th></tr></thead>
+      <tbody id="results"><tr><td colspan="7">等待生成测试</td></tr></tbody>
+    </table>
+  </div>
+</section>
+<footer>
+  <span id="status" role="status" aria-live="polite">正在扫描存档…</span>
+  <a href="#summit">返回顶部 ↑</a>
+</footer>
+
+<dialog id="archive-dialog" aria-labelledby="archive-heading">
+  <header class="scholar-heading">
+    <div class="book-seal"><svg class="icon"><use href="#volumes"/></svg></div>
+    <h2 id="archive-heading">战役档案</h2><small id="archive-count"></small>
+    <div id="archive-views" class="bar">
+      <button id="view-entry" aria-pressed="true">档案详情</button>
+      <button id="view-compare" aria-pressed="false">方案对比 <span id="compare-count">0</span></button>
+    </div>
+    <button id="close-archive" aria-label="关闭战役档案"><svg class="icon" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+  </header>
+  <div class="archive-body">
+    <aside class="shelf">
+      <div class="bar shelf-search"><input id="shelf-search" type="search" placeholder="搜索战役、国家、标签…" aria-label="搜索档案">
+        <button id="shelf-refresh" title="刷新档案" aria-label="刷新档案"><svg class="icon"><use href="#refresh"/></svg></button>
+      </div>
+      <div class="bar shelf-filter"><select id="shelf-filter" aria-label="档案类型">
+        <option value="">全部档案</option><option value="plan">保存的方案</option><option value="auto">自动结算</option>
+        <option value="prebattle">战前存档</option><option value="stars">★ 有收藏的档案</option>
+        <option value="checked">已勾选</option></select>
+        <button id="clear-comparison">清空勾选</button>
+      </div>
+      <div class="bar tree-controls">
+        <button id="shelf-locate" title="显示当前档案所在的分支"><svg class="icon"><use href="#frame"/></svg>定位当前</button>
+        <button id="shelf-expand">全部展开</button>
+        <button id="shelf-fold">全部收起</button>
+      </div>
+      <div id="shelf-list" aria-label="战役目录"></div>
+    </aside>
+    <section id="archive-page" aria-label="档案内容" tabindex="-1"></section>
+  </div>
+  <div class="archive-footer">
+    <div id="archive-status" role="status"></div>
+    <progress id="series-progress" hidden></progress>
+    <button id="stop-series" hidden>取消结算</button>
+    <div id="series-controls" class="bar">
+      <label title="使用 macOS 的 LLDB 逐场采集，结算较慢"><input type="checkbox" id="capture-series">详细战斗日志</label>
+      <label title="将本次新生成的存档和地图逐场压缩。仍可逐场打开，不更改已有档案。"><input type="checkbox" id="pack-replays">压缩新回放</label>
+      <label>每组 <input type="number" id="series-count" min="1" max="500" value="30"> 场</label>
+      <button id="start-series" class="primary" disabled></button>
+    </div>
+  </div>
+</dialog>
+<dialog id="notes-dialog" aria-labelledby="notes-heading">
+  <header class="bar battle-header"><h2 id="notes-heading">保存方案</h2><button id="cancel-notes">取消</button></header>
+  <form id="notes-form">
+    <label>名称<input id="entry-title" maxlength="80" autofocus></label>
+    <label>标签<input id="entry-tags" maxlength="150"></label>
+    <label>备注<textarea id="entry-notes" maxlength="2500"></textarea></label>
+    <small id="notes-hint" role="status"></small>
+    <button id="commit-notes" type="submit" class="primary">保存</button>
+  </form>
+</dialog>
+<dialog id="codex-dialog" aria-labelledby="codex-heading">
+  <header class="scholar-heading">
+    <span class="book-seal"><svg class="icon"><use href="#codex-seal"/></svg></span>
+    <h2 id="codex-heading">万物图鉴</h2>
+    <div class="cx-tabs" role="group" aria-label="卷册">
+      <button id="cx-unit" aria-pressed="true">单位</button>
+      <button id="cx-spell" aria-pressed="false">法术</button>
+      <button id="cx-relic" aria-pressed="false">魔法物品</button>
+    </div>
+    <span id="cx-version"></span>
+    <button id="cx-back" disabled>‹ 返回</button>
+    <button id="cx-close" aria-label="关闭图鉴"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5 19 19M5 19 19 5"/></svg></button>
+  </header>
+  <div class="cx-body">
+    <aside>
+      <input id="cx-query" type="search" autocomplete="off" placeholder="搜索名称、编号、特质或魔法道" aria-label="搜索图鉴">
+      <div class="cx-filters">
+        <select id="cx-category" aria-label="单位分类、法术学派或物品类型"></select>
+        <select id="cx-path" aria-label="魔法道"></select>
+        <select id="cx-scope" aria-label="招募国家、法术类别或锻造等级"></select>
+        <button id="cx-reset">重置</button>
+      </div>
+      <div id="cx-list" aria-label="查询结果"></div>
+      <div class="cx-pager"><button id="cx-prev" aria-label="上一页">‹</button>
+        <small id="cx-count" role="status"></small><button id="cx-next" aria-label="下一页">›</button></div>
+    </aside>
+    <section id="cx-entry" tabindex="-1" aria-label="图鉴详情"></section>
+  </div>
+</dialog>
+<div id="cx-tip" popover="manual" role="tooltip"></div>
+<dialog id="gods-dialog" aria-labelledby="gods-heading">
+  <header class="scholar-heading">
+    <div class="book-seal"><svg class="icon"><use href="#crown"/></svg></div>
+    <h2 id="gods-heading">神祇与祝福</h2>
+    <span id="gods-turn"></span>
+    <div id="gods-shortcuts" class="bar"></div>
+    <button id="close-gods" type="button" aria-label="关闭神祇与祝福"><svg class="icon" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+  </header>
+  <div class="gods-body">
+    <aside>
+      <input type="search" id="gods-search" autocomplete="off" placeholder="国家、神名、神躯或祝福" aria-label="搜索国家、神名、神躯或祝福">
+      <select id="god-partner" aria-label="选择对照国家"></select>
+      <small id="god-count" role="status"></small>
+      <div id="gods-list"></div>
+    </aside>
+    <section id="gods-detail" aria-live="polite" aria-label="神祇设计"></section>
+  </div>
+</dialog>
+<dialog id="research-dialog" aria-labelledby="research-heading">
+  <header class="scholar-heading">
+    <div class="book-seal" aria-hidden="true"><svg class="icon"><use href="#book"/></svg></div>
+    <h2 id="research-heading">诸国科研</h2>
+    <span id="research-turn"></span>
+    <span id="research-coverage"></span>
+    <button id="close-research" type="button" aria-label="关闭科研对比" title="关闭（Esc）">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg>
+    </button>
+  </header>
+  <div class="scholar-body">
+    <section class="research-world" aria-label="全球七系科研等级">
+      <div class="scholar-tools">
+        <label><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+          <input id="research-search" type="search" placeholder="搜索国家或编号" aria-label="搜索国家或编号" autocomplete="off">
+        </label>
+        <div id="research-shortcuts"></div>
+      </div>
+      <div id="research-scroll" tabindex="0" aria-label="国家列表">
+        <table id="research-table">
+          <caption class="sr-only">各国已完成的学派等级，可按列排序，选择一行查看该国科研</caption>
+          <thead><tr id="research-columns"></tr></thead>
+          <tbody id="research-rows"></tbody>
+        </table>
+        <div id="research-empty" hidden>没有匹配的国家 <button id="clear-research-search">显示全部</button></div>
+      </div>
+      <div class="scholar-key">
+        <span>0 <i class="level-scale"></i> 9 级</span>
+        <span><i class="level-best"></i>该系最高</span>
+        <span>— 暂无数据</span>
+      </div>
+    </section>
+    <section class="research-detail" aria-label="选中国家的科研" aria-live="polite">
+      <div class="scholar-nation">
+        <svg class="scholar-watermark" aria-hidden="true" viewBox="0 0 100 100"><use href="#seal"/></svg>
+        <img id="research-flag" alt="" hidden>
+        <div><small id="research-number"></small><h3 id="research-country"></h3><span id="research-source"></span></div>
+      </div>
+      <div class="school-guide"><span>学派</span><span>等级</span><span>全球均值</span><span>排名</span></div>
+      <div id="research-bars"></div>
+    </section>
+  </div>
+</dialog>
+
+<dialog id="backup-dialog" aria-labelledby="backup-title">
+  <header class="bar battle-header"><h2 id="backup-title">复制到主存档</h2><button type="button" id="close-backup">关闭</button></header>
+  <form id="backup-form">
+    <div id="backup-origin" hidden><strong></strong><small></small></div>
+    <label id="backup-picker">战前原档<select id="backup-source" required></select></label>
+    <label>副本名称<input id="backup-name" required maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}" spellcheck="false" autocomplete="off"
+      title="以英文字母或数字开头，可用英文字母、数字、下划线和短横线"></label>
+    <p id="backup-target"></p>
+    <p id="backup-mods" class="hint"></p>
+    <button class="primary" id="copy-backup">创建副本</button>
+    <div id="backup-progress" class="bar" hidden>
+      <progress aria-label="生成战前存档"></progress>
+      <button id="backup-cancel" type="button">取消生成</button>
+    </div>
+  </form>
+  <p id="backup-status" role="status"></p>
+</dialog>
+<dialog id="track-dialog" aria-labelledby="track-title">
+  <header class="bar"><h2 id="track-title">✧ 关键单位</h2><small>追踪不改变参战名单</small>
+    <button id="close-tracks">完成</button>
+  </header>
+  <p id="track-status" role="status"></p>
+  <div id="track-editor" hidden></div>
+</dialog>
+<dialog id="roster-dialog" aria-labelledby="roster-title">
+  <header class="bar battle-header">
+    <img id="roster-flag" alt="" hidden>
+    <div class="roster-source"><small id="roster-side"></small><h2 id="roster-title">筛选参战单位</h2></div>
+    <div id="roster-ledger" hidden>
+      <button id="roster-scope" type="button"></button>
+      <div id="roster-circles" aria-live="polite" aria-label="预计入阵人数"></div>
+    </div>
+    <button id="close-roster" type="button">取消</button>
+  </header>
+  <p id="roster-status" role="status"></p>
+  <div id="roster-editor" hidden>
+    <div class="bar roster-tools">
+      <input type="search" id="roster-search" placeholder="单位、法术、装备、法阵…" aria-label="查找姓名、兵种、编号、伤病、脚本、法阵、装备或宝石">
+      <select id="roster-inventory" aria-label="按指挥官携带物品筛选">
+        <option value="">携带不限</option>
+        <option value="any">有随身物品</option>
+        <option value="items">有魔法装备</option>
+        <option value="gems">有宝石或血奴</option>
+      </select>
+      <button id="roster-all">全选<span>本省</span></button><button id="roster-formed">仅选编队</button><button id="roster-none">清空<span>本省</span></button>
+      <button id="roster-idle" title="取消本省所有前五回合均为空、姿态为 None 的指挥官。保留士兵和脚本未知者。">取消无脚本</button>
+      <button id="roster-density" aria-pressed="true" title="切换紧凑和详细布局">紧凑</button>
+    </div>
+    <div class="roster-nav">
+      <div id="roster-tabs" role="group" aria-label="按编队状态查看"></div>
+      <div id="roster-range"></div>
+    </div>
+    <div id="roster-list" class="compact"></div>
+    <div class="bar roster-bottom">
+      <div><strong id="roster-count" aria-live="polite"></strong><small id="roster-warning"></small></div>
+      <button id="roster-reset" title="取消本省手动筛选，随模式和攻守方自动选择">恢复默认</button>
+      <button id="roster-apply" class="primary">应用名单</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="formation-dialog" aria-labelledby="formation-title">
+  <header class="bar battle-header">
+    <h2 id="formation-title">战前布阵</h2>
+    <label class="formation-filter"><input type="checkbox" id="field-only"> 仅看自动出战部队</label>
+    <button id="close-formation" type="button">关闭</button>
+  </header>
+  <p id="formation-status" role="status"></p>
+  <div id="formation-view" hidden>
+    <div class="formation-layout">
+      <section class="formation-map">
+        <div class="field-head"><strong id="left-army"></strong><strong id="right-army"></strong></div>
+        <canvas id="formation-plot" aria-label="交战双方指挥官和小队的相对站位"></canvas>
+        <div class="formation-key">● 指挥官　■ 小队　◎ 重叠站位</div>
+        <div id="formation-loose" class="bar"></div>
+        <p id="formation-notes" class="hint"></p>
+      </section>
+      <section class="formation-inspector" aria-label="站位详情">
+        <div class="formation-nav">
+          <button id="formation-prev" aria-label="上一处站位">‹</button>
+          <select id="formation-choice" aria-label="选择站位"></select>
+          <button id="formation-next" aria-label="下一处站位">›</button>
+        </div>
+        <ul id="formation-detail"></ul>
+      </section>
+    </div>
+    <div class="bar formation-footer">
+      <div role="status"><strong id="formation-count"></strong><small id="formation-change"></small></div>
+      <button id="formation-undo" disabled>撤销上一步</button>
+      <button id="formation-apply" class="primary" disabled>应用名单</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="battle-dialog" aria-labelledby="battle-title">
+  <header class="battle-header bar">
+    <h2 id="battle-title">战斗详情</h2>
+    <a id="download-log" download>下载调试日志</a>
+    <button id="close-battle" type="button">关闭</button>
+  </header>
+  <p id="battle-conditions" hidden></p>
+  <div class="battle-views bar" aria-label="详情视图">
+    <button id="view-losses" type="button" aria-pressed="true">战损</button>
+    <button id="view-review" type="button" aria-pressed="false" hidden>战斗分析</button>
+    <button id="view-tracks" type="button" aria-pressed="false" hidden>★ 关键单位</button>
+    <button id="view-timeline" type="button" aria-pressed="false">单位日志</button>
+    <button id="view-combat" type="button" aria-pressed="false" hidden>详细战斗日志</button>
+  </div>
+  <p id="combat-warning" role="status" hidden></p>
+  <section id="review-details" hidden>
+    <div id="review-status" role="status"></div>
+    <div id="review-body" hidden>
+      <div class="bar review-tools">
+        <div id="review-tabs" class="bar" role="group" aria-label="战斗分析视图">
+          <button value="sources" type="button">伤害来源</button>
+          <button value="spells" type="button">法术贡献</button>
+          <button value="units" type="button">单位表现</button>
+          <button value="deaths" type="button">死因</button>
+        </div>
+        <select id="review-side" aria-label="阵营"></select>
+        <select id="review-filter" aria-label="类别"></select>
+        <input id="review-search" type="search" aria-label="筛选分析记录">
+        <button type="button" id="review-export">导出 TSV</button>
+      </div>
+      <div id="review-totals"></div>
+      <div class="review-layout">
+        <div id="review-list" tabindex="0"><table id="review-table"></table></div>
+        <aside id="review-focus" aria-label="明细与证据" tabindex="0"></aside>
+      </div>
+      <details class="review-guide">
+        <summary>统计口径</summary>
+        <p>结算伤害取游戏命中或扣血记录，可能包含过量伤害。疲劳、施毒与仅有掷骰的效果各自列出。持续中毒、燃烧按实际扣血单列。友伤按开战时已知阵营计算，阵营不明的单位单独归类。</p>
+        <p>法术按实际施放记录统计。只有同一施法者已施放的同名远程命中才计入法术伤害。单次均值为总伤害除以施放次数。抗性检定只计可关联记录。召唤物、增益和后续独立效果的收益不折算给施法者。</p>
+        <p>明确击杀来自游戏击杀标记。推定死因结合主机死亡记录、剩余生命、行动及击杀顺序。单位编号重复时不归因。战斗中出现的召唤物和撤退死亡也可能被记录。</p>
+      </details>
+    </div>
+  </section>
+  <section id="combat-details" hidden>
+    <div class="bar combat-tools">
+      <label>单位 <input type="search" id="combat-unit" placeholder="名称或 #编号"></label>
+      <label>原文 <input type="search" id="combat-search" placeholder="法术、武器或效果"></label>
+      <label>等级 <select id="combat-level">
+        <option value="">全部</option><option value="1">Ⅰ</option>
+        <option value="2">Ⅱ</option><option value="3">Ⅲ</option>
+        <option value="4">Ⅳ · 掷骰与细节</option>
+      </select></label>
+      <button id="combat-reset" type="button">清空筛选</button>
+      <button id="combat-export" type="button" title="导出所有符合筛选条件的记录">导出所选 TSV</button>
+    </div>
+    <div class="bar timeline-pages">
+      <button id="combat-first" type="button">最早</button>
+      <button id="combat-prev" type="button">上一页</button>
+      <span id="combat-count" aria-live="polite"></span>
+      <button id="combat-next" type="button">下一页</button>
+      <button id="combat-last" type="button">最后</button>
+    </div>
+    <div class="timeline-scroll">
+      <table class="battle-timeline">
+        <thead><tr><th title="从 0 开始的游戏记录编号">序号</th><th>等级</th><th>单位 A</th><th>单位 B</th><th>游戏原文</th></tr></thead>
+        <tbody id="combat-rows"></tbody>
+      </table>
+    </div>
+  </section>
+  <section id="track-details" hidden></section>
+  <section id="loss-details">
+    <div id="loss-tables"></div>
+  </section>
+  <section id="timeline-details" hidden>
+    <div class="bar timeline-controls">
+      <label>查找单位 <input id="unit-search" type="search" placeholder="名称或单位 ID"></label>
+      <label>筛选 <select id="unit-filter">
+        <option value="all">全部</option><option value="commanders">指挥官</option>
+        <option value="troops">士兵</option><option value="deaths">有死亡记录</option>
+      </select></label>
+      <label class="unit-choice">单位 <select id="unit-choice"></select></label>
+    </div>
+    <p id="log-explanation" class="hint"></p>
+    <div id="unit-outcome" aria-live="polite"></div>
+    <div class="timeline-scroll">
+      <table class="battle-timeline">
+        <thead><tr><th scope="col">日志行</th><th scope="col">约第几战斗轮</th><th scope="col">事件</th><th scope="col">原文</th></tr></thead>
+        <tbody id="unit-events"></tbody>
+      </table>
+    </div>
+    <div class="bar timeline-pages">
+      <button id="earlier-events" type="button" disabled>上一页</button>
+      <button id="later-events" type="button" disabled>下一页</button>
+      <span id="event-count" aria-live="polite"></span>
+    </div>
+  </section>
+</dialog>
+
+<dialog id="path-dialog" aria-labelledby="path-title">
+  <h2 id="path-title">路径设置</h2>
+  <div class="path-field">
+    <label for="root">存档目录</label>
+    <input id="root" spellcheck="false">
+    <button type="button" data-pick="root" hidden>选择目录…</button>
+  </div>
+  <div class="path-field">
+    <label for="engine">游戏程序</label>
+    <input id="engine" spellcheck="false">
+    <button type="button" data-pick="engine" hidden>选择程序…</button>
+  </div>
+  <div class="path-field">
+    <label for="output">输出目录</label>
+    <input id="output" spellcheck="false">
+    <button type="button" data-pick="output" hidden>选择目录…</button>
+  </div>
+  <p id="path-status" class="hint" role="status" hidden></p>
+  <div class="bar path-actions">
+    <button id="default-root" type="button">使用默认存档目录</button>
+    <button id="apply-paths" type="button" class="primary">应用</button>
+    <button id="close-paths" type="button">取消</button>
+  </div>
+</dialog>
+
+<template id="army">
+  <fieldset class="army">
+    <legend></legend>
+    <span class="role"></span>
+    <div class="faction"><label><span class="sr-only">国家</span><select class="nation" disabled></select></label>
+      <button type="button" class="god-link" aria-haspopup="dialog" disabled><svg class="icon"><use href="#crown"/></svg>祝福</button>
+    </div>
+    <ul class="picks"></ul>
+    <div class="inherit-state">
+      <span>继承</span>
+      <label><input type="checkbox" data-state="xp" checked>经验</label>
+      <label><input type="checkbox" data-state="health" checked>生命与伤病</label>
+      <label><input type="checkbox" data-state="hero" checked>英雄能力</label>
+    </div>
+    <div class="bar research-title">
+      <button class="research-compare" type="button" aria-haspopup="dialog" disabled>科研对比<svg class="icon"><use href="#book"/></svg></button>
+      <small class="research-source" role="status"></small>
+      <button class="restore-research" type="button" disabled>还原</button>
+      <button class="all-six" type="button">全 6</button>
+    </div>
+    <div class="research"></div>
+  </fieldset>
+</template>
+</body>
+</html>

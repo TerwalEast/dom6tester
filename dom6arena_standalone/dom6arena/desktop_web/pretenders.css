@@ -1,0 +1,171 @@
+.welcome #open-gods {display:none}
+#open-gods {align-self:stretch;padding:0 14px;border:0;border-radius:0;box-shadow:none;background:none;color:#d4c3a3;
+  font:600 16px var(--display);letter-spacing:.09em;gap:8px}
+#open-gods .icon,.god-link .icon {color:var(--gold)}
+#open-gods:hover:enabled,body:has(#gods-dialog[open]) #open-gods {color:var(--pale);box-shadow:inset 0 -2px #d2a056;
+  background:linear-gradient(transparent,#dea84321)}
+.army .faction {display:flex;gap:6px}
+.army .faction label {flex:1}
+.god-link {padding:4px 8px;font-size:12px;gap:4px;background:#171714;border-color:#88704688}
+.god-link .icon {width:16px;height:16px}
+html:has(#gods-dialog[open]) {overflow:hidden}
+#gods-dialog {width:min(1230px,96vw);height:min(800px,92dvh);padding:0;overflow:hidden;border:1px solid #be9856;
+  background:radial-gradient(ellipse at 0 0,#98703b29,transparent 56%),linear-gradient(130deg,#191c19,#0e1313 78%,#1c1c16);
+  box-shadow:0 30px 94px #000b,0 0 0 3px #121411,inset 0 0 0 4px #101211,inset 0 0 0 5px #a6814845}
+#gods-dialog[open] {display:flex;flex-direction:column}
+#gods-turn {color:var(--muted);font-size:13px;border-left:1px solid var(--line);padding-left:14px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#gods-shortcuts {margin-left:auto;gap:5px;min-width:0;flex-wrap:wrap}
+#gods-shortcuts button {color:var(--tint,var(--pale));background:#10121196;box-shadow:none;font-size:12px;min-height:30px}
+#gods-shortcuts button[aria-pressed=true] {background:#94703735;border-color:currentColor}
+#close-gods {padding:5px 7px}
+.gods-body {flex:1;min-height:0;display:grid;grid-template-columns:clamp(220px,22vw,278px) minmax(0,1fr);padding:16px 18px 19px;gap:18px}
+.gods-body aside {display:flex;flex-direction:column;min-height:0;gap:10px}
+#gods-search {width:100%;min-height:37px;padding-inline:12px}
+#gods-list,#gods-detail {min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#79623f #151813}
+#gods-list button {width:100%;display:grid;grid-template-columns:35px minmax(0,1fr) auto;gap:8px;justify-items:start;
+  background:none;border:0;border-bottom:1px solid var(--fine);border-radius:0;box-shadow:none;padding:9px 11px;text-align:left;
+  color:var(--paper);font:600 17px var(--roman),var(--display)}
+#gods-list button:hover,#gods-list button[aria-pressed=true] {background:linear-gradient(90deg,#aa7c373b,#ae85480c);color:var(--pale)}
+#gods-list button[aria-pressed=true] {box-shadow:inset 3px 0 var(--gold)}
+#gods-list button span {grid-column:2;min-width:0;width:100%}
+#gods-list button span,#gods-list small {text-overflow:ellipsis;overflow:hidden}
+#gods-list small {display:block;font:12px/1.6 system-ui}
+#gods-list img {width:30px;height:34px;object-fit:contain}
+#gods-detail {display:grid;align-items:start;gap:12px}
+#gods-detail.paired {grid-template-columns:repeat(2,minmax(0,1fr))}
+.god-page {position:relative;min-width:0;min-height:100%;border:1px solid #98743868;padding:18px 22px;
+  background:radial-gradient(ellipse at 97% 0,#9a713629,transparent 48%),linear-gradient(110deg,#191e1e,#111514);
+  container-type:inline-size}
+.god-page::before,.god-page::after {content:"";position:absolute;inset:-1px auto auto -1px;width:22px;height:22px;
+  border-top:2px solid var(--gold);border-left:2px solid var(--gold);pointer-events:none}
+.god-page::after {inset:auto -1px -1px auto;transform:rotate(180deg)}
+.god-header {display:flex;align-items:center;gap:18px}
+.god-header img {width:59px;height:74px;object-fit:contain;filter:drop-shadow(0 5px 10px #000)}
+.god-header div {min-width:0}
+.god-header .bar {color:var(--muted);font-size:13px;gap:8px}
+.god-state {color:#a8d3b5;font-size:12px}
+.god-state.asleep {color:#e09b84}
+.god-header h3 {display:block;font:600 clamp(22px,5.4cqw,32px)/1.12 var(--roman),var(--display);
+  letter-spacing:.012em;overflow-wrap:anywhere;margin:5px 0;color:#ffe4ac}
+.god-header strong {color:#d8c6a7;font:16px var(--roman),var(--display)}
+.god-page .god-title {color:#d0b589;font:italic 17px/1.38 var(--roman),var(--display);margin:13px 0}
+.god-caption {display:flex;align-items:center;gap:12px;font:600 16px var(--display);color:var(--pale);
+  letter-spacing:.09em;margin:21px 0 10px}
+.god-caption::after {content:"";height:1px;flex:1;background:linear-gradient(90deg,#b99255aa,transparent)}
+.god-caption small {font:12px system-ui;letter-spacing:0;order:1}
+.god-scales,.god-paths {display:grid;grid-template-columns:repeat(6,1fr);background:#090d0d80;border-block:1px solid #ab894133}
+.god-scales>div {padding:8px 5px 10px;text-align:center}
+.god-scales>div+div,.god-paths>span+span {border-left:1px solid var(--fine)}
+.god-scales strong {color:var(--pale);font:600 19px var(--roman);margin-left:6px}
+.god-scale {display:flex;justify-content:center;align-items:center;gap:3px;margin-top:6px;height:8px}
+.god-scale i {background:#433d31;width:5px;height:5px;transform:rotate(45deg)}
+.god-scale i.center {flex:none;width:1px;height:10px;background:#a68857;transform:none;margin:0 2px}
+.god-scale .filled {background:var(--gold);box-shadow:0 0 5px #d7a55a66}
+.god-scales .neutral {opacity:.68}
+.god-gifts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 9px;align-items:start}
+.god-bless {background:linear-gradient(100deg,#ddbd8010,#05060612);border:1px solid #c9a35d2b}
+.god-bless summary {cursor:pointer;list-style:none;display:grid;align-items:center;grid-template-columns:35px 1fr auto;gap:8px;min-height:60px;padding:6px 12px}
+.god-bless summary::-webkit-details-marker {display:none}
+.god-bless summary:hover,.god-bless[open] summary {background:#96774716}
+.god-bless strong {font:600 17px/1.12 var(--roman),var(--display)}
+.god-bless strong small {display:block;font:12px/1.3 system-ui;margin-top:3px}
+.god-bless b,.god-bless summary>small {color:var(--gold)}
+.god-bless summary>small::after {content:"⌄";margin-left:8px}
+.god-bless[open] summary>small::after {content:"⌃"}
+.god-bless p,.god-attributes {font-size:12px;color:var(--muted);margin:7px 12px 11px}
+.god-attributes {margin:10px 0}
+.god-attributes summary {cursor:pointer}
+.god-attributes span {display:inline-block;padding:4px 9px;border:1px solid var(--fine);margin:6px 4px 0 0}
+.god-paths {grid-template-columns:repeat(9,1fr);padding:9px 0}
+.god-rune {display:flex;align-items:center;justify-content:center;color:var(--stone,var(--gold));gap:2px;flex-direction:column;font:16px var(--roman)}
+.god-rune svg {width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 7px currentColor)}
+.god-rune.untrained {opacity:.38}
+.god-rune.untrained svg {filter:none}
+.god-source {margin:18px 0 0;padding-top:11px;border-top:1px solid var(--fine);display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;color:var(--muted);font-size:12px}
+@container (max-width:615px) {
+  .god-gifts {grid-template-columns:1fr}
+  .god-scale {gap:2px}
+  .god-scale i {height:4px;width:4px}
+}
+@container (max-width:355px) {
+  .god-scales {grid-template-columns:repeat(3,1fr)}
+  .god-header img {width:42px}
+  .god-header {gap:12px}
+  .god-paths svg {width:24px;height:24px}
+  .god-paths b {font-size:13px}
+}
+#god-partner {width:100%;flex:none}
+#gods-detail {min-width:0}
+#gods-dialog.show-world .gods-body {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px}
+#gods-dialog.show-world aside {flex-direction:row;align-items:center}
+#gods-dialog.show-world #gods-search {max-width:min(385px,72%)}
+#gods-dialog.show-world :is(#gods-list,#god-partner),#gods-dialog:not(.show-world) #god-count {display:none}
+#gods-dialog.show-world #gods-detail {display:block;border-block:1px solid var(--line)}
+.god-world {table-layout:fixed;min-width:930px;width:100%;border-collapse:separate;border-spacing:0}
+.god-world thead {position:sticky;top:0;background:#20211d;z-index:1}
+.god-world :is(th,td) {white-space:normal;padding:8px 10px;overflow-wrap:anywhere}
+.god-world th {font-size:13px;color:var(--pale);border-color:var(--line)}
+.god-world th:nth-child(1) {width:15%}
+.god-world th:nth-child(2) {width:19%}
+.god-world th:nth-child(3) {width:17%}
+.god-world th:nth-child(4) {width:21%}
+.god-world tbody tr {cursor:pointer}
+.god-world tbody tr:nth-child(even) {background:#bda67108}
+.god-world tbody tr:is(:hover,:focus-within) {background:#b78d4126}
+.god-world button {width:100%;border:0;background:none;box-shadow:none;gap:10px;padding:0;justify-content:start;text-align:left;color:var(--pale);white-space:normal}
+.god-world button,.god-world strong {font:600 16px/1.2 var(--roman),var(--display)}
+.god-world img {width:27px;height:33px;object-fit:contain}
+.god-world small {display:block;font:12px/1.4 system-ui;color:var(--muted);margin-top:2px}
+.god-world .asleep {color:#e09b84}
+.world-magic,.world-scales,.world-blesses {display:flex;flex-wrap:wrap;gap:4px 6px}
+.world-magic span {font:600 16px var(--roman)}
+.world-scales span {font-size:12px;color:#d6c9af}
+.world-blesses span {padding:2px 6px;background:#dfbc7810;border-left:2px solid var(--stone,var(--gold));font-size:12px}
+@media(min-width:1081px) {
+  .paired .god-title {min-height:47px}
+  .paired .god-page {padding:13px 16px}
+  .paired .god-caption {margin-top:14px}
+  .paired .god-bless summary {min-height:50px}
+  .paired .god-header img {width:47px;height:60px}
+  .paired .god-source {margin-top:9px;padding-top:7px}
+}
+@media(max-width:1260px) {
+  .rail nav a,#open-gods,#open-archive,#open-research {min-width:auto;gap:5px;font-size:14px;letter-spacing:.03em;padding:0 9px}
+}
+@media(max-width:1080px) {
+  .rail nav .icon {display:none}
+  .rail nav a,#open-gods,#open-archive,#open-research {padding:0 6px}
+  #gods-detail.paired {grid-template-columns:1fr}
+  #gods-turn {display:none}
+  .god-link {padding:4px 6px}
+}
+@media(max-width:760px) {
+  .gods-body {grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);padding:10px;gap:9px}
+  #gods-dialog .scholar-heading {padding:11px;gap:6px;flex-wrap:wrap}
+  #gods-dialog h2 {font-size:18px}
+  #gods-dialog .book-seal {display:none}
+  #gods-shortcuts {order:3;width:100%}
+  #gods-shortcuts button {padding:3px 6px}
+  #close-gods {margin-left:auto}
+  .gods-body aside {min-width:0}
+  #gods-dialog .gods-body {grid-template-columns:minmax(0,1fr)}
+  .god-world,.god-world tbody {display:block;min-width:0}
+  .god-world thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .god-world tbody tr {display:grid;grid-template-columns:40% minmax(0,1fr);padding:8px 4px;gap:3px 8px;border-bottom:1px solid var(--line)}
+  .god-world td {padding:2px 4px;border-bottom:none}
+  .god-world td:nth-child(n+3),.god-world td[colspan] {grid-column:1/-1}
+  .god-world button {gap:5px}
+  .god-world button,.god-world strong {font-size:15px}
+  .god-world img {width:21px}
+  .world-scales {gap:2px 8px}
+  #gods-list {display:flex}
+  #gods-list button {min-width:166px;gap:3px;grid-template-columns:24px 1fr}
+  #gods-list img {width:20px}
+  #gods-list button>small {display:none}
+  .god-page {min-height:auto;padding:14px}
+}
+@media(max-width:450px) {
+  .rail nav a,#open-gods,#open-archive,#open-research {font-size:12px;padding:0 4px;letter-spacing:0}
+  .god-link .icon {display:none}
+}

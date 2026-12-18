@@ -1,0 +1,246 @@
+/* Entry points share the navigation and army standards. */
+.welcome #open-research {display:none}
+#open-research {align-self:stretch;padding:0 16px;border:0;border-radius:0;background:none;box-shadow:none;
+  color:#d4c3a3;font:600 16px var(--display);letter-spacing:.09em;gap:9px}
+#open-research:hover:enabled,body:has(#research-dialog[open]) #open-research {
+  color:var(--pale);box-shadow:inset 0 -2px #d2a056;background:linear-gradient(transparent,#dea84321)}
+#open-research .icon {color:var(--gold)}
+.legend-research {background:none;border:0;box-shadow:none;padding:1px 0;min-height:19px;gap:4px;color:inherit;font-size:inherit}
+.legend-research:hover:enabled {color:var(--pale);text-decoration:underline;text-underline-offset:4px}
+.research-title .research-compare {color:var(--pale);font-size:13px;padding:3px 6px;gap:5px;border-color:#9e793b80;
+  background:linear-gradient(120deg,#a4773226,transparent);box-shadow:none}
+.research-compare .icon {width:15px;height:15px;color:var(--gold)}
+@media(max-width:1160px) {#open-research {padding:0 10px;font-size:15px;gap:6px}}
+@media(max-width:980px) {
+  .rail nav a {padding:0 9px;min-width:auto;gap:6px;font-size:14px}
+  #open-research {font-size:14px;letter-spacing:.03em;white-space:nowrap}
+  .top {flex:1}
+  .top label {flex:1;white-space:nowrap}
+  .top :is(#game,#turn) {flex:1;width:auto;min-width:0}
+}
+@media(max-width:400px) {
+  .rail nav a,#open-research {padding:0 7px;gap:4px;letter-spacing:0}
+  .rail nav .icon {width:16px}
+  .research-title .research-compare svg {display:none}
+}
+
+/* Seven-school register */
+html:has(#research-dialog[open]) {overflow:hidden}
+#research-dialog {--brass:#917147;--dim:#b7ad97;--rule:#a58c553b;
+  --row:clamp(26px,calc((94dvh - 240px) / max(10,var(--nation-count)) - 1px),40px);
+  width:min(1130px,96vw);max-height:94dvh;padding:0;border:1px solid #bf985b;overflow:hidden;
+  background:radial-gradient(ellipse at 0 0,#65452642,transparent 44%),linear-gradient(130deg,#181c19,#101514 72%,#1c1c16);
+  box-shadow:0 30px 94px #000b,0 0 0 3px #121411,inset 0 0 0 4px #101211,inset 0 0 0 5px #a6814845;
+  font-variant-numeric:tabular-nums}
+#research-dialog[open] {display:flex;flex-direction:column;height:min(94dvh,calc(240px + (var(--row) + 1px) * max(10,var(--nation-count))))}
+#research-dialog::backdrop {background:#030604bf;backdrop-filter:blur(6px)}
+.scholar-heading {position:relative;display:flex;align-items:center;padding:16px 24px;gap:17px;
+  background:linear-gradient(110deg,#80552f30,transparent 70%),repeating-linear-gradient(-45deg,transparent 0 5px,#f3d18705 5px 6px)}
+.scholar-heading::after {content:"";position:absolute;bottom:0;height:1px;inset-inline:0;background:var(--edge)}
+.scholar-heading h2 {font-size:24px;letter-spacing:.14em;flex:none;text-shadow:0 2px 4px #0006}
+.book-seal {position:relative;display:grid;place-items:center;color:var(--gold);width:40px;height:40px;flex:none;
+  border-radius:50%;background:radial-gradient(#49311c,#161613);border:1px solid #97703d;box-shadow:0 0 0 3px #1e1a12,0 0 0 4px #a8885140}
+.book-seal::before {content:"";position:absolute;inset:2px;transform:rotate(45deg);border:1px solid #aa864e88}
+.book-seal .icon {width:23px;height:23px}
+#research-turn {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-left:1px solid var(--brass);padding-left:17px;
+  color:#d2c29f;font-size:14px}
+#research-coverage {color:var(--dim);margin-left:auto;font-size:13px;white-space:nowrap}
+#close-research {padding:5px 7px;color:var(--gold);background:#161713a6;box-shadow:none}
+.scholar-body {display:grid;flex:1;grid-template-columns:minmax(0,1fr) clamp(295px,27vw,332px);gap:20px;
+  padding:18px 22px 0;min-height:0}
+.research-world {min-width:0;min-height:0;display:flex;flex-direction:column;flex:1}
+.scholar-tools,#research-shortcuts,.scholar-key,.scholar-key span {display:flex;align-items:center}
+.scholar-tools {gap:10px;justify-content:space-between;min-height:35px;margin-bottom:12px}
+.scholar-tools label {position:relative;flex:1;max-width:265px}
+.scholar-tools label .icon {position:absolute;left:10px;width:16px;pointer-events:none;color:#c5aa72}
+#research-search {width:100%;padding-left:34px;background:#0c100f97}
+#research-shortcuts {gap:7px;min-width:0;max-width:65%}
+#research-shortcuts button {display:block;overflow:hidden;text-overflow:ellipsis;min-height:31px;padding:5px 10px;background:#080c0b55;
+  border-color:#ffffff24;box-shadow:none;color:var(--tint);font-size:12px}
+#research-shortcuts button[aria-pressed=true],#research-shortcuts button:hover {
+  background:var(--wash);border-color:color-mix(in srgb,var(--tint) 44%,transparent)}
+#research-scroll {min-height:0;flex:1;overflow:auto;border:1px solid #89704283;scrollbar-color:var(--line) transparent;
+  scrollbar-width:thin;background:#0b100fac;overscroll-behavior:contain}
+#research-table {border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:525px}
+#research-table thead {position:sticky;top:0;z-index:2;background:linear-gradient(#272820,#1c201c)}
+#research-table :is(th,td) {padding:0;text-align:center;border-color:#a1967217}
+#research-table th:first-child {width:28%}
+#research-table th:last-child {width:10%}
+#research-table button {display:flex;background:none;box-shadow:none;border:none;border-radius:0;width:100%;color:inherit;
+  font-size:inherit;font-weight:inherit;min-height:0;padding:0;line-height:1.2}
+#research-table button:focus-visible {outline-offset:-2px}
+#research-columns th {border-bottom:1px solid #85663f}
+#research-columns button {position:relative;flex-direction:column;gap:4px;height:51px;font-size:12px}
+#research-columns button .icon {width:18px;height:18px;stroke-width:1.5}
+#research-columns th:first-child button {justify-content:start;flex-direction:row;padding-left:14px}
+#research-columns button i {display:none;position:absolute;right:6px;bottom:9px;width:0;height:0;
+  border-inline:4px solid transparent;border-top:5px solid var(--gold)}
+#research-columns th:first-child i {position:static;margin-left:5px}
+#research-columns [aria-sort] i {display:block}
+#research-columns [aria-sort=ascending] i {transform:rotate(180deg)}
+#research-columns [aria-sort],#research-columns button:hover {color:#ffe2a3;background:#d5a34c19;box-shadow:inset 0 -2px #cc9e57}
+#research-rows tr {cursor:pointer}
+#research-rows tr:hover {background:#e3c88713}
+#research-rows th button {height:var(--row);justify-content:flex-start;gap:8px;padding:0 12px 0 10px;font-size:13px}
+#research-rows th :is(img,i) {width:22px;height:22px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 2px #0007)}
+#research-rows th span {text-overflow:ellipsis;overflow:hidden}
+#research-rows th small {margin-left:auto;color:#948f7f;font-size:11px}
+#research-rows td {font:600 17px/1.1 var(--roman);color:#ab9672}
+#research-rows td span {display:grid;place-items:center;position:relative;height:calc(var(--row) - 4px);
+  margin-inline:2px;background:var(--level,#101411);color:#e0efdf;border-radius:2px}
+#research-rows td span:not([data-level]) {color:#8e8f87}
+#research-rows [data-level="0"] {--level:#181e1c;color:#8a9b90}
+[data-level="1"] {--level:#1c2b28}
+[data-level="2"] {--level:#1f3631}
+[data-level="3"] {--level:#23463e}
+[data-level="4"] {--level:#27564a}
+[data-level="5"] {--level:#2b6759}
+[data-level="6"] {--level:#317a69}
+[data-level="7"] {--level:#338576}
+[data-level="8"] {--level:#3a9182}
+[data-level="9"] {--level:#47a291}
+#research-rows td .highest {color:#ffdf92;background:linear-gradient(125deg,#68471e,#443317);box-shadow:inset 0 0 0 1px #c0984e91}
+.highest::after,.level-best {content:"";background:#f2c873;width:5px;height:5px;transform:rotate(45deg)}
+.highest::after {position:absolute;right:5px;top:5px}
+#research-rows td:last-child {color:#e9d7ae;font-weight:500}
+#research-rows tr.focused {background:linear-gradient(90deg,#65491f94,#513e1d80)}
+#research-rows tr.focused>* {box-shadow:inset 0 1px #cba15d,inset 0 -1px #cba15d;color:var(--pale)}
+#research-rows tr.focused th {box-shadow:inset 3px 0 #efcb80,inset 0 1px #cba15d,inset 0 -1px #cba15d}
+#research-rows .focused th button {font-weight:700}
+#research-rows .focused th small {color:var(--gold)}
+#research-rows .focused td span {filter:brightness(1.17)}
+#research-empty {text-align:center;color:var(--muted);padding:38px 8px}
+#clear-research-search {margin-left:8px}
+.scholar-key {flex-wrap:wrap;padding:12px 2px;gap:6px 18px;font-size:12px;color:var(--dim)}
+.scholar-key span {gap:7px}
+.level-scale {height:9px;width:104px;background:linear-gradient(to right,#1a2623,#47a291);border:1px solid #acbfac30}
+.level-best {margin:0 3px;width:7px;height:7px}
+
+/* The selected nation's levels and world means share the same 0–9 axis. */
+.research-detail {display:flex;flex-direction:column;position:relative;min-height:0;overflow:auto;scrollbar-width:thin;
+  background:linear-gradient(145deg,#7d532625,transparent 32%),#191d19;
+  border:1px solid #81633a;box-shadow:inset 0 0 0 3px #111410,inset 0 0 0 4px #91724631;margin-bottom:14px}
+.scholar-nation {position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:16px;
+  min-height:100px;flex:none;padding:20px;box-shadow:inset 0 -1px #8870437d;
+  background:radial-gradient(ellipse at 20% 45%,#c3913824,transparent 68%),#0c0f0e70}
+.scholar-watermark {width:190px;height:190px;position:absolute;right:-46px;top:50%;transform:translateY(-50%);z-index:-1;opacity:.14}
+#research-flag {width:56px;height:65px;object-fit:contain;filter:drop-shadow(0 6px 5px #0009)}
+#research-number {color:var(--gold);font-size:11px;letter-spacing:.07em}
+#research-country {margin:2px 0;font:600 25px/1.18 var(--roman),var(--display);letter-spacing:.015em;overflow-wrap:anywhere}
+#research-source {font-size:12px;color:var(--dim)}
+.school-guide,.school-line {display:grid;grid-template-columns:1.35fr .65fr 1fr 1fr;text-align:right;align-items:center}
+.school-guide {margin:18px 19px 5px;color:#afa48c;font-size:12px}
+.school-guide span:first-child {text-align:left}
+#research-bars {margin:0 19px 14px;display:grid;flex:1;grid-template-rows:repeat(7,minmax(44px,1fr))}
+.school-line {align-content:center;row-gap:6px;font-size:13px;color:#e2d7be}
+.school-line span:first-child {display:flex;align-items:center;gap:9px;font-family:var(--display);font-size:15px}
+.school-line .icon {color:var(--gold);width:19px;height:19px}
+.school-line span:nth-child(3) {color:#86c5b2}
+.school-line strong {font:600 21px/1 var(--roman);color:var(--pale)}
+.school-line.leading span:nth-child(4) {color:#ffd377}
+.school-track {position:relative;grid-column:1/-1;background:#090e0de6;height:5px;box-shadow:0 1px #ffffff0c}
+.school-track i {display:block;height:100%;background:linear-gradient(90deg,#896033,#e4b769);
+  transform-origin:left;animation:show-level .35s ease-out}
+.school-track::after {content:"";position:absolute;inset:0;background:
+  repeating-linear-gradient(90deg,transparent 0 calc(100% / 9 - 2px),#131612 calc(100% / 9 - 2px) calc(100% / 9))}
+.school-track b {position:absolute;top:50%;width:7px;height:7px;background:#80d1ba;border:1px solid #182820;
+  transform:translate(-50%,-50%) rotate(45deg);z-index:1}
+@keyframes show-level {from {transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce) {.school-track i {animation:none}}
+@media(max-width:1080px) {
+  .scholar-body {padding-inline:15px;gap:12px;grid-template-columns:minmax(0,1fr) 275px}
+  .school-guide,#research-bars {margin-inline:15px}
+  #research-rows th button {gap:5px;padding-inline:6px}
+  #research-columns button i {right:3px;border-width:4px 3px 0}
+}
+@media(min-width:921px) and (max-height:760px) {
+  .scholar-nation {min-height:80px;padding:10px 16px}
+  #research-flag {height:56px;width:45px}
+  .school-guide {margin-top:9px}
+  #research-bars {grid-template-rows:repeat(7,minmax(39px,1fr))}
+}
+@media(max-width:920px),(max-height:635px) {
+  .scholar-body {display:flex;flex-direction:column;gap:10px;padding-top:10px}
+  .research-detail {order:-1;display:grid;grid-template-columns:175px 1fr;flex:none;align-items:center;margin:0}
+  .scholar-nation {padding:10px;gap:8px;min-height:86px;box-shadow:inset -1px 0 var(--rule)}
+  .scholar-watermark {width:110px;right:0}
+  #research-flag {width:35px;height:46px}
+  #research-country {font-size:19px}
+  #research-number {font-size:10px}
+  .school-guide,.school-line .icon,.school-track {display:none}
+  #research-bars {grid-template-columns:repeat(7,1fr);grid-template-rows:auto;margin:0 7px}
+  .school-line {display:flex;flex-direction:column;font-size:11px;gap:2px}
+  .school-line span:first-child {font-size:13px}
+  .school-line strong {font-size:18px}
+  .school-line span:nth-child(3)::before {content:"均 "}
+  .school-line span:nth-child(4)::after {content:" 名"}
+  .scholar-heading {padding:10px 16px}
+  .scholar-heading h2 {font-size:20px}
+  .book-seal {width:32px;height:32px}
+  .scholar-tools {margin-bottom:8px}
+  .scholar-key {padding:8px 0}
+}
+@media(max-width:660px) {
+  #research-dialog[open] {max-width:100%;width:100%;max-height:98dvh;height:98dvh;--row:31px}
+  #research-dialog.short-register[open] {height:min(98dvh,calc(336px + 32px * var(--nation-count)))}
+  .scholar-heading {gap:10px;padding:10px 12px}
+  .book-seal {display:none}
+  #research-turn {border:none;padding:0;font-size:12px}
+  #research-coverage {font-size:11px}
+  .scholar-body {padding:8px 9px 0;gap:7px}
+  .research-detail {display:block}
+  .scholar-nation {min-height:0;padding:6px 12px;border-bottom:1px solid var(--rule)}
+  .scholar-nation>div {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  #research-number {letter-spacing:0}
+  #research-country {order:-1;font-size:18px}
+  #research-flag {height:28px;width:25px}
+  #research-bars {margin:6px 2px 9px}
+  .school-line {gap:1px;font-size:10px}
+  .scholar-tools {gap:5px}
+  #research-shortcuts {gap:4px;max-width:57%}
+  #research-shortcuts button {padding-inline:6px}
+  #research-search {font-size:12px}
+  #research-table {min-width:0}
+  #research-table th:first-child {width:30%}
+  #research-table th:last-child {width:9%}
+  #research-rows th button {font-size:11px;gap:4px;padding-inline:4px}
+  #research-rows th :is(img,i) {width:15px;height:17px}
+  #research-rows th small {font-size:9px}
+  #research-columns button {font-size:10px;height:41px}
+  #research-columns button i {top:2px;right:2px}
+  #research-columns th:first-child button {padding-left:8px}
+  #research-rows td {font-size:15px}
+  #research-rows td span {margin-inline:1px}
+  .highest::after {width:3px;height:3px;top:4px;right:3px}
+  .scholar-key {font-size:10px;gap:8px}
+  .level-scale {width:46px}
+}
+@media(max-width:380px) {
+  #research-turn {display:none}
+  #research-rows th :is(img,i) {display:none}
+  #research-columns th:last-child button {white-space:normal;word-break:keep-all;font-size:9px}
+}
+@media(min-width:661px) and (min-height:636px) {
+  #research-dialog.short-register[open] {width:min(970px,96vw);--row:40px;
+    height:min(94dvh,calc(392px + 41px * var(--nation-count)))}
+  .short-register .scholar-body {display:flex;flex-direction:column;gap:14px;padding-top:15px}
+  .short-register .research-detail {order:-1;display:grid;grid-template-columns:24% 1fr;flex:none;
+    align-items:center;overflow:hidden;min-height:130px;margin:0}
+  .short-register .scholar-nation {height:100%;padding:10px;gap:10px;box-shadow:inset -1px 0 var(--rule)}
+  .short-register #research-flag {width:38px;height:51px}
+  .short-register #research-country {font-size:20px}
+  .short-register #research-number {font-size:10px}
+  .short-register #research-bars {grid-template-columns:repeat(7,1fr);grid-template-rows:auto;margin:0 6px;align-items:center}
+  .short-register .school-guide {display:none}
+  .short-register .school-line {display:flex;flex-direction:column;gap:5px;font-size:12px}
+  .short-register .school-line+.school-line {border-left:1px solid var(--fine)}
+  .short-register .school-line span:first-child {font-size:13px;gap:4px}
+  .short-register .school-track {display:block;width:80%;height:4px}
+  .short-register .school-line span:nth-child(3)::before {content:"均 "}
+  .short-register .school-line span:nth-child(4)::after {content:" 名"}
+}
+@media(max-height:530px) {
+  #research-dialog {overflow:auto}
+  .scholar-body,.research-world {min-height:auto}
+  #research-scroll {min-height:185px}
+}

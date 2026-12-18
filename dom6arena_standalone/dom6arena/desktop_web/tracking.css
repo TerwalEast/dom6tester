@@ -1,0 +1,93 @@
+.formation-actions {gap:6px}
+.formation-actions button {padding-inline:9px}
+.configuration .panel-heading h2:after {display:none}
+.configuration .panel-heading {flex-wrap:wrap;padding-block:8px}
+.track-star,.track-link {border:0;background:none;box-shadow:none;padding:0 5px;color:var(--gold);min-height:24px}
+.track-star {font:21px var(--roman);color:var(--muted)}
+.track-star[aria-pressed=true] {color:#ffd47f;text-shadow:0 0 8px #ffb33966}
+.roster-members>span {display:flex;align-items:center;gap:3px}
+.roster-members {grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
+.roster-members>span button.track-star {padding:2px 4px;border:none}
+#track-dialog {width:min(990px,96vw)}
+#track-dialog header {border-bottom:1px solid var(--line);padding:0 0 13px;margin-bottom:16px}
+#close-tracks,.track-subset button,.track-person button,.track-nav button {margin-left:auto}
+#track-editor {display:grid;grid-template-columns:215px minmax(0,1fr);gap:20px;min-height:0}
+.track-shelf {max-height:min(610px,68vh);overflow:auto;padding-right:12px;border-right:1px solid var(--line)}
+.track-shelf>button {width:100%;margin-bottom:12px}
+.track-entry {display:flex;align-items:center;border-inline-start:2px solid var(--tint);margin-bottom:6px;background:#080b0a61}
+.track-entry button {background:none;border-color:transparent;box-shadow:none;font-size:14px}
+.track-entry button:first-child {flex:1;display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:9px}
+.track-entry button[aria-pressed=true] {background:#79633838;border-bottom-color:var(--gold)}
+.track-entry small {display:block;margin-top:4px}
+.track-entry button:last-child {color:var(--muted);padding:5px 9px}
+.track-form {min-width:0;display:grid;gap:11px}
+.track-form>.bar>input {flex:1;min-width:110px}
+.track-form>.bar select {max-width:260px}
+.track-form>.bar>strong {margin-right:auto;font-size:13px;color:var(--gold)}
+.track-people {height:clamp(190px,45vh,500px);overflow:auto;overscroll-behavior:contain;background:#0d1010;border-block:1px solid var(--line)}
+.track-people label {display:grid;grid-template-columns:18px 119px 1fr auto;border-bottom:1px solid var(--fine);gap:3px 7px;cursor:pointer;color:var(--paper);padding:9px}
+.track-people label:hover {background:#ffffff09}
+.track-people label:has(:checked) {background:linear-gradient(90deg,#9677403b,#96774010);color:var(--pale)}
+.track-people label.track-idle>span {color:var(--muted)}
+.track-people .track-script {grid-column:3/-1;color:var(--gold)}
+.track-rule:first-child small {visibility:hidden}
+#reports.tracking-view>:is(#batch-summary,#loss-chart,.table-scroll) {display:none}
+#reports .track-tabs {padding:0 18px;gap:2px;border-bottom:1px solid var(--line)}
+.track-tabs button {background:none;box-shadow:none;border-color:transparent;color:var(--muted)}
+.track-tabs [aria-pressed=true] {border-bottom-color:var(--gold);background:linear-gradient(transparent,#a877281f);color:var(--pale)}
+#track-live {padding:14px 18px}
+.track-report {--accent:var(--player-mark);font-variant-numeric:tabular-nums;min-width:0}
+.track-report.enemy {--accent:var(--enemy-mark)}
+.track-report h4 {font:600 16px var(--display);color:var(--pale);margin:12px 0;letter-spacing:.07em}
+.track-nav {margin-bottom:13px}
+.track-nav select {font:600 16px var(--display);color:var(--pale);border-left:3px solid var(--accent);max-width:min(100%,410px)}
+.track-rule {margin:7px 0;gap:6px}
+.track-rule select {max-width:min(100%,225px)}
+.track-rule input {max-width:148px}
+.track-subset {padding:8px 14px;margin-bottom:12px;background:#aa843323;color:var(--gold);border-left:2px solid var(--gold)}
+.track-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:12px auto;
+  background:linear-gradient(108deg,#8f703318,transparent 70%),#0e1111;border-block:1px solid var(--line)}
+.track-metrics>div {display:grid;gap:4px;align-content:start;padding:13px 15px;border-right:1px solid var(--fine);overflow-wrap:anywhere}
+.track-metrics strong {font:600 23px/1.25 var(--roman),var(--display);color:var(--pale)}
+.track-metrics>div:first-child strong {color:var(--accent)}
+.track-note {font-size:12px;margin:9px 0;color:var(--muted)}
+.track-panels {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px}
+.track-panels>div {background:#0b0e0e73;padding:0 14px 12px;border:1px solid var(--fine)}
+.track-dist,.track-fatigue span {display:flex;align-items:center;justify-content:space-between;padding:4px 8px;margin:3px 0;font-size:12px;
+  background:linear-gradient(90deg,#bd91472e var(--share),#9287690d var(--share))}
+.track-dist b {color:var(--gold);font-weight:500}
+.track-curve {height:94px;display:flex;gap:1px;align-items:end;margin-bottom:7px;border-bottom:1px solid var(--line);
+  background:repeating-linear-gradient(#ffffff12 0 1px,transparent 1px 25%)}
+.track-curve i {flex:1;height:100%;position:relative}
+.track-curve i:after {content:"";position:absolute;inset:auto 0 0;height:var(--height);border-top:2px solid var(--accent);
+  background:linear-gradient(var(--accent),transparent 160%);opacity:.72}
+.track-curve i:hover {background:#e4a54421}
+.track-report details {min-width:0;border-bottom:1px solid var(--fine)}
+.track-report summary {padding:10px 4px;cursor:pointer;color:var(--gold);font:600 15px var(--display)}
+.track-report summary:hover {background:#e4bd8109;color:var(--pale)}
+.track-scroll {width:100%;max-height:320px;overflow:auto;margin:7px 0;overscroll-behavior:contain}
+.track-scroll thead {position:sticky;top:0;background:#101313;z-index:1}
+.track-scroll :is(th,td) {padding:7px 11px}
+.track-trials summary>* {display:inline-block;margin-right:16px}
+.track-trials summary span {font:13px system-ui;color:var(--paper)}
+.track-report .track-good {color:var(--player-mark)}
+.track-report .track-bad {color:var(--enemy-mark)}
+.track-row {margin:5px 0 10px}
+.track-person {padding:10px 14px;margin-bottom:5px;background:linear-gradient(100deg,#ffffff06,transparent),#0d1010;border-left:2px solid var(--line);font-size:13px}
+.track-person .bar {gap:5px 12px}
+.track-person strong {color:var(--pale);font:600 16px var(--roman),var(--display)}
+.track-person p {font-size:12px;margin:6px 0;line-height:1.7}
+.track-orders {color:var(--gold)}
+.track-fatigue {display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.track-fatigue span {padding:2px 6px;--share:var(--level)}
+@media (max-width:800px) {
+  #track-editor {grid-template-columns:1fr;gap:8px}
+  .track-shelf {max-height:125px;border:0;display:flex;flex-wrap:wrap;padding-right:0;gap:4px}
+  .track-shelf>button {width:auto}
+  .track-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .track-people label {grid-template-columns:18px 1fr auto}
+  .track-people label span {grid-column:2;grid-row:2}
+  .track-people .track-script {grid-column:2/-1}
+  .track-person {padding:8px}
+}
+@media (max-height:720px) {.track-people {height:36vh}}

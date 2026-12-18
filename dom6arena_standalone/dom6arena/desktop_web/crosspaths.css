@@ -1,0 +1,187 @@
+/* Keep the eight rim glyphs upright while their two squares turn together. */
+.masthead {--diameter:clamp(182px,14vw,220px);height:calc(var(--diameter) + 8px)}
+.welcome .masthead {--diameter:clamp(274px,23vw,375px);height:calc(var(--diameter) + 51px)}
+.crosspaths {
+  --wing:clamp(210px,21vw,360px);
+  --aura:#92dafa;--shade:#9472dd;
+  position:relative;display:grid;place-items:center;isolation:isolate;
+  height:100%;margin:auto;max-width:1650px;
+}
+.welcome .crosspaths {--wing:clamp(262px,24vw,410px);padding-bottom:27px}
+.tracery {position:absolute;z-index:-1;width:93%;height:38px;opacity:.68}
+.welcome .tracery {translate:0 -13px}
+.wheel {width:var(--diameter);aspect-ratio:1;position:relative;border-radius:50%;
+  background:radial-gradient(closest-side,#161616 20%,#1b1e1bf5 49%,#0b1110e6 82%,transparent 98%);
+  user-select:none;-webkit-user-select:none}
+.rotor,.dial {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.rotor,.orb svg {animation:orbit 136s linear infinite}
+.orb svg {animation-direction:reverse;width:100%;height:100%;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:2.5}
+.radiance {stroke-width:10;opacity:.22;filter:blur(2px)}
+.filament {filter:drop-shadow(0 0 4px var(--aura))}
+.current {stroke-dasharray:2 10 1 87;animation:conduct 2.1s linear infinite;filter:drop-shadow(0 0 5px white)}
+.crosspaths .orb {position:absolute;left:var(--x);top:var(--y);translate:-50% -50%;
+  width:17%;aspect-ratio:1;min-height:0;padding:0;pointer-events:auto;touch-action:manipulation;
+  border-radius:50%;border:1px solid #bf975c;color:var(--stone);background:radial-gradient(circle,#232726,#0b1110 61%,#4d4230 63%,#101414 67%);
+  box-shadow:0 0 0 2px #121513,0 0 0 3px #907241,0 4px 9px #040708;transition:box-shadow .32s,scale .25s,border-color .3s}
+.welcome .orb {width:15%}
+.orb.fire {--stone:#ff9c64}
+.orb.air {--stone:#c6e2ec}
+.orb.water {--stone:#6bbef7}
+.orb.earth {--stone:#e2b376}
+.orb.astral {--stone:#f9f5c8}
+.orb.death {--stone:#d2ccc4}
+.orb.nature {--stone:#9dda88}
+.orb.glamour {--stone:#d3aff8}
+.orb.blood {--stone:#fa7067;width:20%;background:radial-gradient(circle,#541e1c,#200f0e 60%,#945337 63%,#17120e 68%)}
+.crosspaths .orb:is(.active,:hover,:focus-visible) {
+  border-color:#fff2c6;scale:1.09;color:var(--stone);
+  background:radial-gradient(circle,color-mix(in srgb,var(--stone) 34%,#101413),#101211 61%,var(--stone) 65%,#1b1b12 68%);
+  box-shadow:0 0 0 2px #161410,0 0 0 3px var(--stone),0 0 13px var(--stone),0 0 36px color-mix(in srgb,var(--stone) 53%,transparent)}
+.orb.active svg {filter:drop-shadow(0 0 3px currentColor)}
+.crosspaths .orb[aria-pressed=true]::after {content:"";position:absolute;inset:-8px;border:2px dotted var(--stone);border-radius:50%;pointer-events:none}
+.crosspaths:is(.held,.paused) :is(.rotor,.orb svg) {animation-play-state:paused}
+.emblem,.aspect {position:absolute;display:grid;place-items:center}
+.emblem {right:calc(50% + var(--wing));translate:50%;width:calc(var(--diameter)*.76);aspect-ratio:1;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--aura) 20%,#0d1819) 0%,#0e1415 65%,#0e1211e6 80%,transparent 94%)}
+.welcome .emblem {width:calc(var(--diameter)*.62);margin-bottom:27px}
+.emblem svg {width:100%;overflow:visible}
+/* Metallic edges, translucent inlays and small moving parts. */
+#engraving {transform-box:fill-box;transform-origin:center;filter:drop-shadow(0 0 3px color-mix(in srgb,var(--aura) 42%,transparent))}
+#engraving .tinted {fill:url(#enamel);fill-opacity:.19}
+#engraving .detail {stroke-width:1.45}
+#engraving .shine {fill:url(#enamel);stroke-width:.8}
+#engraving .sun {fill:var(--aura);filter:drop-shadow(0 0 6px var(--aura))}
+#engraving .noon {fill:#fffad2;stroke:none;filter:drop-shadow(0 0 4px #fff4a1)}
+#engraving .hollow {fill:#0b1115}
+#engraving .silver {fill:url(#argent);stroke:#f1faff;stroke-width:1.5}
+#engraving .silver+.detail {stroke:#455369;stroke-width:1.5}
+#engraving .chain {stroke:url(#argent);stroke-width:2.7}
+#engraving .mercury {fill:url(#pearl);stroke:#f4fffb;stroke-width:.85}
+#engraving .ruby {fill:#902137;stroke:#ff9484}
+#engraving .ruby .tinted {fill:#fe3441;fill-opacity:.86;stroke:#ffb197}
+#engraving .ruby .detail {stroke:#ffddd8}
+#engraving .pulse-line {fill:none;stroke:#fff4ae;stroke-width:2.7;filter:drop-shadow(0 0 3px #ff3720)}
+#engraving .turn {transform-box:fill-box;transform-origin:center;animation:orbit 32s linear infinite}
+#engraving :is(.sprout,.kindle,.crystallize,.wing,.beat,.iris,.freeze) {transform-box:fill-box;transform-origin:center bottom}
+#engraving .wing {transform-origin:right center;animation:plumes 3.8s ease-in-out infinite}
+#engraving .glint {animation:lustre 2.6s ease-in-out infinite}
+#engraving .iris {transform-origin:center;animation:blink 4.8s ease-in-out infinite}
+#engraving .sway {animation:wisp 4s ease-in-out infinite}
+#engraving .sprout {animation:germinate 5.6s ease-in-out infinite}
+#engraving .crystallize {animation:crystallize 5.6s ease-in-out infinite}
+#engraving .beat {transform-origin:center;animation:throb 1.85s ease-in-out infinite}
+#engraving .veins {stroke-dasharray:120;animation:sap 5.6s ease-in-out infinite}
+#engraving .bless {animation:benediction 2.8s ease-in-out infinite}
+#engraving .kindle {animation:kindle 1.6s ease-in-out infinite}
+#engraving .fall {animation:descent 2.8s ease-in-out infinite}
+#engraving .drip {animation:drip 2.8s ease-in-out infinite}
+#engraving .bubble {animation:bubble 3s ease-in-out infinite}
+#engraving .phantom {animation:phase 4s ease-in-out infinite}
+#engraving .flash {animation:charge 3.5s ease-in-out infinite}
+/* Droplet and receiving surface share a clock so the impact triggers the response. */
+#engraving :is(.condense,.pool,.last-leaf,.libation) {transform-box:fill-box;transform-origin:center}
+#engraving .condense {animation:condense 2.8s ease-in infinite}
+#engraving .pool {stroke:#253e52;animation:pool 2.8s ease-out infinite}
+#engraving .locust-wing {transform-box:fill-box;transform-origin:left bottom;animation:locust-wing 1.4s ease-in-out infinite}
+@keyframes locust-wing {0%,38%,100%{rotate:3deg}11%,28%{rotate:9deg}19%,70%{rotate:-8deg}}
+#engraving .last-leaf {animation:last-leaf 5.6s ease-in-out infinite}
+#engraving .libation {animation:libation 2.8s ease-in infinite}
+#engraving .ichor {stroke:#fb5247;stroke-width:2.5;filter:drop-shadow(0 0 2px #d81923)}
+#engraving .imbibe {stroke-dasharray:60;animation:imbibe 2.8s ease-out infinite}
+@keyframes condense {
+  0%,100%{translate:0 -9px;scale:.26;opacity:0}
+  21%{opacity:1}
+  51%{translate:0 -1px;scale:.96 1}
+  67%{translate:0 13px;scale:.98 .6;opacity:1}
+  73%,99%{translate:0 18px;scale:1.4 .1;opacity:0}
+}
+@keyframes pool {0%,63%{scale:.1;opacity:0}69%{opacity:1}98%,100%{scale:1.5 1.35;opacity:0}}
+@keyframes last-leaf {
+  0%,100%{translate:1px -6px;opacity:0}
+  12%{opacity:1}
+  37%{translate:-12px 2px;rotate:68deg}
+  68%{translate:0 11px;rotate:-20deg;opacity:1}
+  90%,99%{translate:-15px 18px;rotate:115deg;opacity:0}
+}
+@keyframes libation {
+  0%,100%{translate:0 -6px;scale:.48;opacity:0}
+  18%,32%{translate:0 0;scale:1;opacity:1}
+  46%{translate:0 15px;scale:.75 .63;opacity:1}
+  52%,99%{translate:0 23px;scale:.2;opacity:0}
+}
+@keyframes imbibe {0%,42%{stroke-dashoffset:59;opacity:.4}74%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+#engraving .freeze {animation:lock-ice 3.5s ease-in-out infinite}
+@keyframes plumes {0%,100%{rotate:4deg}50%{rotate:-5deg;filter:brightness(1.23)}}
+@keyframes lustre {0%,100%{opacity:.53}45%{opacity:1;filter:brightness(1.3) drop-shadow(0 0 3px var(--aura))}}
+@keyframes blink {0%,77%,90%,100%{scale:1}83%{scale:1 .14}}
+@keyframes wisp {0%,100%{translate:-2px 1px}50%{translate:2px -2px}}
+@keyframes germinate {0%,100%{scale:.78 .61}38%,77%{scale:1}}
+@keyframes crystallize {0%,100%{scale:.85 .7}24%,76%{scale:1}45%{filter:brightness(1.5)}}
+@keyframes throb {0%,45%,100%{scale:1}16%,33%{scale:1.08;filter:brightness(1.4)}25%{scale:.98}}
+@keyframes sap {0%,100%{stroke-dashoffset:112}38%,83%{stroke-dashoffset:0}}
+@keyframes benediction {0%,100%{translate:0 4px;opacity:.55}47%{translate:0 -3px;filter:drop-shadow(0 0 5px #ffdf91);opacity:1}}
+@keyframes kindle {0%,100%{scale:1 .88}37%{scale:.88 1.1}73%{scale:1.04 .99}}
+@keyframes descent {0%,100%{translate:3px -4px}65%{translate:-3px 3px}}
+@keyframes drip {0%,100%{translate:0 -2px}65%{translate:0 7px}}
+@keyframes bubble {0%,100%{translate:0 3px;opacity:.5}55%{translate:0 -4px;opacity:1}}
+@keyframes phase {0%,100%{translate:2px 0;opacity:1}45%{translate:-4px -3px;opacity:.5}}
+@keyframes charge {0%,100%{opacity:.65}38%{opacity:1;filter:brightness(1.6) drop-shadow(0 0 4px var(--aura))}}
+@keyframes lock-ice {0%,100%{rotate:-6deg}42%,74%{rotate:4deg}}
+#ether use {fill:var(--aura);animation:evanesce 3s ease-in-out infinite backwards;transform-box:fill-box;transform-origin:center}
+#ether.shard use {animation-name:shard}
+#ether.comet use {animation-name:meteor}
+#ether.frost use {animation-name:snow}
+#ether.wave use {animation-name:wind}
+#ether.flame use {animation-name:fever}
+.aspect {left:calc(50% + var(--wing));translate:-50%;gap:6px;min-width:176px;padding:5px 10px;
+  background:radial-gradient(ellipse,#111b1bf7 37%,transparent 73%);text-shadow:0 2px 6px #020302}
+.welcome .aspect {margin-bottom:27px;gap:11px}
+#path-title-pair {display:flex;align-items:center;gap:11px;white-space:nowrap;font:600 15px var(--display);letter-spacing:.1em}
+#path-title-pair span:first-child {color:var(--first)}
+#path-title-pair span:last-child {color:var(--last)}
+#path-title-pair i {color:#cead6d;font:14px var(--roman)}
+#aspect-name {font:bold clamp(23px,2.1vw,33px)/1.3 var(--display);color:#ffedc4;letter-spacing:.13em;margin-right:-.13em;white-space:nowrap}
+.welcome #aspect-name {font-size:clamp(28px,2.5vw,42px)}
+.cycles {display:flex;align-items:center;gap:7px}
+.cycles::before,.cycles::after {content:"";height:1px;width:34px;background:var(--edge)}
+.cycles button {padding:0;width:28px;min-height:28px;border:1px solid transparent;background:none;color:#ccae77;box-shadow:none;border-radius:50%}
+#path-play {border-color:#b48b505e}
+.cycles svg {width:15px;height:15px;stroke-width:2.1}
+#path-play path:last-child,.paused #path-play path:first-child {display:none}
+.paused #path-play path:last-child {display:block}
+@keyframes conduct {to{stroke-dashoffset:-100}}
+@keyframes evanesce {0%,100%{opacity:0;scale:.3}50%{opacity:1;scale:1.25}}
+@keyframes shard {0%,100%{opacity:0;scale:.18}50%{opacity:1;scale:1.6;rotate:90deg}}
+@keyframes meteor {0%{opacity:0;translate:16px -16px}38%{opacity:1}100%{opacity:0;translate:-13px 13px}}
+@keyframes snow {0%{opacity:0;translate:-3px -11px}60%{opacity:1}100%{opacity:0;translate:5px 13px}}
+@keyframes wind {0%{opacity:0;translate:-12px 2px}50%{opacity:1;translate:0 -4px}100%{opacity:0;translate:12px 2px}}
+@keyframes fever {0%{opacity:0;translate:0 10px}54%{opacity:1;translate:4px -1px}100%{opacity:0;translate:-3px -16px}}
+@media(max-width:940px) {
+  .masthead {--diameter:181px}
+  .welcome .masthead {--diameter:265px}
+  .welcome .crosspaths,.crosspaths {--wing:28vw}
+  .tracery {opacity:.4}
+  .utilities {top:7px}
+}
+@media(max-width:720px) {
+  .masthead,.welcome .masthead {--diameter:201px;height:calc(var(--diameter) + 113px)}
+  .welcome .masthead {--diameter:233px;height:calc(var(--diameter) + 160px)}
+  .crosspaths,.welcome .crosspaths {padding:0;align-items:start}
+  .wheel {margin-top:5px}
+  .tracery {top:calc(var(--diameter)*.5 - 10px)}
+  .crosspaths .orb {width:17%}
+  .crosspaths .orb.blood {width:20%}
+  .crosspaths .aspect,.welcome .crosspaths .aspect {left:calc(50% + 46px);top:calc(var(--diameter) + 9px);padding:3px;gap:2px;margin:0;min-width:0}
+  .crosspaths .emblem,.welcome .crosspaths .emblem {width:94px;top:calc(var(--diameter) + 6px);right:calc(50% + 82px);margin:0}
+  .crosspaths #aspect-name,.welcome #aspect-name {font-size:23px}
+  #path-title-pair {font-size:13px}
+  .cycles {gap:4px}
+  .cycles::before,.cycles::after {width:15px}
+  .cycles button {width:32px;min-height:30px}
+  .utilities {flex-direction:column-reverse;align-items:end}
+  .utilities #settings {font-size:0;gap:0;padding:0;width:34px}
+  .welcome nav,.welcome .top {bottom:6px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #ether,.current {display:none}
+}
