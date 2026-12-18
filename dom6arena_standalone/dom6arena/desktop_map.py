@@ -4,6 +4,7 @@ from __future__ import annotations
 from array import array
 from dataclasses import dataclass
 from pathlib import Path
+import json
 import re
 import struct
 import sys
@@ -185,3 +186,25 @@ class Plane:
             rows.append(b"".join(row))
             previous = pixels
         return b"".join(rows)
+
+
+def plane_payload(info, index):
+    """Little-endian province IDs after a size-prefixed JSON header."""
+    if not 0 <= index < len(info["planes"]):
+        raise ValueError("无效的位面")
+    entry = info["planes"][index]
+    plane = Plane.read(entry["image"], entry["first"], entry["map"])
+    pixels = array("H", plane.pixels)
+    if sys.byteorder != "little":
+        pixels.byteswap()
+    # Counts and offsets come from Plane.read, which validates every anchor.
+    anchors = []
+    for num, (x, y, mask) in enumerate(plane.anchors, plane.first):
+        current = info["provinces"].get(str(num), {}).get("terrain")
+        types = current.split("+") if current and not mask & CAVE_WALL else terrain_types(mask)
+        anchors.append((x, y, types))
+    header = json.dumps({"width": plane.width, "height": plane.height, "first": plane.first,
+                         "terrain": {kind: (label, color)
+                                     for kind, (_, label, color) in TERRAIN.items()},
+                         "anchors": anchors}).encode()
+    return struct.pack("<I", len(header)) + header + pixels.tobytes()

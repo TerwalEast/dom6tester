@@ -24,6 +24,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+REPLAY_CREATED = re.compile(r"^\s*createvcr to(\d+) lnr(\d+) .*?\bdef(\d+) att(\d+) .*?\bseed(\d+)\b", re.M)
 BATTLE_STARTED = re.compile(r"^\s*(\d+) vs (\d+) in lnr (\d+) \(castlemode (\d+)\)", re.M)
 WINNER = re.compile(r"battle winner (\d+), afterbatticks (\d+)")
 PROVINCE_NAME = re.compile(r"deploybfterrain: lnr (\d+) \(([^)]+)\)")

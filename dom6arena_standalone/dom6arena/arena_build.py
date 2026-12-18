@@ -988,7 +988,7 @@ T_ITEMS = 0
 T_ITEMS_END = 46
 
 
-def _item_max_from_mods(mods) -> int:
+def _item_max_from_mods(mods, installed=None) -> int:
     """Largest item id defined by the loaded mods (vanilla floor 529).
 
     A mod named ``dir/file.dm`` is not necessarily shipped in
@@ -1000,7 +1000,8 @@ def _item_max_from_mods(mods) -> int:
     already indexes both locations.
     """
     root = config.RESOURCES_DIR / 'mods'
-    installed = _installed_mods()
+    if installed is None:
+        installed = _installed_mods()
     best = VANILLA_ITEM_MAX
     for mod in mods:
         name = Path(str(mod)).name

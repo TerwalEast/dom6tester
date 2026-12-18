@@ -13,10 +13,14 @@ source checkout:
 
 from __future__ import annotations
 
-import os
 import shutil
 import sys
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from functools import lru_cache
+
+from . import platform_paths
 from pathlib import Path
 
 FROZEN = bool(getattr(sys, 'frozen', False))
@@ -63,7 +67,54 @@ OUTPUT_DIR = APP_DIR / "output"
 CONFIG_PATH = APP_DIR / "arena_config.json"
 RESOURCES_DIR = BUNDLE_DIR / "resources"
 
-EXE_NAME = "dom6_mac" if sys.platform == "darwin" else "dominions6.exe"
+EXE_NAME = platform_paths.executable_name()
+HEADLESS_FLAGS = platform_paths.headless_flags()
+
+
+@dataclass(frozen=True)
+class EngineRun:
+    """One isolated desktop run. No links or writes in the installation."""
+    engine: Path
+    cwd: Path
+    data: Path
+    output: Path
+
+
+_active: ContextVar[EngineRun | None] = ContextVar("engine_run", default=None)
+
+
+@contextmanager
+def isolated_run(run: EngineRun):
+    token = _active.set(run)
+    try:
+        yield
+    finally:
+        _active.reset(token)
+
+
+def executable() -> Path:
+    run = _active.get()
+    return run.engine if run else game_dir() / EXE_NAME
+
+
+def working_dir() -> Path:
+    run = _active.get()
+    return run.cwd if run else game_dir()
+
+
+def launch_options() -> dict:
+    opts = {"cwd": str(working_dir())}
+    if run := _active.get():
+        opts["env"] = platform_paths.native_environment(run.data, run.engine)
+    return opts
+
+
+def creation_flags():
+    return ("--norandres", "--nolvl9rest") if _active.get() else ()
+
+
+def hosting_flags():
+    return ("--dumpfights",) if _active.get() else ()
 
 
 _GAME_DIR: Path | None = None
@@ -80,72 +131,52 @@ def set_game_dir(path: str | Path | None) -> None:
     between layouts still falls back to auto-detection instead of failing.
     """
     global _GAME_DIR
+    if _active.get():
+        return
     _GAME_DIR = None
     if path:
         p = Path(str(path)).expanduser()
         if not p.is_absolute():
             p = APP_DIR / p
         p = p.resolve()
-        folder = p.parent if p.suffix.lower() == ".exe" else p
+        folder = p.parent if p.name.lower() == EXE_NAME.lower() or p.suffix.lower() == ".exe" else p
         if (folder / EXE_NAME).is_file():
             _GAME_DIR = folder
         else:
             print(f"warning: game_dir {p} has no {EXE_NAME}; "
                   f"searching the usual install locations instead",
                   file=sys.stderr)
-    game_dir.cache_clear()
+    _installed_game_dir.cache_clear()
 
 
-def _candidates() -> list[Path]:
-    env = os.environ.get("DOM6_DIR")
-    candidates = [Path(env)] if env else []
-    if _GAME_DIR is not None:
-        candidates.insert(0, _GAME_DIR)
-    # Walking up from the exe covers a build run from a dist/ subfolder as
-    # well as the project-inside-the-install layout.
-    here = APP_DIR
-    for _ in range(4):
-        candidates.append(here)
-        if here.parent == here:
-            break
-        here = here.parent
-    if sys.platform == "darwin":
-        candidates.append(Path.home() / "Library/Application Support/Steam/steamapps/common/Dominions6")
-        return candidates
-    candidates += [
-        Path(r"C:\Steam\steamapps\common\Dominions6"),
-        Path(r"C:\Program Files (x86)\Steam\steamapps\common\Dominions6"),
-        Path(r"C:\Program Files\Steam\steamapps\common\Dominions6"),
-    ]
-    return candidates
+def game_dir() -> Path:
+    run = _active.get()
+    return run.engine.parent if run else _installed_game_dir()
 
 
 @lru_cache(maxsize=1)
-def game_dir() -> Path:
-    """Directory that holds the engine (also the cwd used when hosting)."""
-    for candidate in _candidates():
+def _installed_game_dir() -> Path:
+    """Legacy CLI installation lookup. Desktop runs set an explicit executable."""
+    if _GAME_DIR is not None:
+        return _GAME_DIR
+    for candidate in platform_paths.engine_candidates(APP_DIR):
         if (candidate / EXE_NAME).is_file():
             return candidate
+        if candidate.is_file() and candidate.name == EXE_NAME:
+            return candidate.parent
     raise FileNotFoundError(
         f"Could not find {EXE_NAME}. Set the DOM6_DIR environment "
         "variable or the game_dir entry of arena_config.json."
     )
 
 
-@lru_cache(maxsize=1)
 def appdata_dir() -> Path:
-    """Dominions 6 user directory that contains savedgames/ and maps/."""
-    env = os.environ.get("DOM6_APPDATA")
-    if env:
-        return Path(env)
-    roaming = os.environ.get("APPDATA")
-    if roaming:
-        return Path(roaming) / "Dominions6"
-    return Path.home() / ".dominions6"
+    run = _active.get()
+    return run.data if run else platform_paths.user_data()
 
 
 def saved_games_dir() -> Path:
-    return appdata_dir() / "savedgames"
+    return appdata_dir() / "savedgames" if _active.get() else platform_paths.default_save_root()
 
 
 def maps_dir() -> Path:
@@ -157,13 +188,14 @@ def save_dir(game: str) -> Path:
 
 
 def log_path() -> Path:
-    """log.txt is rewritten in the install directory on every host."""
-    return game_dir() / "log.txt"
+    return working_dir() / "log.txt"
 
 
 def ensure_output_dir() -> Path:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    return OUTPUT_DIR
+    run = _active.get()
+    output = run.output if run else OUTPUT_DIR
+    output.mkdir(parents=True, exist_ok=True)
+    return output
 
 
 def mods_dir() -> Path:
@@ -178,6 +210,9 @@ def workshop_dir() -> Path:
     """
     # A portable install can sit directly under a drive root. In that case
     # the optional workshop lookup must still let local mod discovery run.
+    if run := _active.get():
+        # All desktop mods have already been snapshotted.
+        return run.data / "workshop"
     steamapps = game_dir().resolve().parent.parent
     return steamapps / "workshop" / "content" / "2511500"
 

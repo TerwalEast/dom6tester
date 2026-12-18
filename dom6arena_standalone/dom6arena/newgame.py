@@ -17,14 +17,13 @@ import re
 import shutil
 import struct
 import subprocess
-import time
 from collections import deque
 from pathlib import Path
 
-from . import config, gamedata, savecrc, saveedit, scenario
+from . import config, gamedata, runner, savecrc, saveedit, scenario
 
 ERA_PREFIX = {1: "early", 2: "mid", 3: "late"}
-NEWGAME_FLAGS = ["--nosteam", "--nopopups", "--textonly", "--nocrashbox"]
+NEWGAME_FLAGS = [*config.HEADLESS_FLAGS, "--nocrashbox"]
 RIVER_BORDER = re.compile(r"^#neighbourspec\s+\d+\s+\d+\s+2\s*$")
 CHEAT_MARKERS = ("bad unit", "has cheated", "king has bad mnr")
 CRC_LINE = re.compile(r"checkcrc done\. len \d+ crc (\d+) readcrc (\d+)")
@@ -39,38 +38,11 @@ class NewGameError(RuntimeError):
     """Raised when the game or its map could not be created."""
 
 
-def _exe() -> str:
-    return str(config.game_dir() / config.EXE_NAME)
-
-
-def _read_log(settle: float = 0.4) -> str:
-    path = config.log_path()
-    if not path.exists():
-        return ""
-    text = ""
-    size = -1
-    for _ in range(10):
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if len(text) == size:
-            break
-        size = len(text)
-        time.sleep(settle / 4)
-    return text
-
-
 def _run(args: list[str], timeout: float) -> str:
-    """Run the game executable, wait for it to exit and return log.txt."""
-    log_file = config.log_path()
-    if log_file.exists():
-        log_file.unlink()
-    process = subprocess.Popen(args, cwd=str(config.game_dir()))
-    deadline = time.time() + timeout
-    while process.poll() is None and time.time() < deadline:
-        time.sleep(0.25)
-    if process.poll() is None:
-        process.kill()
-    process.wait()
-    return _read_log()
+    try:
+        return runner.run_engine(args, timeout)
+    except subprocess.TimeoutExpired:
+        raise NewGameError("生成地图或创建测试局超时") from None
 
 
 def pretender_candidates(nation: gamedata.Nation, era: int | None = None) -> list[Path]:
@@ -105,10 +77,10 @@ def generate_map(game: str, provinces: int = 40, seapart: int = 0,
     if folder.exists():
         shutil.rmtree(folder)
     args = [
-        _exe(), "--makemap", f"{game}.map",
+        str(config.executable()), "--makemap", f"{game}.map",
         "--mapprov", str(provinces),
         "--riverpart", "0", "--seapart", str(seapart),
-        *NEWGAME_FLAGS, "-d",
+        *NEWGAME_FLAGS, *config.creation_flags(), "-d",
     ]
     log = _run(args, timeout)
     map_path = folder / f"{game}.map"
@@ -520,9 +492,9 @@ def create(game: str, era: int, sides: list[tuple[gamedata.Nation, Path]],
                 (save / name).write_bytes(source.read_bytes())
 
             args = [
-                _exe(), "--newgame", game, "--mapfile", f"{game}.map",
+                str(config.executable()), "--newgame", game, "--mapfile", f"{game}.map",
                 "--era", str(era), "--startprov", "1", "--indepstr", str(indepstr),
-                "--magicsites", "0", "--conqall", *NEWGAME_FLAGS, "-d",
+                "--magicsites", "0", "--conqall", *NEWGAME_FLAGS, *config.creation_flags(), "-d",
                 *config.mod_flags(mods), *(extra_flags or []), "-d",
             ]
             log = _run(args, timeout)
@@ -567,7 +539,6 @@ def apply_armies(game: str, arena: scenario.ResolvedArena,
 def host_once(game: str, timeout: float = 180.0,
               mods: list[str] | None = None) -> tuple[str, bool]:
     """Host one turn so the engine regenerates every player's .trn."""
-    from . import runner
 
     return runner.host_turn(game, timeout=timeout, mods=mods)
 

@@ -185,3 +185,72 @@ class ResearchSources(unittest.TestCase):
         self.assertEqual([(p["number"], p["trn"], p["seq"]) for p in first.values()],
                          [(1, "88.trn", 0), (1, "6.trn", 1)])
         self.assertEqual(battles[20, 88, 6]["attacker"]["number"], 2)
+
+class TurnArchiveTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.main=Path(tmp.name)/"savedgames"
+        self.output=Path(tmp.name)/"output"
+        self.path=self.main/"Bananas"/"atl.trn"
+        self.path.parent.mkdir(parents=True)
+        self.path.write_bytes(turn(replay()))
+
+    def collect(self, main=None):
+        from dom6arena import turn_archive
+        return turn_archive.collect(self.path,desktop_backend.inspect(self.path),self.output,main or self.main)
+
+    def test_archive_is_per_turn_and_immutable_across_nation_views(self):
+        folder=self.path.parent
+        (folder/"mek.trn").write_bytes(turn(nation=6))
+        (folder/"map").mkdir()
+        (folder/"map"/"example.map").write_bytes(b"terrain")
+        (folder/"atl.2h").write_bytes(b"original orders")
+        data=self.collect()
+        backup=Path(data["backup"]["path"])
+        self.assertTrue(data["backup"]["created"])
+        self.assertEqual((backup/"map"/"example.map").read_bytes(),b"terrain")
+        (folder/"atl.2h").write_bytes(b"changed orders")
+        self.path=folder/"mek.trn"
+        self.assertFalse(self.collect()["backup"]["created"])
+        self.assertEqual((backup/"atl.2h").read_bytes(),b"original orders")
+        self.path.write_bytes(turn(nation=6,number=38))
+        result=self.collect()
+        self.assertTrue(result["backup"]["created"])
+        self.assertEqual([r["turn"] for r in result["history"]],[37])
+        self.assertNotIn("spells",result["history"][0]["research"]["88"])
+        self.path.write_bytes(turn(nation=6,number=38,game=b"Other"))
+        self.assertFalse(self.collect()["history"])
+
+    def test_custom_directory_and_symlinks_do_not_copy(self):
+        self.assertNotIn("backup",self.collect(self.output))
+        (self.path.parent/"link").symlink_to(self.path)
+        self.assertIn("backup_error",self.collect())
+        self.assertFalse(list(self.output.glob("turn_backups/*/Turn_*")))
+
+    def test_simultaneous_requests_publish_one_complete_copy(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(2) as pool:
+            results=list(pool.map(lambda _: self.collect(),range(2)))
+        self.assertEqual(sum(x["backup"]["created"] for x in results),1)
+        self.assertEqual(results[0]["backup"]["path"],results[1]["backup"]["path"])
+
+    def test_points_in_private_and_conflicting_replays(self):
+        raw=turn(replay(),replay())
+        origin=research.find_turn_research(raw)
+        first=raw.index(record(6,MEKONE))
+        data=bytearray(raw)
+        struct.pack_into("<i",data,origin.levels_start+16+4*4,888)
+        struct.pack_into("<i",data,first+10+16+2*4,348)
+        result=research.available_turn_levels(self.path,savecrc.fix(bytes(data)))
+        self.assertEqual(result[88]["points"]["enc"],888)
+        self.assertNotIn("evo",result[6]["points"])
+        self.assertEqual(result[6]["points"]["blood"],0)
+        self.assertEqual(result[6]["levels"]["evo"],3)
+
+    def test_difficulty_requires_a_known_header(self):
+        self.assertIsNone(research.difficulty(turn()))
+        header=turn()[:46]
+        for diff in range(5):
+            self.assertEqual(research.difficulty(header+b"\x00\x02\x31\x00\x00\x02\x01\x00"+bytes(4)+bytes([diff,255])),diff)
+

@@ -1,17 +1,58 @@
-"""The Mac launcher must never fall back to a second browser."""
+"""Interactive launches and unattended engine jobs use different modes."""
+from pathlib import Path
 import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from dom6arena import desktop_web as web
+from dom6arena import combat_capture, desktop_backend, desktop_platform, desktop_web as web, newgame, runner
+
+
+class EngineLaunchTests(unittest.TestCase):
+    @patch.object(combat_capture, "verify")
+    def test_unattended_game_and_host_flags(self, verify):
+        host = ["engine", "-g", "test", "-d", *runner.HOST_FLAGS]
+        captured = combat_capture.host_command(host)
+        for command in (newgame.NEWGAME_FLAGS, host, captured[captured.index("--") + 1:]):
+            with self.subTest(command=command):
+                self.assertEqual(command.count("--textonly"), 1)
+                self.assertNotIn("--window", command)
+                self.assertNotIn("--res", command)
+                if sys.platform == "darwin":
+                    self.assertEqual(command[command.index("--gfxlevel") + 1], "10")
+                    self.assertIn("--dbgfile", command)
+                    self.assertIn("--nosound", command)
+
+    @patch.object(desktop_backend.chronicle, "copy_replay")
+    @patch.object(desktop_backend.subprocess, "Popen")
+    def test_open_save_keeps_a_visible_game_window(self, launch, copy_replay):
+        with tempfile.TemporaryDirectory() as folder:
+            job = Path(folder)
+            (job / "mods").mkdir()
+            viewer = job / "viewer"
+            viewer.mkdir()
+
+            def loaded(*args):
+                (viewer / "run" / "log.txt").write_text("playturn: TestGame")
+
+            copy_replay.side_effect = loaded
+            launch.return_value.poll.return_value = None
+            with patch.object(desktop_backend.tempfile, "mkdtemp", return_value=str(viewer)):
+                desktop_backend.open_save(job, "TestGame", job / "engine")
+            command = launch.call_args.args[0]
+            self.assertIn("--window", command)
+            self.assertNotIn("--textonly", command)
+            self.assertNotIn("--gfxlevel", command)
+            self.assertEqual(command[-1], "TestGame")
 
 
 class BrowserLaunchTests(unittest.TestCase):
     url = "http://127.0.0.1:12345/test/"
 
-    @patch.object(web.sys, "platform", "darwin")
-    @patch.object(web.webbrowser, "open")
-    @patch.object(web.subprocess, "run")
+    @patch.object(sys, "platform", "darwin")
+    @patch.object(desktop_platform.webbrowser, "open")
+    @patch.object(desktop_platform.subprocess, "run")
     def test_safari_only_even_when_open_fails(self, run, default_browser):
         for failure in (None, OSError(), subprocess.CalledProcessError(1, "open"),
                         subprocess.TimeoutExpired("open", 15)):
@@ -25,8 +66,8 @@ class BrowserLaunchTests(unittest.TestCase):
                 self.assertEqual(message.called, failure is not None)
                 default_browser.assert_not_called()
 
-    @patch.object(web.sys, "platform", "linux")
-    @patch.object(web.webbrowser, "open")
+    @patch.object(sys, "platform", "linux")
+    @patch.object(desktop_platform.webbrowser, "open")
     def test_other_platforms_keep_default_browser(self, default_browser):
         web.open_frontend(self.url)
         default_browser.assert_called_once_with(self.url)
@@ -39,7 +80,7 @@ class BrowserLaunchTests(unittest.TestCase):
         instance.token = "test"
         instance.job = None
         for flags in ([], ["--no-browser"]):
-            with self.subTest(flags=flags), patch.object(web.sys, "argv", ["desktop_web", *flags]), \
+            with self.subTest(flags=flags), patch.object(sys, "argv", ["desktop_web", *flags]), \
                     patch("builtins.print"):
                 thread.reset_mock()
                 web.main()

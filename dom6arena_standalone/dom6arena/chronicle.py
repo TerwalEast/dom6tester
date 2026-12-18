@@ -13,6 +13,7 @@ from threading import Lock
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from . import gamedata, lineage
+from .portable_paths import basename, digest_names, filename, mod_name
 
 ENTRY = re.compile(r"(?:Arena|Plan)[0-9]{6}_[a-z0-9_]{8}")
 LOCK = Lock()
@@ -22,9 +23,7 @@ SIDES = ("player", "enemy")
 def checked(folder, *parts):
     """Keep archive files under their own job, without following links."""
     for name in parts:
-        if not isinstance(name, str) or name in ("", ".", "..") or Path(name).name != name:
-            raise ValueError("无效的档案路径")
-        folder = folder / name
+        folder = folder / filename(name)
         if folder.is_symlink():
             raise ValueError("档案中不能使用替身路径")
     return folder
@@ -190,10 +189,10 @@ def describe(output, entry, with_rows=False):
     turn = int.from_bytes(header[14:18], "little") if len(header) >= 18 else s.get("source_turn")
     if type(turn) is not int or not 0 <= turn <= 0xffffffff:
         turn = None
-    hashes = {Path(k).name: v for k, v in data.get("source_hashes", {}).items()}
+    hashes = digest_names(data.get("source_hashes", {}))
     other = s.get("opponent")
     if other:
-        hashes.update({"opponent/" + Path(k).name: v for k, v in other["hashes"].items()})
+        hashes.update({"opponent/" + k: v for k, v in digest_names(other["hashes"]).items()})
     def fingerprint(suffix):
         parts = sorted((name, digest) for name, digest in hashes.items() if name.endswith(suffix))
         if len(parts) < 2:
@@ -206,7 +205,8 @@ def describe(output, entry, with_rows=False):
                 time=(job / ("plan.json" if plan else "batch_results.json")).stat().st_mtime,
                 turn=turn, names=names, attacker=s["attacker"], terrain=s["terrain"], count=s["count"],
                 conditions=s.get("conditions", {}), tracks=s.get("tracks", []),
-                completed=len(rows), stats=statistics(rows), mods=s.get("mods", []), mod_hash=s.get("mod_hash"),
+                completed=len(rows), stats=statistics(rows), mods=[mod_name(m) for m in s.get("mods", [])],
+                mod_names=[basename(m) for m in s.get("mods", [])], mod_hash=s.get("mod_hash"),
                 turn_hash=fingerprint(".trn"), order_hash=fingerprint(".2h"),
                 can_run=turn_file.is_file() and checked(job, "mods").is_dir() and s["turn_name"] in hashes,
                 parent=s.get("parent"), series=s.get("series"), series_index=s.get("series_index"), **notes_for(job))
@@ -258,7 +258,7 @@ def catalog(output):
 def mod_digest(folder, names):
     checksum = hashlib.sha256()
     for name in names:
-        path = checked(folder, *Path(name).parts)
+        path = checked(folder, *mod_name(name).split("/"))
         if not path.is_file():
             raise ValueError(f"快照缺少 Mod · {name}")
         checksum.update(name.encode("utf-8") + b"\0")
@@ -275,8 +275,8 @@ def plan_digest(output, entry):
 
 def check_source(job, name, turn_name, digests):
     folder = checked(job, name)
-    hashes = {Path(key).name: value for key, value in digests.items()}
-    if (turn_name not in hashes or len(hashes) != len(digests) or not folder.is_dir()
+    hashes = digest_names(digests)
+    if (turn_name not in hashes or not folder.is_dir()
             or set(hashes) != {p.name for p in folder.iterdir()}):
         raise ValueError(f"{job.name} 缺少完整的存档快照")
     for filename, digest in hashes.items():
@@ -301,6 +301,10 @@ def snapshot(output, entry, *, for_battle=True):
     digest = mod_digest(mods, settings["mods"])
     if settings.get("mod_hash", digest) != digest:
         raise ValueError(f"{entry} 的 Mod 文件在保存后发生了变化")
+    normalized = [mod_name(name) for name in settings["mods"]]
+    if normalized != settings["mods"]:
+        settings["mods"] = normalized
+        digest = mod_digest(mods, normalized)
     settings["mod_hash"] = digest
     return job, settings, data["source_hashes"], source
 

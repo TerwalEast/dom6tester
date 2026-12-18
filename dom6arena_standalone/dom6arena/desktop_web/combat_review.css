@@ -76,3 +76,53 @@
   #review-tabs button {padding:4px 7px}
   #review-list,#review-focus {height:40vh}
 }
+
+/* Keep the views in one stable row as the set of filters changes. */
+#review-tabs {flex-basis:100%}
+#review-tabs button {flex:1;min-width:91px}
+#review-table.is-matrix td {padding:2px 3px;text-align:center;cursor:default;color:var(--muted)}
+#review-table.is-matrix td:first-child {position:sticky;left:0;text-align:left;background:#191d1a;padding-left:9px;color:var(--paper)}
+#review-table.is-matrix td:last-child {color:var(--pale);font-weight:600}
+#review-table.is-matrix .net-label td {position:sticky;top:0;background:#111513;z-index:1;height:46px;color:var(--gold)}
+#review-table.is-matrix .net-label td:first-child {z-index:2}
+#review-table.is-matrix td.net-nation {position:static;padding:8px 10px;background:linear-gradient(90deg,#47351f,#26231c);color:var(--pale)}
+#review-table.is-matrix td span {max-width:132px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
+#review-table.is-matrix .net-label span {display:block;max-width:100px;margin:auto}
+#review-table.is-matrix td small {color:var(--muted);font-size:11px;margin-left:4px}
+#review-table.is-matrix td .net-lost {font-size:15px;color:#fd9679}
+#review-table.is-matrix .net-cell {display:block;width:100%;min-width:53px;min-height:23px;padding:2px 5px;box-shadow:none;
+ border:1px solid transparent;border-radius:2px;background:rgba(208,141,54,var(--heat));color:#ffeecb;font-size:13px}
+#review-table.is-matrix .net-cell:is(:hover,:focus-visible,[aria-pressed=true]) {border-color:#ffdb94;background:#8c5a2d;color:#fff6e3}
+#review-focus .net-route {border-bottom:1px solid var(--line);padding-bottom:7px}
+#review-focus .net-route small {flex-shrink:0;color:var(--gold)}
+#review-focus .net-route .review-person {font-size:14px;color:var(--pale)}
+#review-focus .net-joins {margin-top:9px;gap:4px}
+#review-focus .net-joins button,#review-focus .review-more {font-size:12px;min-height:26px;padding:3px 6px}
+#review-focus .net-chart {background:linear-gradient(#151712,#24271c);padding:7px 9px;border:1px solid var(--line)}
+#review-focus .net-chart svg {display:block;width:100%;height:65px;margin-top:5px}
+.net-chart .net-trace {stroke:#efd088;stroke-width:1.6;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.net-chart .net-limit {stroke:#cf7963;stroke-dasharray:4 4;fill:none}
+.net-proof {margin-top:5px}
+.net-proof summary {color:var(--gold);cursor:pointer;font-size:12px}
+.net-proof p {white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace;color:#cdcebf;margin:5px 0}
+.review-feed {margin-top:8px}
+#review-focus select {max-width:100%;min-width:0}
+#review-focus .review-person {min-width:0}
+
+
+#review-summon-option:not([hidden]) {display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;color:var(--muted)}
+#review-summon-option:has(:checked) {color:var(--pale)}
+#review-summons {margin:0;accent-color:#c6a465;cursor:pointer}
+#review-focus .review-direction {flex-wrap:wrap}
+#review-focus .review-direction button {padding:3px 5px}
+
+
+#review-focus .hint {white-space:pre-line;line-height:1.65}
+.review-script {margin-top:10px;border-left:2px solid #8fbfad;background:#20372c4f;padding:9px 11px;max-height:182px;overflow:auto}
+.review-script .review-event-title {margin-top:6px;flex-wrap:nowrap}
+.review-script .review-event-title :is(small,button.review-ref,.review-value) {flex:none}
+#review-focus .review-script .review-ref {margin-left:auto;color:#9fdbc3}
+.review-script .review-value {color:#ecaa87}
+.review-script .review-event-extra {border-top:1px solid var(--line);padding-top:6px}
+.review-script .review-event-extra button {color:var(--gold)}
+

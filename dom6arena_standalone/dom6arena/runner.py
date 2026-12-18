@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import time
@@ -14,7 +13,7 @@ from .scenario import ResolvedArena
 
 # --textonly is required: without it the host opens a window and blocks forever
 # on modal screens (e.g. "Game Over!") instead of exiting after the turn.
-HOST_FLAGS = ["--nosteam", "--nopopups", "--textonly"]
+HOST_FLAGS = list(config.HEADLESS_FLAGS)
 GAME_OVER = "Game Over!"
 
 
@@ -42,8 +41,19 @@ class RunResult:
         return [battle for turn in self.turns for battle in turn.battles]
 
 
-def _exe() -> str:
-    return str(config.game_dir() / config.EXE_NAME)
+def run_engine(args: list[str], timeout: float) -> str:
+    """Run one unattended engine command and read only its own log."""
+    config.log_path().unlink(missing_ok=True)
+    # Keep the task's process group. The host progressively rewrites
+    # ftherlnd, so never stop it merely because the mtime changed.
+    process = subprocess.Popen(args, **config.launch_options())
+    try:
+        process.wait(timeout=timeout)
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+    return _read_log()
 
 
 def _read_log(settle: float = 0.4) -> str:
@@ -71,36 +81,19 @@ def host_turn(game: str, timeout: float = 180.0,
     ftherlnd = _ftherlnd(game)
     if not ftherlnd.exists():
         raise RunnerError(f"{game}: no ftherlnd in {config.save_dir(game)}")
-    before = ftherlnd.stat().st_mtime
+    before = ftherlnd.stat().st_mtime_ns
 
-    log_file = config.log_path()
-    if log_file.exists():
-        log_file.unlink()
-
-    args = [_exe(), "-g", game, "-d", *HOST_FLAGS, *config.mod_flags(mods)]
+    args = [str(config.executable()), "-g", game, "-d", *HOST_FLAGS, *config.hosting_flags(), *config.mod_flags(mods)]
     if capture:
         from . import combat_capture
         args = combat_capture.host_command(args)
-    # Stay in the job's process group so Stop also cancels a captured host.
-    process = subprocess.Popen(args, cwd=str(config.game_dir()))
-    advanced = False
     try:
-        # Wait for the host to finish on its own: it rewrites ftherlnd
-        # progressively, so killing it as soon as the mtime changes leaves a
-        # truncated save behind.
-        try:
-            process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            if capture:
-                raise RunnerError("详细日志结算超时，请检查 macOS 开发者工具授权")
-        advanced = (process.poll() is not None and ftherlnd.exists()
-                    and ftherlnd.stat().st_mtime != before)
-    finally:
-        if process.poll() is None:
-            process.kill()
-        process.wait()
-
-    text = _read_log()
+        text = run_engine(args, timeout)
+    except subprocess.TimeoutExpired:
+        if capture:
+            raise RunnerError("详细日志结算超时，请检查 macOS 开发者工具授权") from None
+        raise RunnerError(f"{game} 回合结算超时") from None
+    advanced = ftherlnd.exists() and ftherlnd.stat().st_mtime_ns != before
     if capture and not advanced and "hostack 1" not in text:
         raise RunnerError("未能在 LLDB 中完成结算，请检查开发者工具授权和试跑日志")
     return text, (GAME_OVER in text and not advanced)
@@ -142,24 +135,15 @@ def create_game(arena: ResolvedArena, extra_flags: list[str] | None = None,
     save = config.save_dir(arena.game)
     if save.exists():
         shutil.rmtree(save)
-    log_file = config.log_path()
-    if log_file.exists():
-        log_file.unlink()
-
     args = [
-        _exe(), "--newgame", arena.game, "--mapfile", f"{arena.game}.map",
+        str(config.executable()), "--newgame", arena.game, "--mapfile", f"{arena.game}.map",
         "--era", str(arena.era), "--startprov", "1", "--indepstr", "0",
-        "--magicsites", "0", "--conqall", *HOST_FLAGS, "-d",
+        "--magicsites", "0", "--conqall", *HOST_FLAGS, *config.creation_flags(), "-d",
     ] + (extra_flags or [])
-    process = subprocess.Popen(args, cwd=str(config.game_dir()))
-    deadline = time.time() + timeout
-    while time.time() < deadline and process.poll() is None:
-        time.sleep(0.25)
-    if process.poll() is None:
-        process.kill()
-    process.wait()
-
-    text = _read_log()
+    try:
+        text = run_engine(args, timeout)
+    except subprocess.TimeoutExpired:
+        raise RunnerError(f"{arena.game} 建局超时") from None
     ok = (save / "ftherlnd").exists()
     return ok, text
 

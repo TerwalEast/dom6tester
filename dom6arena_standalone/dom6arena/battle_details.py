@@ -5,6 +5,7 @@ from dataclasses import asdict, replace
 import gzip
 import json
 import re
+import struct
 
 from . import arena_build, battlelog, communion_losses as combat, gamedata
 
@@ -54,7 +55,8 @@ def starting_roster(raw, report, province):
             com = commander_records.get(uid) if unit["squad"] == 0xffffffff else None
             yield {"uid": uid, "type": unit_type, "type_id": unit["type"], "nation": nation,
                    "name": f"{com['name']} the {unit_type}" if com else unit_type,
-                   "commander": unit["squad"] == 0xffffffff, "starting": True}, com
+                   "commander": unit["squad"] == 0xffffffff, "starting": True,
+                   **({"script": list(struct.unpack_from("<5h", com["tail"], arena_build.T_SPELL_SCRIPTS))} if com else {})}, com
 
 
 class ParticipantIndex:

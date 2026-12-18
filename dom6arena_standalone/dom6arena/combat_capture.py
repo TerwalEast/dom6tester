@@ -6,7 +6,6 @@ import gzip
 import hashlib
 import json
 from pathlib import Path
-import re
 import sys
 
 from . import battlelog, combat_probe
@@ -14,11 +13,14 @@ from . import battlelog, combat_probe
 ENGINE_SHA256 = "7e3dc21f0abab850f6be43f30d6afdc2b8c88bcd5bd56d15f740e1b89354cb69"
 DEBUGGER = Path("/usr/bin/lldb")
 PROBE = Path(combat_probe.__file__).resolve()
-VCR = re.compile(r"^\s*createvcr to(\d+) lnr(\d+) .*?\bdef(\d+) att(\d+) .*?\bseed(\d+)\b", re.M)
+
+
+def available():
+    return sys.platform == "darwin" and DEBUGGER.is_file()
 
 
 def verify(engine):
-    if sys.platform != "darwin" or not DEBUGGER.is_file():
+    if not available():
         raise ValueError("详细战斗日志需要 Mac 版游戏与 Xcode 命令行工具中的 LLDB")
     digest = hashlib.sha256()
     with Path(engine).open("rb") as f:
@@ -70,7 +72,7 @@ def finish(run, destination, log, result, attacker, defender):
         starts = list(battlelog.BATTLE_STARTED.finditer(log))
         if len(starts) != 1 or tuple(map(int, starts[0].groups()[:3])) != (attacker, defender, result["province"]):
             raise ValueError("无法将详细日志唯一对应到本场战斗")
-        views = [tuple(map(int, fields)) for fields in VCR.findall(log)]
+        views = [tuple(map(int, fields)) for fields in battlelog.REPLAY_CREATED.findall(log)]
         expected = [(side, result["province"], defender, attacker, result["seed"])
                     for side in (attacker, defender)]
         if (sorted(views) != sorted(expected) or meta["winner"] != result["winner"]

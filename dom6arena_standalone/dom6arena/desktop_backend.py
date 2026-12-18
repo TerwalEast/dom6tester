@@ -8,7 +8,6 @@ import contextlib
 import gzip
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -18,19 +17,42 @@ import sys
 import tempfile
 import time
 
-from . import arena_build, battlelog, config, gamedata, moddata, newgame, research, runner, savecrc, scenario, trn_parse
+from . import arena_build, battlelog, config, gamedata, moddata, research, runner, savecrc, scenario, trn_parse
 from . import battle_details, battlefield, chronicle, desktop_map, lineage, recruitment_cost, tracking
 from . import combat_capture, prebattle_orders, pretender_info, veterans
+from .desktop_jobs import install_worker_cleanup, run_worker
+from .turn_sources import source_mods, paired_orders, selected_turns
+from .portable_paths import basename, digest_names
+from .platform_paths import engine_file, map_roots, mod_roots, native_environment
 
-MODS = Path.home() / ".dominions6" / "mods"
-WORKSHOP = Path.home() / "Library/Application Support/Steam/steamapps/workshop/content/2511500"
 EMPTY = 0xFFFFFFFF
+
+
+def portable_settings(settings):
+    if other := settings.get("opponent"):
+        return dict(settings, opponent=dict(other, hashes=digest_names(other["hashes"])))
+    return settings
+
+
+def manifest(settings, digests, battles, **extra):
+    """Persist filenames, not the absolute paths used during source checks."""
+    return dict(settings=portable_settings(settings), source_hashes=digest_names(digests),
+                battles=battles, **extra)
 
 
 def dump(path, value):
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temp.replace(path)
+    # A concurrent reader (including the archive list) can briefly hold
+    # the old file open on Windows. Never expose partially written JSON.
+    for delay in (0.02, 0.05, 0.1, 0.2, None):
+        try:
+            temp.replace(path)
+            break
+        except PermissionError:
+            if delay is None:
+                raise
+            time.sleep(delay)
 
 
 def load(path):
@@ -41,26 +63,14 @@ def emit(**event):
     print(json.dumps(event, ensure_ascii=False), flush=True)
 
 
-def source_mods(raw, root):
-    index = {}
-    for folder in (root / "mods", MODS, WORKSHOP, config.RESOURCES_DIR / "mods"):
-        if folder.is_dir():
-            for path in sorted(folder.glob("*/*.dm")) + sorted(folder.glob("*.dm")):
-                index.setdefault(path.name, []).append(path)
-    names, unknown = arena_build._save_mod_names(raw, index)
-    missing = [name for name in unknown if not arena_build._arena_managed_mod(name)]
-    if missing:
-        raise ValueError("找不到存档所需 Mod：" + ", ".join(missing))
-    return [index[name][0] for name in names if not arena_build._arena_managed_mod(name)]
-
-
-def stage_mods(raw, root, destination):
+def stage_mods(raw, root, destination, engine=None):
     shutil.copytree(config.RESOURCES_DIR / "mods", destination)
     entries = []
-    for path in source_mods(raw, root):
+    roots = mod_roots(root, engine)
+    for path in source_mods(raw, root, engine):
         folder = destination / path.stem
         folder.mkdir()
-        for asset in path.parent.iterdir() if path.parent not in (root / "mods", MODS) else [path]:
+        for asset in path.parent.iterdir() if path.parent not in roots else [path]:
             if asset.name.startswith("."):
                 continue
             target = folder / asset.name
@@ -75,7 +85,7 @@ def stage_mods(raw, root, destination):
 
 def map_assets(save, raw):
     """Locate .map/.d6m pairs by the current turn's plane entries."""
-    for folder in (save, save.parent.parent / "maps" / save.name, save.parent.parent / "maps"):
+    for folder in map_roots(save):
         if not folder.is_dir():
             continue
         planes = {}
@@ -85,12 +95,12 @@ def map_assets(save, raw):
             if not match:
                 continue
             name = match[1]
-            image = path.parent / Path(name).name
-            if image.suffix.lower() != ".d6m" or not image.is_file():
-                continue
             encoded = bytes(value ^ 79 for value in name.encode()) + b"O"
             at = raw.find(encoded)
             if at < 0 or at + len(encoded) + 9 > len(raw):
+                continue
+            image = path.parent / basename(name)
+            if image.suffix.lower() != ".d6m" or not image.is_file():
                 continue
             first, last = struct.unpack_from("<II", raw, at + len(encoded) + 1)
             if not 0 < first <= last <= 65535:
@@ -123,17 +133,18 @@ def research_overview(turn, raw, own):
         designs = []
     participants.update(d["nation"] for d in designs if d["nation"] >= 5 and d["god"].strip())
     return {"research": profiles, "participants": sorted(participants),
+            "difficulty": research.difficulty(raw), "research_costs": research.COSTS,
             "research_conflicts": sorted(conflicts)}
 
 
-def inspect(turn):
+def inspect(turn, engine=None):
     raw = turn.read_bytes()
     own = research.file_nation(raw)
     snapshot = {"turn": struct.unpack_from("<I", raw, 14)[0], "turn_hash": hashlib.sha256(raw).hexdigest(),
                 "nation": own, **research_overview(turn, raw, own)}
     try:
         planes = map_assets(turn.parent, raw)
-        installed = source_mods(raw, turn.parent.parent.parent)
+        installed = source_mods(raw, turn.parent.parent.parent, engine)
     except (OSError, ValueError) as exc:
         # Research and national designs are available even without a map.
         snapshot.update(planes=[], map_error=str(exc), provinces={}, reports={},
@@ -220,37 +231,6 @@ def collect_reports(reports, raw, ids, source, observer, anchors=None):
                         number=number, field=field, terrain=terrain)
 
 
-def selected_turns(turn, raw, picks):
-    if savecrc.fix(raw) != raw:
-        raise ValueError(f"{turn.name} 文件校验失败，请重新获取回合文件")
-    wanted = {turn.name}
-    wanted.update(p.get("trn", turn.name) for p in picks)
-    views = {}
-    for path, data, nation in research.matching_turns(turn, raw):
-        if path.name in wanted:
-            views[path.name] = (path, data, nation, hashlib.sha256(data).hexdigest())
-            if len(views) == len(wanted):
-                break
-    if views.keys() != wanted:
-        raise ValueError("部队来源缺失或不属于同一局同一回合，请刷新存档")
-    for pick in picks:
-        path, _, nation, digest = views[pick.get("trn", turn.name)]
-        if pick.get("turn_hash", digest) != digest or (pick["kind"] == "own" and pick["nation"] != nation):
-            raise ValueError(f"{path.name} 已变更，请重新选择部队")
-    return views
-
-
-def paired_orders(path, raw):
-    paired = path.with_suffix(".2h")
-    if paired.is_symlink() or not paired.is_file():
-        return None, False
-    orders = paired.read_bytes()
-    if (orders[14:18] != raw[14:18] or orders[22:30] != raw[22:30]
-            or orders[:6] != raw[:6] or orders[10:14] != raw[10:14] or savecrc.fix(orders) != orders):
-        return None, True
-    return orders, False
-
-
 def stage_source(turn, target, picks=(), *, metadata=None):
     raw = turn.read_bytes()
     views = selected_turns(turn, raw, picks)
@@ -273,6 +253,8 @@ def stage_source(turn, target, picks=(), *, metadata=None):
         data = path.read_bytes()
         if path in pinned and data != pinned[path]:
             raise ValueError("复制期间源存档发生变化，请重新开始。")
+        if (target / path.name).exists():
+            raise ValueError(f"存档快照文件名重复 {path.name}")
         (target / path.name).write_bytes(data)
         fingerprints[str(path)] = hashlib.sha256(data).hexdigest()
     if any(hashlib.sha256(Path(p).read_bytes()).hexdigest() != h for p, h in fingerprints.items()):
@@ -280,17 +262,7 @@ def stage_source(turn, target, picks=(), *, metadata=None):
     return fingerprints
 
 
-def native_environment(data, engine):
-    assets = engine.parent / "data"
-    bundled_assets = engine.parent.parent / "Resources" / "data"
-    if not assets.is_dir() and bundled_assets.is_dir():
-        assets = bundled_assets
-    return {**os.environ, "DOM6_APPDATA": str(data), "DOM6_CONF": str(data),
-            "DOM6_SAVE": str(data / "savedgames"), "DOM6_LOCALMAPS": str(data / "maps"),
-            "DOM6_MODS": str(data / "mods"), "DOM6_DATA": str(assets)}
-
-
-def arena_parameters(request, game, source, run_dir, mods):
+def arena_parameters(request, game, source, game_dir, mods):
     marked = tracking.marked(request)
     terrain = desktop_map.battle_mask(request["terrain"])
     player, enemy = (int(request[key]["nation"]) for key in ("player", "enemy"))
@@ -305,7 +277,7 @@ def arena_parameters(request, game, source, run_dir, mods):
                 "battlefield": {"province": battlefield, "mask": terrain,
                                 "defender": enemy if attacker == "player" else player,
                                 "owners": {place_a: player, place_b: enemy}}}
-    config_data = {"arena": settings, "game_dir": str(run_dir), "mods": mods,
+    config_data = {"arena": settings, "game_dir": str(game_dir), "mods": mods,
                    "debug_mod": "Debug6_normal_research.dm"}
     profiles = {}
     for key, start, place in (("player", start_a, place_a), ("enemy", start_b, place_b)):
@@ -528,23 +500,18 @@ def worker(job, attempt):
     run_dir = work / "run"
     data = work / "user-data"
     run_dir.mkdir(parents=True)
-    engine = Path(request["engine"])
-    os.environ.update(native_environment(data, engine))
+    engine = engine_file(request["engine"])
     shutil.copytree(job / "mods", data / "mods")
     shutil.copytree(job / "source", data / "savedgames" / "Source")
     if request.get("opponent"):
         shutil.copytree(job / "opponent", data / "savedgames" / "Opponent")
-    (run_dir / config.EXE_NAME).symlink_to(engine)
-    config.OUTPUT_DIR = work / "builder"
-    if sys.platform == "darwin":
-        for flags in (newgame.NEWGAME_FLAGS, runner.HOST_FLAGS):
-            flags.remove("--textonly")
-            flags.extend(("--window", "--res", "640", "480", "--nosound", "--dbgfile"))
-    newgame.NEWGAME_FLAGS.extend(("--norandres", "--nolvl9rest"))
-    runner.HOST_FLAGS.append("--dumpfights")
-    # Invoke the real executable while keeping each engine's log in its own cwd.
-    newgame._exe = runner._exe = lambda: str(engine)
-    values = arena_parameters(request, name, data / "savedgames" / "Source", run_dir, request["mods"])
+    run = config.EngineRun(engine, run_dir, data, work / "builder")
+    with config.isolated_run(run):
+        _build_trial(request, name, work, run, settings)
+
+
+def _build_trial(request, name, work, run, settings):
+    values = arena_parameters(request, name, run.data / "savedgames" / "Source", run.engine.parent, request["mods"])
     path = work / "arena.json"
     dump(path, values)
     prepared = arena_build.main(path)
@@ -592,7 +559,7 @@ def worker(job, attempt):
         result.update(turn=hosted_turn, held=held)
         if capture:
             result["combat"] = combat_capture.finish(
-                run_dir, work / "combat.json.gz", log, result, attacker, defender)
+                run.cwd, work / "combat.json.gz", log, result, attacker, defender)
         (work / "host.log.gz").write_bytes(gzip.compress(log.encode(), compresslevel=5))
     (save / "lastnation").write_bytes(struct.pack("<I", prepared["player_nation"]))
     dump(work / "result.json", result)
@@ -637,9 +604,7 @@ def stage_request(req, output, prefix="Arena"):
     for side in ("player", "enemy"):
         if "inherit" in req[side]:
             req[side]["inherit"] = veterans.options(req[side]["inherit"])
-    engine = Path(req["engine"]).expanduser().resolve()
-    if not engine.is_file() or not os.access(engine, os.X_OK):
-        raise ValueError("请选择可执行的 Dominions 6 游戏程序")
+    engine = engine_file(req["engine"])
     req["engine"] = str(engine)
     req["turn_name"] = turn.name
     count = 1 if req["mode"] == "prebattle" else int(req["count"])
@@ -661,7 +626,7 @@ def stage_request(req, output, prefix="Arena"):
     req["observer"] = research.file_nation(raw)
     req["lineage"] = lineage.from_save(turn.parent, raw)
     req["source_turn"] = int.from_bytes(raw[14:18], "little")
-    req["mods"] = stage_mods(raw, turn.parent.parent.parent, job / "mods")
+    req["mods"] = stage_mods(raw, turn.parent.parent.parent, job / "mods", engine)
     req["mod_hash"] = chronicle.mod_digest(job / "mods", req["mods"])
     if other != turn:
         metadata = {}
@@ -671,10 +636,10 @@ def stage_request(req, output, prefix="Arena"):
         enemy_raw = (job / "opponent" / other.name).read_bytes()
         if raw[10:14] != enemy_raw[10:14]:
             raise ValueError("两份存档的游戏版本不同")
-        paths = source_mods(enemy_raw, other.parent.parent.parent)
+        paths = source_mods(enemy_raw, other.parent.parent.parent, engine)
         expected = req["mods"][:-2]
         names = [p.name for p in paths]
-        original = [Path(s).name for s in expected]
+        original = [basename(s) for s in expected]
         if names != original:
             raise ValueError("双方 Mod 或加载顺序不同。我方 " + (", ".join(original) or "原版")
                              + " · 敌方 " + (", ".join(names) or "原版"))
@@ -685,7 +650,7 @@ def stage_request(req, output, prefix="Arena"):
                                turn_hash=hashes[str(other)], source_turn=int.from_bytes(enemy_raw[14:18], "little"),
                                observer=research.file_nation(enemy_raw), hashes=hashes,
                                lineage=lineage.from_save(other.parent, enemy_raw), mods=names, **metadata)
-    dump(job / "request.json", req)
+    dump(job / "request.json", portable_settings(req))
     return job, digests, turn.parent.name
 
 
@@ -696,7 +661,7 @@ def save_plan(payload, output):
         raise ValueError("请给方案命名")
     job, hashes, source = stage_request(req, output, "Plan")
     chronicle.write_notes(job, notes)
-    dump(job / "plan.json", {"settings": req, "source_hashes": hashes, "battles": {source: []}})
+    dump(job / "plan.json", manifest(req, hashes, {source: []}))
     return {"entry": job.name}
 
 
@@ -737,7 +702,7 @@ def series(payload, output):
             folders.append("opponent")
         for name in folders:
             shutil.copytree(parent / name, job / name)
-        dump(job / "request.json", req)
+        dump(job / "request.json", portable_settings(req))
         chronicle.write_notes(job, {"title": label, "tags": notes["tags"], "notes": notes["notes"]})
         trials(job, req, hashes, source)
 
@@ -758,10 +723,9 @@ def trials(job, req, digests, source):
     def trial(number):
         path = job / f"attempt-{number:03d}.log"
         with path.open("wb") as handle:
-            process = subprocess.run([sys.executable, "-B", "-u", "-m", "dom6arena.desktop_backend", "worker", str(job), str(number)],
-                                     stdout=handle, stderr=subprocess.STDOUT, timeout=300)
-        if process.returncode:
-            raise RuntimeError("\n".join(load(path).splitlines()[-9:]))
+            status = run_worker(job, number, handle)
+        if status:
+            raise RuntimeError("\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-9:]) or f"测试进程退出 {status}")
         return json.loads(load(job / "work" / f"{job.name}_{number:03d}" / "result.json"))
 
     limit = min(4, count)
@@ -813,8 +777,8 @@ def trials(job, req, digests, source):
                             for nation in (row["player"], row["enemy"])
                         },
                     }
-                dump(job / "batch_results.json", {"settings": req, "source_hashes": digests, "summary": summary,
-                                                 "failures": failures, "battles": {source: ordered}})
+                dump(job / "batch_results.json",
+                     manifest(req, digests, {source: ordered}, summary=summary, failures=failures))
                 emit(message=f"已通过 {len(rows)} / {count} 场", result=row, summary=summary)
     emit(message="已完成", done=True, job=str(job))
 
@@ -838,7 +802,7 @@ def open_save(job, name, engine=None):
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise ValueError(f"游戏启动失败，详见 {run}")
-        if log_path.is_file() and f"playturn: {name}" in load(log_path):
+        if log_path.is_file() and f"playturn: {name}" in log_path.read_text(encoding="utf-8", errors="replace"):
             return
         time.sleep(.3)
     raise ValueError(f"游戏没有确认载入，详见 {run}")
@@ -854,12 +818,12 @@ def main():
     args = parser.parse_args()
     if args.action == "inspect":
         with contextlib.redirect_stdout(sys.stderr):
-            result = inspect(args.path)
+            result = inspect(args.path, args.engine)
         emit(**result)
     elif args.action == "preview":
         from .deployment import preview
         with contextlib.redirect_stdout(sys.stderr):
-            result = preview(args.path, json.load(sys.stdin))
+            result = preview(args.path, json.load(sys.stdin), args.engine)
         emit(**result)
     elif args.action == "run":
         run(args.path, Path(args.other).resolve())
@@ -870,6 +834,7 @@ def main():
     elif args.action == "series":
         series(json.loads(load(args.path)), Path(args.other).resolve())
     elif args.action == "worker":
+        install_worker_cleanup()
         worker(args.path, int(args.other))
     else:
         open_save(args.path, args.other, args.engine)

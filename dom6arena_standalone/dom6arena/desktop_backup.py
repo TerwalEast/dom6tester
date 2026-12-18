@@ -11,6 +11,7 @@ import tempfile
 from threading import Lock
 
 from . import chronicle, gamedata, lineage, prebattle_orders
+from .portable_paths import basename, filename, mod_name
 
 _EXPORT_LOCK = Lock()
 _TRIAL = lineage.TRIAL
@@ -44,7 +45,8 @@ def prebattle_list(output):
                     nation = gamedata.nations().get(row[key])
                     labels.append(nation.name if nation else str(row[key]))
                 entries.append({"game": row["game"], "source": source, "nations": labels,
-                                "time": manifest.stat().st_mtime, "mods": settings["mods"]})
+                                "time": manifest.stat().st_mtime, "mods": settings["mods"],
+                                "mod_names": [basename(m) for m in settings["mods"]]})
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             continue
     return sorted(entries, key=lambda entry: entry["time"], reverse=True)
@@ -76,11 +78,7 @@ def _required_mods(job, mods):
     if root.is_symlink():
         raise ValueError("Mod 目录无效")
     for name in mods:
-        relative = Path(name)
-        if (relative.is_absolute() or ".." in relative.parts or len(relative.parts) > 2
-                or relative.suffix.lower() != ".dm"):
-            raise ValueError("Mod 文件名无效")
-        dm = root / relative
+        dm = chronicle.checked(root, *mod_name(name).split("/"))
         if not dm.is_file() or dm.is_symlink():
             raise ValueError(f"缺少 Mod {name}")
         yield dm
@@ -109,7 +107,7 @@ def prepared_game(output, entry):
 def check_destination(root, name):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", name) or name.lower() == "newlords":
         raise ValueError("副本名须以英文字母或数字开头，最多 40 个字符，可用下划线和短横线")
-    destination = root / name
+    destination = root / filename(name)
     if os.path.lexists(destination):
         raise ValueError(f"已有同名存档 {name}，请更换副本名")
     return destination

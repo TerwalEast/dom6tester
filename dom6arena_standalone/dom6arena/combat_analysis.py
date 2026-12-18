@@ -8,9 +8,15 @@ from __future__ import annotations
 
 from bisect import bisect_left
 from collections import Counter, defaultdict
+from functools import lru_cache
 import re
+import sqlite3
+import struct
+from zipfile import BadZipFile, ZipFile
 
-from .combat_capture import VCR
+from . import arena_build, chronicle, inspector, savecrc, trn_parse
+from .battlelog import REPLAY_CREATED
+from .combat_magic import analyze_magic
 from .communion_losses import MELEE, FOLLOW_UP
 
 CAST = re.compile(r"^.+? casts (.+)$")
@@ -24,6 +30,41 @@ MR = {"resisted the effect": "resist", "failed to resist": "fail", "reduced the 
 COUNTERS = {"fire shield": "火盾反伤", "the poisonous barbs": "毒刺反击"}
 TICKS = {"the lingering poison": "持续中毒", "burning": "燃烧", "excessive fatigue": "过度疲劳"}
 CLOUDS = {"a frost cloud": "寒雾", "a heat cloud": "热浪"}
+ELEMENTS = {"fire": "火焰", "cold": "寒冷", "shock": "闪电", "poison": "毒素",
+            "acid": "酸蚀", "fatigue": "疲劳", "heat fatigue": "炎热疲劳", "cold fatigue": "寒冷疲劳"}
+
+
+@lru_cache(maxsize=1)
+def _weapon_types():
+    """Use an Inspector hint only where every same-name entry agrees."""
+    labels = defaultdict(set)
+    try:
+        weapons = inspector.armory().weapons.values()
+    except (OSError, ValueError, sqlite3.Error):
+        return {}
+    for weapon in weapons:
+        flags = set(weapon["flags"]) & {"斩击", "穿刺", "钝击", "火焰", "寒冷", "闪电", "酸蚀", "毒素"}
+        labels[weapon["name"]].add(next(iter(flags)) if len(flags) == 1 else None)
+    return {key: next(iter(values)) for key, values in labels.items() if len(values) == 1 and None not in values}
+
+
+def _damage_type(event):
+    if event["kind"] == "dot":
+        return {"燃烧": "火焰", "持续中毒": "毒素", "过度疲劳": "过度疲劳"}.get(event["name"], "未注明")
+    if event.get("origin") is not None and "hp" in event and event.get("element", "").endswith("fatigue"):
+        return "过度疲劳"
+    if "poison" in event:
+        return "毒素"
+    if element := event.get("element"):
+        return ELEMENTS.get(element, element)
+    if "fatigue" in event:
+        return "疲劳"
+    if event.get("explicit_type"):
+        return event["explicit_type"]
+    if event["kind"] in ("weapon", "ranged") and (label := _weapon_types().get(event["name"])):
+        event["type_estimate"] = True
+        return label
+    return "未注明"
 
 
 def _details(rows, i):
@@ -43,6 +84,31 @@ def _check(text):
         return next((value for end, value in MR.items() if text.endswith(end)), None)
 
 
+def _record_check(event, i, target, outcome):
+    event.setdefault("resists", []).append(dict(i=i, target=target, result=outcome))
+    if "mr" not in event:
+        event.update(mr=outcome, mr_i=i, check_target=target)
+
+
+def _cast_checks(rows, index, event):
+    """Allow a short delay before the first roll; never cross another action
+    by this caster. Consecutive area checks can span hundreds of units.
+    Flagged sublines belong to the specific damage event instead.
+    """
+    for j in range(index+1, len(rows)):
+        a, b, level, flag, text = rows[j]
+        if a != event["a"]:
+            if "resists" in event or j-index >= 5:
+                break
+            continue
+        if level != 4 or flag or b < 0:
+            break
+        if check := _check(text):
+            _record_check(event, j, b, check)
+        elif not text.startswith(("Protective Force ", "Twist Fate ", "Bewilder negated ")):
+            break
+
+
 def _hit(rows, i, match, casts):
     a, b, _, _, text = rows[i]
     label, value, fatigue = match.groups()
@@ -59,11 +125,15 @@ def _hit(rows, i, match, casts):
         if damage := ROLL.match(detail):
             rolls.append((j, int(damage[1]), damage[2].strip()))
         if check := _check(detail):
-            event.update(mr=check, mr_i=j)
+            _record_check(event, j, b, check)
+        if "due to slash damage" in detail or "due to blunt hit" in detail:
+            event.update(explicit_type="斩击" if "slash" in detail else "钝击", type_i=j)
     # A weapon and a poison rider can be summarized together, then both
     # rolled. Do not attach the preceding physical roll to the poison.
     if len(rolls) > 1 and "poison" in label.lower():
         rolls = [x for x in rolls if x[2] == "poison"]
+        event.pop("explicit_type", None)
+        event.pop("type_i", None)
     if len(rolls) == 1:
         j, points, element = rolls[0]
         event.update(roll_i=j, roll=points, element=element)
@@ -123,11 +193,7 @@ def _events(rows):
             name = cast[1]
             casts.add((a, name))
             event = dict(i=i, a=a, b=-1, kind="spell", name=name, cast=True)
-            # Some non-damaging spells only have an immediate MR check.
-            if i + 1 < len(rows):
-                x, y, lv, extra, line = rows[i + 1]
-                if x == a and y >= 0 and lv == 4 and not extra and (check := _check(line)):
-                    event.update(mr=check, mr_i=i + 1, check_target=y)
+            _cast_checks(rows, i, event)
             events.append(event)
         elif level == 3 and b >= 0:
             if hit := HIT.match(text):
@@ -266,20 +332,55 @@ def _deaths(events, actions, participants, lines, truncated):
     return deaths, sorted(reused), len(anchors) if ordered else 0
 
 
+def restore_scripts(directory, game, journal, detail):
+    """Older archives have the five orders only in the battle's replay snapshot."""
+    people = [p for p in detail["participants"] if p.get("starting") and p.get("commander")]
+    if not people or any("script" in p for p in people):
+        return
+    try:
+        pack = chronicle.compressed_replay(directory, game)
+        if pack.is_file():
+            with ZipFile(pack) as z:
+                prefix = "savedgames/" + game + "/"
+                raw = next((z.read(m) for m in z.infolist() if m.filename.startswith(prefix)
+                            and m.filename.endswith(".trn") and m.file_size <= 64*1024**2), None)
+        else:
+            folder = chronicle.checked(directory, "savedgames", game)
+            raw = next((p.read_bytes() for p in folder.glob("*.trn")
+                        if not p.is_symlink() and p.stat().st_size <= 64*1024**2), None)
+        if not raw or savecrc.fix(raw) != raw:
+            return
+        reports = [r for r in trn_parse.battle_reports(raw, journal["province"])
+                   if r["seed"] == journal["seed"] and {r["attacker"],r["defender"]} == {p["nation"] for p in people}]
+        if len(reports) != 1:
+            return
+        records = {c["uid"]: c for c in arena_build._battle_com_candidates(raw, reports[0])}
+        for p in people:
+            c = records.get(p["uid"])
+            if c and c["type"] == p["type_id"]:
+                p["script"] = list(struct.unpack_from("<5h", c["tail"], arena_build.T_SPELL_SCRIPTS))
+    except (OSError, ValueError, BadZipFile, IndexError, struct.error, RuntimeError, KeyError):
+        return
+
+
 def analyze(journal, detail, host_lines=()):
     rows = journal["rows"]
     if journal["format"] != 1 or not 0 < len(rows) == journal["count"] <= 50000:
         raise ValueError("详细日志格式或长度异常")
     if host_lines:
-        views = [tuple(map(int, m.groups())) for line in host_lines if "createvcr " in line and (m := VCR.match(line))]
+        views = [tuple(map(int, m.groups())) for line in host_lines if "createvcr " in line and (m := REPLAY_CREATED.match(line))]
         if (len(views) != 2 or len({v[1:] for v in views}) != 1 or
                 {v[0] for v in views} != set(views[0][2:4]) or
                 views[0][1] != journal["province"] or views[0][4] != journal["seed"] or
                 journal["winner"] not in views[0][2:4] or not detail.get("log_matched")):
             raise ValueError("主机日志、参战单位和回放未能匹配")
     events, actions, unparsed = _events(rows)
+    for event in events:
+        if not event.get("cast"):
+            event["damage_type"] = _damage_type(event)
     deaths, reused, anchors = _deaths(events, actions, detail["participants"], host_lines, journal["truncated"])
+    magic = analyze_magic(rows, events, detail["participants"], host_lines, reused, journal["truncated"])
     return dict(seed=journal["seed"], count=len(rows), winner=journal["winner"], province=journal["province"],
-                events=events, deaths=deaths, reused=reused, anchors=anchors, unparsed=unparsed,
+                events=events, magic=magic, deaths=deaths, reused=reused, anchors=anchors, unparsed=unparsed,
                 truncated=journal["truncated"], host=bool(host_lines))
 

@@ -21,7 +21,7 @@ const openArchive = (() => {
   const choices = () => [...selected].map(get).filter(Boolean);
   const plans = () => selected.size ? choices() : [get(current)].filter(Boolean);
   let output, entries = [], current = "", comparing = false, revision = 0, busy = false, unfinished = 0;
-  let draft = null, pane = "battles", cancelRequested = false, plotObserver;
+  let draft = null, pane = "battles", cancelRequested = false, seriesTask = null, plotObserver;
 
   function node(tag, cls, text) {
     const n = element(tag,text);
@@ -457,7 +457,7 @@ const openArchive = (() => {
     const facts=node("div","volume-facts");
     for (const line of [item.id,
       "回合快照　"+(item.turn_hash?.slice(0,12) ?? "未知")+"　　 命令快照　"+(item.order_hash?.slice(0,12) ?? "无"),
-      "Mod　"+item.mods.map(m=>m.split("/").pop()).join(" · ")]) facts.append(element("p",line));
+      "Mod　"+item.mod_names.join(" · ")]) facts.append(element("p",line));
     parent.append(facts);
   }
   async function show(key, tab="battles", trackIndex=0) {
@@ -843,36 +843,34 @@ const openArchive = (() => {
     if (running || !set.length || !Number.isInteger(count) || count<1 || count>500) return;
     const engine=paths.engine;
     const groups=[], data={output,entries:set.map(e=>e.id),count,engine,compress:id("pack-replays").checked,
-      capture:id("capture-series").checked};
+      capture:capabilities.combat_capture && id("capture-series").checked};
     const progress=id("series-progress");
-    let offset=0, complete=0, done=false, error="", failed=false;
+    let complete=0, error="", failed=false;
     busy=running=true;
     cancelRequested=false;
-    id("stop-series").disabled=false;
+    id("stop-series").disabled=true;
     progress.max=count*set.length;
     progress.value=0;
     controls();
     try {
       message("正在校验所有方案的存档快照…");
-      await api("series",null,data);
-      while (!done) {
-        const next=await api("progress",{offset});
-        offset=next.offset;
-        done=next.done;
-        for (const event of next.events) {
-          if (event.group) groups.push(event.job.split("/").pop());
+      seriesTask=await TestTask.start("series",data);
+      id("stop-series").disabled=false;
+      for await (const events of seriesTask.updates()) {
+        for (const event of events) {
+          if (event.group) groups.push(event.entry);
           if (event.result) progress.value=++complete;
           if (event.error || event.line) error=event.error || event.line;
           if (event.exit) failed=true;
         }
         message("第 "+Math.max(1,groups.length)+" / "+set.length+" 组　已完成 "+complete+" / "+progress.max+" 场");
-        if (!done) await new Promise(resolve=>setTimeout(resolve,600));
       }
       id("shelf-filter").value=id("shelf-search").value="";
       await reload(groups.at(-1),groups);
       message(cancelRequested ? "已停止，保留 "+complete+" 场" :
         failed ? error || "结算失败，请检查配置" : "已完成 "+set.length+" 组，共 "+complete+" 场",failed && !cancelRequested);
     } finally {
+      seriesTask=null;
       busy=running=false;
       controls();
       refreshArmies();
@@ -905,7 +903,7 @@ const openArchive = (() => {
   id("stop-series").onclick=guard(async()=>{
     cancelRequested=true;
     id("stop-series").disabled=true;
-    await api("cancel",null,{});
+    await seriesTask?.cancel();
   });
   return open;
 })();

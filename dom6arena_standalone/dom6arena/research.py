@@ -28,6 +28,21 @@ TURN_MAGIC = b"\x01\x02\x04DOM"
 SPELL_LIST_END = b"\xff\xff"
 VECTOR_END = b"\xff\xff\xff\xff"
 REPLAY_TABLE_START = VECTOR_END + struct.pack("<I", 0)
+# Format 641 indexes this table by completed level plus difficulty (0..4).
+COSTS = (20, 25, 50, 100, 200, 400, 700, 1300, 2400, 4400, 8100, 14900, 14900)
+
+
+def difficulty(raw):
+    """The two strings after the campaign name have variable length."""
+    end = raw.find(b"O", 38, 166)
+    if end <= 38:
+        return None
+    # Fixed settings header in the supported build. Unknown layouts are
+    # intentionally left for the difficulty selector in the comparison view.
+    start = raw.find(b"\x00\x02\x31\x00\x00\x02\x01\x00", end+1, end+128)
+    if start < 0 or start+13 >= len(raw) or raw[start+12] > 4:
+        return None
+    return raw[start+12]
 
 
 @dataclass(frozen=True)
@@ -37,6 +52,7 @@ class ResearchRecord:
     end: int
     levels: tuple[int, ...]
     spells: tuple[int, ...]
+    points: tuple[int, ...]
 
 
 def parse_levels(assignments: str) -> dict[str, int]:
@@ -93,7 +109,8 @@ def _read_record(raw: bytes, start: int, limit: int) -> ResearchRecord | None:
     end = tail + count * 2
     if count > 1000 or end + 4 > limit:
         return None
-    return ResearchRecord(start, cursor, end, levels[:7], tuple(spells))
+    points = struct.unpack_from("<7i", raw, cursor + 16)
+    return ResearchRecord(start, cursor, end, levels[:7], tuple(spells), points)
 
 
 def find_turn_research(raw: bytes) -> ResearchRecord:
@@ -116,7 +133,7 @@ def find_turn_research(raw: bytes) -> ResearchRecord:
     return candidates[0]
 
 
-def _replay_table(raw: bytes, pos: int, limit: int) -> dict[int, tuple[int, ...]]:
+def _replay_table(raw: bytes, pos: int, limit: int) -> dict[int, tuple[tuple[int, ...], tuple[int, ...]]]:
     """A v4 replay carries a single ordered table, including special nations 0–4."""
     levels = {}
     previous = -1
@@ -130,7 +147,7 @@ def _replay_table(raw: bytes, pos: int, limit: int) -> dict[int, tuple[int, ...]
         if record is None:
             break
         if nation >= 5:
-            levels[nation] = record.levels
+            levels[nation] = (record.levels, record.points)
         pos, previous = record.end, nation
     return {}
 
@@ -191,6 +208,7 @@ def turn_profiles(turn: Path, raw: bytes) -> tuple[dict[int, dict], set[int]]:
             continue
         profiles.setdefault(nation, {"source": "turn", "file": source.name,
                                      "spells": list(record.spells),
+                                     "points": dict(zip(ALIASES, record.points)),
                                      "levels": dict(zip(ALIASES, record.levels))})
         for table in _replay_snapshots(data, nation):
             for other, values in table.items():
@@ -200,9 +218,12 @@ def turn_profiles(turn: Path, raw: bytes) -> tuple[dict[int, dict], set[int]]:
     for nation, variants in snapshots.items():
         if nation in profiles:
             continue
-        if len(variants) == 1:
-            levels, filename = next(iter(variants.items()))
+        if len({v[0] for v in variants}) == 1:
+            (levels, points), filename = next(iter(variants.items()))
+            certain = {key: points[i] for i, key in enumerate(ALIASES)
+                       if all(pts[i] == points[i] for _, pts in variants)}
             profiles[nation] = {"source": "replay", "file": filename,
+                                "points": certain,
                                 "levels": dict(zip(ALIASES, levels))}
         else:
             conflicts.add(nation)

@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>选择战役</title>
   <link rel="stylesheet" href="app.css">
+  <script defer src="api.js"></script>
   <script defer src="app.js"></script>
   <link rel="stylesheet" href="combat_review.css">
+  <script defer src="combat_metrics.js"></script>
   <script defer src="combat_review.js"></script>
   <script defer src="codex-icons.js"></script>
   <script defer src="codex-help.js"></script>
@@ -15,6 +17,7 @@
   <script defer src="views.js"></script>
   <script defer src="roster.js"></script>
   <link rel="stylesheet" href="research.css">
+  <script defer src="research_metrics.js"></script>
   <script defer src="research.js"></script>
   <link rel="stylesheet" href="archive.css">
   <script defer src="archive.js"></script>
@@ -331,7 +334,7 @@
         <label hidden>模式 <select id="mode"><option value="prebattle">战前存档</option><option value="auto">自动结算</option><option value="batch">批量结算</option></select></label>
         <label id="count-group" hidden>场数 <input id="count" type="number" min="1" max="500" value="30"></label>
       </div>
-      <label id="capture-group" class="combat-opt" hidden title="使用 macOS 的 LLDB 读取战斗记录，结算较慢。首次运行可能需要开发者工具授权。">
+      <label id="capture-group" class="combat-opt" hidden>
         <input type="checkbox" id="capture-log">采集详细战斗日志 <small>含掷骰 · 耗时较长</small>
       </label>
       <div class="condition-origin" hidden>
@@ -449,7 +452,7 @@
     <progress id="series-progress" hidden></progress>
     <button id="stop-series" hidden>取消结算</button>
     <div id="series-controls" class="bar">
-      <label title="使用 macOS 的 LLDB 逐场采集，结算较慢"><input type="checkbox" id="capture-series">详细战斗日志</label>
+      <label id="capture-series-group" hidden><input type="checkbox" id="capture-series">详细战斗日志</label>
       <label title="将本次新生成的存档和地图逐场压缩。仍可逐场打开，不更改已有档案。"><input type="checkbox" id="pack-replays">压缩新回放</label>
       <label>每组 <input type="number" id="series-count" min="1" max="500" value="30"> 场</label>
       <button id="start-series" class="primary" disabled></button>
@@ -520,10 +523,18 @@
     <h2 id="research-heading">诸国科研</h2>
     <span id="research-turn"></span>
     <span id="research-coverage"></span>
+    <details id="turn-backup" hidden><summary></summary><div></div></details>
     <button id="close-research" type="button" aria-label="关闭科研对比" title="关闭（Esc）">
       <svg class="icon" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg>
     </button>
   </header>
+  <div class="research-controls">
+    <div id="research-view" role="group" aria-label="科研表格">
+      <button type="button" value="levels">学派等级</button><button type="button" value="remaining">升级尚需</button><button type="button" value="delta">期间新增</button>
+    </div>
+    <label>对比基准<select id="research-base"></select></label>
+    <label>科研难度<select id="research-cost"></select></label>
+  </div>
   <div class="scholar-body">
     <section class="research-world" aria-label="全球七系科研等级">
       <div class="scholar-tools">
@@ -540,7 +551,7 @@
         </table>
         <div id="research-empty" hidden>没有匹配的国家 <button id="clear-research-search">显示全部</button></div>
       </div>
-      <div class="scholar-key">
+      <div class="scholar-key" id="research-key">
         <span>0 <i class="level-scale"></i> 9 级</span>
         <span><i class="level-best"></i>该系最高</span>
         <span>— 暂无数据</span>
@@ -552,8 +563,10 @@
         <img id="research-flag" alt="" hidden>
         <div><small id="research-number"></small><h3 id="research-country"></h3><span id="research-source"></span></div>
       </div>
-      <div class="school-guide"><span>学派</span><span>等级</span><span>全球均值</span><span>排名</span></div>
+      <div id="research-figures"></div>
+      <div class="school-guide"><span>学派</span><span>等级</span><span>当前进度</span><span>尚需</span><span>新增</span></div>
       <div id="research-bars"></div>
+      <div id="research-note"></div>
     </section>
   </div>
 </dialog>
@@ -672,12 +685,21 @@
         <div id="review-tabs" class="bar" role="group" aria-label="战斗分析视图">
           <button value="sources" type="button">伤害来源</button>
           <button value="spells" type="button">法术贡献</button>
+          <button value="efficiency" type="button">施法效率</button>
+          <button value="network" type="button">共鸣网络</button>
           <button value="units" type="button">单位表现</button>
           <button value="deaths" type="button">死因</button>
         </div>
+        <select id="review-group" aria-label="统计分组" hidden></select>
         <select id="review-side" aria-label="阵营"></select>
         <select id="review-filter" aria-label="类别"></select>
+        <select id="review-direction" aria-label="伤害去向" hidden>
+          <option value="">全部去向</option><option value="enemy">对敌</option>
+          <option value="ally">对友军</option><option value="self">自身</option>
+          <option value="unknown">阵营未明</option>
+        </select>
         <input id="review-search" type="search" aria-label="筛选分析记录">
+        <label id="review-summon-option" hidden><input type="checkbox" id="review-summons"> 推定召唤归属</label>
         <button type="button" id="review-export">导出 TSV</button>
       </div>
       <div id="review-totals"></div>
@@ -689,6 +711,11 @@
         <summary>统计口径</summary>
         <p>结算伤害取游戏命中或扣血记录，可能包含过量伤害。疲劳、施毒与仅有掷骰的效果各自列出。持续中毒、燃烧按实际扣血单列。友伤按开战时已知阵营计算，阵营不明的单位单独归类。</p>
         <p>法术按实际施放记录统计。只有同一施法者已施放的同名远程命中才计入法术伤害。单次均值为总伤害除以施放次数。抗性检定只计可关联记录。召唤物、增益和后续独立效果的收益不折算给施法者。</p>
+        <p>脚本完成率按开场施法与战前五格指定法术的顺序匹配估算。自由施法占一个施法位置，不计入分母。等待等动作跳过。重复同一种奴隶入阵指令合并为一次。缺少完整记录时不计算。</p>
+        <p>偏靶率按实际落点偏离瞄准格的比例计算。范围法术仍可命中。魔抗击穿率按目标抵抗失败次数除以检定次数计算。一次施法可以触发多次检定，未见检定也可能是日志缺失。共鸣疲劳峰值仅覆盖分摊时点。</p>
+        <p>共鸣矩阵按主人和奴隶配对，格内为奴隶累计分得的疲劳。主人自身负担单列。同名单位按完整名单及编号顺序推定时会注明。没有分摊证据的入阵施法不建立连线。</p>
+        <p>概览友伤含自身。“推”表示按图鉴中同名武器的一致属性推测伤害类型。模组可能改变武器或召唤效果。</p>
+        <p>推定召唤归属仅适用于战斗中首次出现、图鉴能对应到唯一法术与阵营的兵种。只统计施法后在详细日志中有记录的单位。推定会影响阵营、友伤和对敌伤害，召唤物输出在施法效率中单列。</p>
         <p>明确击杀来自游戏击杀标记。推定死因结合主机死亡记录、剩余生命、行动及击杀顺序。单位编号重复时不归因。战斗中出现的召唤物和撤退死亡也可能被记录。</p>
       </details>
     </div>

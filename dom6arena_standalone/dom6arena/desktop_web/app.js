@@ -31,6 +31,7 @@ let pointer = null;
 let activeBattle = null, eventOffset = 0, timelineLoad = 0;
 const pathKeys = ["root", "engine", "output"];
 const pathButtons = [...document.querySelectorAll("[data-pick]")];
+let capabilities = {}, activeTask = null;
 let paths, defaultRoot, pickedGame = "", pathBusy = false;
 const number = new Intl.NumberFormat("zh-CN");
 const percent = new Intl.NumberFormat("zh-CN", {style: "percent", maximumFractionDigits: 2});
@@ -54,16 +55,6 @@ function options(select, values, placeholder) {
   select.replaceChildren();
   if (placeholder !== undefined) select.add(new Option(placeholder, ""));
   for (const [value, title] of values) select.add(new Option(title, value));
-}
-
-async function api(path, args = null, body = null) {
-  const url = new URL(path, location.href);
-  if (args) url.search = new URLSearchParams(args).toString();
-  const response = await fetch(url, body === null ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
-  });
-  if (!response.ok) throw new Error((await response.json()).error);
-  return path === "plane" ? response.arrayBuffer() : response.json();
 }
 
 function on(node, name, callback) {
@@ -425,7 +416,7 @@ const fieldConditions = (() => {
 function syncModes() {
   const mode = id("mode").value;
   id("count-group").hidden = mode !== "batch";
-  id("capture-group").hidden = mode === "prebattle";
+  id("capture-group").hidden = !capabilities.combat_capture || mode === "prebattle";
   fieldConditions.sync();
   for (const button of id("modes").children) {
     button.setAttribute("aria-pressed",String(button.value === mode));
@@ -663,7 +654,7 @@ async function readTurn() {
   }
   if (!running) status("正在读取 " + game + " · " + turn);
   try {
-    const loaded = await api("inspect", { root: paths.root, game, turn, retain:opponent?.id ?? "" });
+    const loaded = await inspectTurn(game,turn,opponent?.id);
     if (request !== turnLoad) return;
     info = primary = {...loaded, game, filename:turn};
     researchFocus = info.nation;
@@ -752,7 +743,7 @@ async function readOpponent() {
   try {
     if (game) {
       status("正在读取敌方存档 · " + game);
-      loaded = await api("inspect", { root:paths.root, game, turn, retain:primary.id });
+      loaded = await inspectTurn(game,turn,primary.id);
       if (loaded.map_error) throw new Error(loaded.map_error);
     }
   } catch (error) {
@@ -1400,7 +1391,7 @@ function request() {
   const body = { engine: paths.engine, terrain: id("terrain").value,
     attacker: id("attacker").value, mode: mode === "prebattle" ? mode : "auto",
     count: mode === "batch" ? Number(id("count").value) : 1 };
-  if (body.mode === "auto" && id("capture-log").checked) body.capture = true;
+  if (body.mode === "auto" && capabilities.combat_capture && id("capture-log").checked) body.capture = true;
   const conditions = fieldConditions.read();
   if (Object.keys(conditions).length) body.conditions = conditions;
   if (!body.engine) throw new Error("请在路径设置中填写 Dominions 6 游戏程序");
@@ -1567,10 +1558,8 @@ async function showBattle(result, nations, index, locationArgs = {}, focus = nul
   id("battle-conditions").hidden = !result.conditions;
   id("battle-conditions").textContent = result.conditions ? "开战时　" + conditionsText(result.conditions,nations) : "";
   id("battle-title").textContent = `第 ${index} 场 · ${nations[result.winner] ?? result.winner} 胜`;
-  const url = new URL("battle-log", location.href);
-  url.search = new URLSearchParams(args);
   id("download-log").hidden = result.log === false;
-  id("download-log").href = url.href;
+  id("download-log").href = endpoint("battle-log", args);
   id("loss-tables").replaceChildren(element("p", "正在读取战斗详情…"));
   id("view-timeline").disabled = true;
   id("view-combat").hidden = !result.combat?.count;
@@ -1858,13 +1847,14 @@ async function run() {
   running = true;
   id("start").disabled = true;
   id("save-plan").disabled = true;
-  id("cancel").disabled = false;
+  id("cancel").disabled = true;
   const rows = [];
   let chartOpened = false;
-  let offset = 0, error = "", done = false, job = "";
+  let error = "", entry = "";
   try {
     status("正在启动测试…");
-    await api("run", null, { ...sourceIds(), request: body, output: paths.output });
+    activeTask = await TestTask.start("run", { ...sourceIds(), request: body, output });
+    id("cancel").disabled = false;
     id("batch-summary").hidden = true;
     id("loss-chart").hidden = true;
     id("chart-trial").value = 1;
@@ -1874,29 +1864,25 @@ async function run() {
     id("completion").value = 0;
     id("dispatch").querySelector("span").textContent = "正在生成…";
     if (mode === "batch") id("reports").scrollIntoView({block:"start",behavior:"instant"});
-    while (!done) {
-      const next = await api("progress", { offset });
-      offset = next.offset;
-      done = next.done;
+    for await (const events of activeTask.updates()) {
       let summary;
-      for (const event of next.events) {
+      for (const event of events) {
         if (event.message) status(event.message);
-        if (event.job) job = event.job;
+        if (event.entry) entry = event.entry;
         if (event.error || event.line) error = event.error || event.line;
         if (event.result) {
           rows.push(event.result);
           summary = event.summary;
         }
         if (event.done) {
-          const label = job.split("/").pop();
           const wins = rows.filter(row => row.winner === row.player).length;
-          status(body.mode === "prebattle" ? `战前存档已生成 · ${label}` :
-            `${rows.length} 场完成 · 我方胜 ${wins} · 敌方胜 ${rows.length - wins} · ${label}`);
+          status(body.mode === "prebattle" ? `战前存档已生成 · ${entry}` :
+            `${rows.length} 场完成 · 我方胜 ${wins} · 敌方胜 ${rows.length - wins} · ${entry}`);
         }
-        if (event.exit) status(event.exit < 0 ? "已取消，已完成的存档已保留" : (error || "生成失败"));
+        if (event.exit) status(event.cancelled ? "已取消，已完成的存档已保留" : (error || "生成失败"));
       }
-      if (next.events.some(event => event.result)) {
-        drawResults(rows, nations, output, job.split("/").pop(), body.tracks);
+      if (events.some(event => event.result)) {
+        drawResults(rows, nations, output, entry, body.tracks);
         id("completion").value = rows.length;
         id("dispatch").querySelector("span").textContent = rows.length + " / " + body.count;
       }
@@ -1910,11 +1896,11 @@ async function run() {
         }
         chartOpened = true;
       }
-      if (!done) await new Promise(resolve => setTimeout(resolve, 500));
     }
     if (mode === "prebattle" && rows.length) id("reports").scrollIntoView({block:"start"});
-    if (mode === "auto" && rows.length === 1) await showBattle(rows[0], nations, 1, {entry:job.split("/").pop(),output});
+    if (mode === "auto" && rows.length === 1) await showBattle(rows[0], nations, 1, {entry,output});
   } finally {
+    activeTask = null;
     id("dispatch").hidden = true;
     running = false;
     id("cancel").disabled = true;
@@ -1978,7 +1964,7 @@ on(id("unit-choice"), "change", () => showUnitEvents(0));
 on(id("earlier-events"), "click", () => showUnitEvents(Math.max(0, eventOffset - 100)));
 on(id("later-events"), "click", () => showUnitEvents(eventOffset + 100));
 on(id("stop-job"), "click", () => id("cancel").click());
-on(id("cancel"), "click", () => api("cancel", null, {}));
+on(id("cancel"), "click", () => activeTask?.cancel());
 function pathStatus(message) {
   id("path-status").textContent = message;
   id("path-status").hidden = !message;
@@ -2035,8 +2021,11 @@ on(id("apply-paths"), "click", async () => {
   setPathBusy(true);
   pathStatus("");
   try {
-    if (next.root !== paths.root || pickedGame) await readGames(pickedGame || id("game").value, next);
-    else paths = next;
+    const resolved = await api("paths", null, next);
+    const preferred = resolved.preferred || pickedGame;
+    if (resolved.root !== paths.root || resolved.engine !== paths.engine || preferred)
+      await readGames(preferred || id("game").value, resolved);
+    else paths = resolved;
     id("path-dialog").close();
   } catch (error) {
     pathStatus(error.message);
@@ -2052,9 +2041,18 @@ on(id("quit"), "click", async () => {
 
 api("settings").then(settings => {
   flagNations = new Set(settings.flags);
-  paths = Object.fromEntries(pathKeys.map(key => [key, settings[key]]));
+  paths = {...Object.fromEntries(pathKeys.map(key => [key, settings[key]])), is_default:settings.is_default};
   defaultRoot = paths.root;
-  for (const button of pathButtons) button.hidden = !settings.native_picker;
+  capabilities = settings.capabilities;
+  for (const button of pathButtons) button.hidden = !capabilities.picker;
+  for (const key of ["capture-log", "capture-series"]) {
+    const field = id(key);
+    field.disabled = !capabilities.combat_capture;
+    if (field.disabled) field.checked = false;
+    field.closest("label").title = capabilities.capture_hint || "";
+  }
+  id("capture-series-group").hidden = !capabilities.combat_capture;
+  syncModes();
   id("settings").disabled = false;
   id("backup-list").disabled = false;
   id("open-archive").disabled = false;
@@ -2090,7 +2088,7 @@ function chooseBackup() {
   suggestBackup(name, mainGames);
   id("backup-target").textContent = "保存到 " + defaultRoot;
   id("backup-mods").textContent = "所需 Mod（缺失时自动补齐）　" +
-    entry.mods.map(path => path.split("/").pop()).join("、");
+    entry.mod_names.join("、");
   backupStatus("");
 }
 
@@ -2112,7 +2110,7 @@ async function openBackup(game, output = paths.output, origin = null) {
   backupStatus("正在查找战前存档…");
   try {
     const [available, existing] = await Promise.all([
-      origin ? [{game, plan, mods:origin.item.mods}] : api("prebattles", {output}),
+      origin ? [{game, plan, mod_names:origin.item.mod_names}] : api("prebattles", {output}),
       api("games", {root: defaultRoot}).catch(() => ({}))
     ]);
     if (version !== archiveLoad) return;
@@ -2151,29 +2149,26 @@ async function prepareBackup(entry, name) {
     output:archiveOutput, entry:entry.plan, name, engine:paths.engine
   });
   if (ready.game) return ready.game;
-  let offset = 0, game, error, cancelled = false;
+  const task = new TestTask(ready.task);
+  let game, error, cancelled = false;
   const cancel = id("backup-cancel");
   cancel.disabled = false;
   cancel.onclick = async () => {
     cancel.disabled = true;
     cancelled = true;
-    try { await api("cancel", null, {task:ready.task}); }
+    try { await task.cancel(); }
     catch (e) { backupStatus(e.message,true); }
   };
   id("copy-backup").hidden = true;
   id("backup-progress").hidden = false;
   backupStatus("正在从方案快照生成战前原档…");
   try {
-    while (true) {
-      const next = await api("progress", {offset,task:ready.task});
-      offset = next.offset;
-      for (const event of next.events) {
+    for await (const events of task.updates()) {
+      for (const event of events) {
         if (event.result?.mode === "prebattle") game = event.result.game;
         if (event.error || event.line) error = event.error || event.line;
         if (event.exit && !cancelled) throw new Error(error || "生成战前存档失败");
       }
-      if (next.done) break;
-      await new Promise(resolve => setTimeout(resolve, 450));
     }
     if (cancelled) return null;
     if (!game) throw new Error("未找到生成的战前存档");
@@ -2202,7 +2197,7 @@ id("backup-form").addEventListener("submit", async event => {
       output: archiveOutput, game, name, plan:entry.plan
     });
     mainGames.add(result.name.toLowerCase());
-    if (paths.root === defaultRoot) {
+    if (paths.is_default) {
       games[result.name] = result.turns;
       drawLibrary();
       id("game").add(new Option(result.name, result.name));

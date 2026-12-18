@@ -151,16 +151,17 @@ def describe(rows, identities, scout=False, item_names=None):
                 itemNotes={n: notes[n] for n in carried if notes.get(n)})
 
 
-def preview(turn, query):
-    from .desktop_backend import source_mods, selected_turns, paired_orders
+def preview(turn, query, engine=None):
+    from .turn_sources import source_mods, selected_turns, paired_orders
     raw = turn.read_bytes()
     if hashlib.sha256(raw).hexdigest() != query["hash"]:
         raise ValueError("回合文件已更新，请重新读取存档")
     trn_parse.set_map_provinces(p for first, last in query["planes"] for p in range(first, last + 1))
-    mods = source_mods(raw, turn.parent.parent.parent)
+    mods = source_mods(raw, turn.parent.parent.parent, engine)
     names = [path.name for path in mods]
-    item_names = moddata.apply(names, {path.name: [path] for path in mods})
-    build.ITEM_MAX_ID = build._item_max_from_mods(names)
+    installed = {path.name: [path] for path in mods}
+    item_names = moddata.apply(names, installed)
+    build.ITEM_MAX_ID = build._item_max_from_mods(names, installed)
     views = selected_turns(turn, raw, query["player"] + query["enemy"])
     commands = {}
     result = {"stale_orders": False}
