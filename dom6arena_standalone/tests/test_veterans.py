@@ -2,7 +2,8 @@
 import struct
 import unittest
 
-from dom6arena import arena_build, inspector_game, trn_parse, veterans
+from dom6arena.arena import army_sources, battle_reports
+from dom6arena import inspector_game, trn_parse, veterans
 
 
 def unit(uid=72, kind=209):
@@ -37,12 +38,12 @@ class PersonalState(unittest.TestCase):
     def test_turn_prefix_and_replay_match(self):
         raw = unit()
         rows = [dict(pos=0, type=209, uid=72, hp=12)]
-        spec, = arena_build._army_unitspecs(b"view" + raw, rows)
-        replay = arena_build._scan_vcr_snapshots(b"header" + raw, 6, 179, 88)
+        spec, = army_sources.army_unitspecs(b"view" + raw, rows)
+        replay = battle_reports.scan_vcr_snapshots(b"header" + raw, 6, 179, 88)
         self.assertEqual(spec["veteran"], replay[72]["veteran"])
         self.assertEqual(spec["veteran"], dict(xp=279, hp=12, loss=6, conditions=1 | 1 << 23 | 1 << 26))
         self.assertEqual(replay[72]["squad"], 443)
-        self.assertFalse(arena_build._scan_vcr_snapshots(raw, 0, 173, 6))
+        self.assertFalse(battle_reports.scan_vcr_snapshots(raw, 0, 173, 6))
 
     def test_only_state_moves_and_commander_script_survives(self):
         state = veterans.read(unit(), 0)
@@ -84,4 +85,3 @@ class PersonalState(unittest.TestCase):
         self.assertEqual(inspector_game.hero_labels(text)["10"], "Heroic Endurance")
         self.assertEqual(inspector_game.hero_labels(text.replace(b"Tough Skin", b"Changed")), {})
         self.assertEqual(inspector_game.hero_labels(b"short"), {})
-

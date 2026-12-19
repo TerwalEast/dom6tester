@@ -10,11 +10,12 @@ import json
 from pathlib import Path
 import re
 
-from . import arena_build, battlelog, gamedata, trn_parse
+from .arena import battle_reports
+from . import battlelog, gamedata, trn_parse
 
 
 SLAVE_SPELLS = {"Communion Slave", "Sabbath Slave", "Chorus Slave"}
-VCR_SEED = re.compile(r"^\s*createvcr .*?\bseed(\d+)\b", re.M)
+
 CAST = re.compile(r"castspell: cnr(\d+) spl\d+ \(([^)]+)\)")
 DEATH = re.compile(r"expirebattleenches (.+?) \(unr (\d+), hp (-?\d+), lnr -?\d+(?=[ ,)])")
 FATIGUE = re.compile(r"\s*(.+?) \(lvl \d+\) got (\d+) fat -> (\d+)\s*$")
@@ -54,13 +55,10 @@ def battle_lines(path: Path, seed: int) -> tuple[int, int, int, int, list[str]]:
     else:
         text = path.read_text(encoding="utf-8", errors="replace")
 
-    starts = list(battlelog.BATTLE_STARTED.finditer(text))
-    for index, start in enumerate(starts):
-        end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
-        block = text[start.start():end]
-        if seed in map(int, VCR_SEED.findall(block)) and battlelog.WINNER.search(block):
-            attacker, defender, province, _ = map(int, start.groups())
-            return attacker, defender, province, text.count("\n", 0, start.start()) + 1, block.splitlines()
+    for battle in battlelog.battles(text):
+        if battle.has_replay(seed):
+            line = text.count("\n", 0, battle.offset) + 1
+            return battle.attacker, battle.defender, battle.province, line, battle.text.splitlines()
     raise ValueError(f"no completed host battle for seed {seed} in {path}")
 
 
@@ -74,12 +72,12 @@ def battle_commanders(save: Path, province: int, seed: int,
                 continue
             nations = {}
             for nation in (attacker, defender):
-                snapshots = arena_build._scan_vcr_snapshots(raw, report["vcr"], report["bcd"], nation)
+                snapshots = battle_reports.scan_vcr_snapshots(raw, report["vcr"], report["bcd"], nation)
                 nations.update({uid: nation for uid, unit in snapshots.items() if unit["province"] == province})
             return {
                 com["comid"]: Commander(com["uid"], nations[com["uid"]], com["name"],
                                          gamedata.units()[com["type"]].name)
-                for com in arena_build._battle_com_candidates(raw, report)
+                for com in battle_reports.battle_com_candidates(raw, report)
                 if com["uid"] in nations and com["type"] in gamedata.units()
             }
     raise ValueError(f"no saved battle for seed {seed} in {save}")

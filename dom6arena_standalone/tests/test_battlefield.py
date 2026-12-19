@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dom6arena import battlefield, desktop_backend, desktop_map, savecrc, scenario, trn_parse
+from dom6arena.jobs import inspection
+from dom6arena import battlefield, desktop_map, savecrc, scenario, trn_parse
 
 
 def province(number=5, owner=88, strength=2, name=b"MA Atlantis", original=b"Old Flood"):
@@ -34,7 +35,7 @@ class TerrainTests(unittest.TestCase):
         forest = self.record(scenario.FOREST | scenario.MOUNTAINS | scenario.SMALL_PROVINCE, 18)
         farm = self.record(scenario.FARM | scenario.MOUNTAINS, 4)
         raw = replay(forest) + farm
-        record = desktop_backend.land_info(raw, [5], {5:self.anchor})["5"]
+        record = inspection.land_info(raw, [5], {5:self.anchor})["5"]
         self.assertEqual(record["terrain"], "farm+mountains")
         self.assertEqual(battlefield.reported_land(raw, 0, 5, self.anchor)[1], "forest+mountains")
         self.assertIsNone(battlefield.reported_land(raw, 0, 5,
@@ -116,7 +117,7 @@ class ConditionsTests(unittest.TestCase):
                 raw = raw[:-2]
             self.assertEqual({i-len(raw)+120 for i, (old,new) in enumerate(zip(self.raw, raw)) if old != new},
                              {44, 51})
-            field = desktop_backend.land_info(raw, [5])["5"]["field"]
+            field = inspection.land_info(raw, [5])["5"]["field"]
             self.assertEqual((field["pd"], field["poptype"]), (0, 36))
         self.assertEqual(self.prepare({"pd": 125})["poptype"], 36)
         self.assertEqual(self.prepare({"poptype": 249})["pd"], 125)
@@ -128,7 +129,7 @@ class ConditionsTests(unittest.TestCase):
         raw = province() + replay(before)
         field = battlefield.reported_field(raw, len(province()), 5)
         self.assertEqual((field["pd"], field["poptype"]), (6, 52))
-        now = desktop_backend.land_info(raw, [5])["5"]["field"]
+        now = inspection.land_info(raw, [5])["5"]["field"]
         self.assertEqual((now["pd"], now["poptype"]), (12, 59))
         for wrong in ({"pd": 0}, {"poptype": 29}):
             with self.assertRaisesRegex(ValueError, "省防"):
@@ -162,7 +163,7 @@ class ConditionsTests(unittest.TestCase):
         opening[-120 + 47] = 5
         second = replay(province(strength=8))
         raw = replay(opening) + second + province()
-        current = desktop_backend.land_info(raw, [5])["5"]
+        current = inspection.land_info(raw, [5])["5"]
         self.assertEqual(current["name"], "MA Atlantis")
         self.assertEqual(current["owner"], 88)
         self.assertEqual(current["field"]["dominion"], 2)

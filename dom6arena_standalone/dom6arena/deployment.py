@@ -3,7 +3,8 @@ from collections import Counter, defaultdict
 import hashlib
 import struct
 
-from . import arena_build as build, gamedata, inspector, moddata, roster, trn_parse, veterans
+from .arena import army_sources, battle_reports, commander_io, god_records
+from . import gamedata, inspector, moddata, roster, trn_parse, veterans
 
 
 # Role keys match the unit traits. The wearable effects were checked against
@@ -61,7 +62,7 @@ def placements(records, unknown, province, attacking, pretenders=(), chosen=None
         tail = com["tail"]
         # Five signed x bytes, then five y bytes, in the original squad slot order.
         # The commander's personal x/y follow the four five-byte squad arrays.
-        x, y = struct.unpack_from("bb", tail, build.T_SQUAD_LAYOUT + 20)
+        x, y = struct.unpack_from("bb", tail, commander_io.T_SQUAD_LAYOUT + 20)
         groups = []
         for slot, squad in enumerate(com["slots"]):
             if squad == 0xffffffff or squad not in squads:
@@ -92,17 +93,17 @@ def placements(records, unknown, province, attacking, pretenders=(), chosen=None
 
 def loadout(tail, item_names):
     """Read the same commander snapshot used for deployment without changing it."""
-    carried = Counter(n for n in build._items_of(tail) if n not in (0, 0xffff))
+    carried = Counter(n for n in commander_io.items_of(tail) if n not in (0, 0xffff))
     items = []
     for number, count in carried.items():
         name, kind = inspector.items().get(number, ("", ""))
         if number in item_names:
             name, kind = item_names[number], ""
         items.append(dict(id=number, count=count, name=name or f"物品 #{number}", type=kind))
-    paths = {p: tail[build.T_PATHS + i] for i, p in enumerate(build.PATH_LETTERS)
-             if tail[build.T_PATHS + i]}
-    gems = {p: tail[build.T_GEMS + i] for i, p in enumerate(build.PATH_LETTERS[:-1])
-            if tail[build.T_GEMS + i]}
+    paths = {p: tail[commander_io.T_PATHS + i] for i, p in enumerate(commander_io.PATH_LETTERS)
+             if tail[commander_io.T_PATHS + i]}
+    gems = {p: tail[commander_io.T_GEMS + i] for i, p in enumerate(commander_io.PATH_LETTERS[:-1])
+            if tail[commander_io.T_GEMS + i]}
     return dict(items=items, gems=gems, paths=paths)
 
 
@@ -118,19 +119,19 @@ def describe(rows, identities, scout=False, item_names=None):
     standard = {}
     traits = inspector.unit_traits()
     for i, ((kind, com, squad), (_, uid)) in enumerate(zip(rows, identities, strict=True)):
-        commander = bool(com) or ((scout or uid is None) and build._unit_role(kind) in ("cmdr", "pretender"))
+        commander = bool(com) or ((scout or uid is None) and army_sources.unit_role(kind) in ("cmdr", "pretender"))
         leader, slot = owners.get(squad, (None, None)) if not commander else (None, None)
         unit = dict(id=i, uid=uid, type=kind, unit=unit_name(kind), commander=commander,
                     name=com["name"] if com else "", spells=None,
                     leader=leader, slot=slot, script=[])
         if com:
             tail = com["tail"]
-            orders = struct.unpack_from("<5h", tail, build.T_SPELL_SCRIPTS)
-            script = [spell for spell in orders if 0 < spell < build.T_SPELL_SLOT_MAX]
-            stance = tail[build.T_STANCE]
+            orders = struct.unpack_from("<5h", tail, commander_io.T_SPELL_SCRIPTS)
+            script = [spell for spell in orders if 0 < spell < commander_io.T_SPELL_SLOT_MAX]
+            stance = tail[commander_io.T_STANCE]
             # A zero in an action slot means Cast. Only -1 is blank. A troop
             # or incomplete report has no personal orders and cannot be cleared.
-            unit.update(orders=orders, stance=stance, target=tail[build.T_STANCE + 1],
+            unit.update(orders=orders, stance=stance, target=tail[commander_io.T_STANCE + 1],
                         idle=stance == 0 and all(action == -1 for action in orders),
                         script=script, spells=len(script), loadout=loadout(tail, item_names or {}))
         elif not commander and kind in traits:
@@ -161,7 +162,7 @@ def preview(turn, query, engine=None):
     names = [path.name for path in mods]
     installed = {path.name: [path] for path in mods}
     item_names = moddata.apply(names, installed)
-    build.ITEM_MAX_ID = build._item_max_from_mods(names, installed)
+    commander_io.set_item_limit(names, installed)
     views = selected_turns(turn, raw, query["player"] + query["enemy"])
     commands = {}
     result = {"stale_orders": False}
@@ -176,29 +177,29 @@ def preview(turn, query, engine=None):
             states = []
             battle_loadouts = set()
             if pick["kind"] == "scout":
-                identities = build._scout_candidates(raw, province, nation)
+                identities = army_sources.scout_candidates(raw, province, nation)
                 records = [(kind, None, None) for kind, uid in identities]
             elif pick["kind"] == "own":
                 if path not in commands:
                     orders, stale = paired_orders(path, raw)
                     result["stale_orders"] |= stale
-                    commands[path] = (orders, build.order_squads(orders))
+                    commands[path] = (orders, army_sources.order_squads(orders))
                 orders, current_squads = commands[path]
-                god = build.current_god(raw, nation)
-                for r in build._own_candidates(raw, province, nation):
+                god = army_sources.current_god(raw, nation)
+                for r in army_sources.own_candidates(raw, province, nation):
                     states.append(veterans.read(raw, r["pos"] + 4))
                     identities.append((r["type"], r["uid"]))
                     squad = current_squads.get(r["uid"], struct.unpack_from("<I", raw, r["pos"] + 32)[0])
-                    records.append((r["type"], build._source_com(orders, raw, r["uid"]), squad))
+                    records.append((r["type"], commander_io.source_com(orders, raw, r["uid"]), squad))
             elif pick["kind"] == "battle":
                 entry = {**pick, "timing": pick["phase"]}
                 entry.pop("selection", None)
                 entry.pop("_report_raw", None)
-                _, report = build._selected_report(raw, entry)
+                _, report = battle_reports.selected_report(raw, entry)
                 if report["seed"] != pick["seed"] or report[pick["copy"]] != nation:
                     raise ValueError("战报已变更，请重新选择部队")
-                kinds, details = build._report_details(raw, [entry], "own" if side == "player" else "enemy")
-                snaps = build._selected_snapshots(raw, entry)
+                kinds, details = battle_reports.report_details(raw, [entry], "own" if side == "player" else "enemy")
+                snaps = battle_reports.selected_snapshots(raw, entry)
                 for kind, r in zip(kinds, details, strict=True):
                     states.append((r or {}).get("veteran"))
                     identities.append((kind, (r or {}).get("uid")))
@@ -207,7 +208,7 @@ def preview(turn, query, engine=None):
                         continue
                     if r.get("com"):
                         battle_loadouts.add(len(records))
-                    com = r.get("com") or build._checked_trn_com(raw, r["uid"])
+                    com = r.get("com") or commander_io.checked_trn_com(raw, r["uid"])
                     squad = r.get("report_squad")
                     if squad is None and r["pos"] is not None:
                         squad = struct.unpack_from("<I", raw, r["pos"] + 32)[0]
@@ -222,7 +223,7 @@ def preview(turn, query, engine=None):
                 chassis = gamedata.pretenders().get(nation, set())
                 gods = {i for i, (kind, _) in enumerate(identities) if kind in chassis}
             if gods:
-                design = build._design_for_or_none(raw, nation)
+                design = god_records.design_for_or_none(raw, nation)
                 for i in gods:
                     kind, com, squad = records[i]
                     if com and design and design["god"]:

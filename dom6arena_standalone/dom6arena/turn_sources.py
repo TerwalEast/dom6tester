@@ -1,7 +1,8 @@
 """Resolve selected turn data identically for preview, staging and inspection."""
 import hashlib
 
-from . import arena_build, config, research, savecrc
+from .arena import arena_mods
+from . import config, research, savecrc
 from .platform_paths import mod_roots
 
 
@@ -11,11 +12,11 @@ def source_mods(raw, root, engine=None):
         if folder.is_dir():
             for path in sorted(folder.glob("*/*.dm")) + sorted(folder.glob("*.dm")):
                 index.setdefault(path.name, []).append(path)
-    names, unknown = arena_build._save_mod_names(raw, index)
-    missing = [name for name in unknown if not arena_build._arena_managed_mod(name)]
+    names, unknown = arena_mods.save_mod_names(raw, index)
+    missing = [name for name in unknown if not arena_mods.arena_managed_mod(name)]
     if missing:
         raise ValueError("找不到存档所需 Mod：" + ", ".join(missing))
-    return [index[name][0] for name in names if not arena_build._arena_managed_mod(name)]
+    return [index[name][0] for name in names if not arena_mods.arena_managed_mod(name)]
 
 
 def selected_turns(turn, raw, picks):

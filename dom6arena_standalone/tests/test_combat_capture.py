@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from dom6arena import combat_capture as capture, combat_probe as probe
+from dom6arena import combat_journal
+from dom6arena.platforms import combat_capture as capture, combat_probe as probe
 
 
 START = "  88 vs 6 in lnr 3 (castlemode 2) lsatt0 lsdef0 xvcr-1\n"
@@ -33,7 +34,7 @@ class CombatCaptureTests(unittest.TestCase):
 
     def finish(self, log=LOG):
         with patch("builtins.print"):
-            summary = capture.finish(self.root, self.dest, log, RESULT, 88, 6)
+            summary = combat_journal.finish(capture, self.root, self.dest, log, RESULT, 88, 6)
         self.assertFalse(self.table.exists())
         self.assertFalse(self.dest.with_suffix(".tmp").exists())
         self.assertEqual(self.dest.exists(), "error" not in summary)

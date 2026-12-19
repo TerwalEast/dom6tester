@@ -10,4 +10,4 @@ if [[ -z "$backend" ]] || ! "$backend" -c 'import sys; sys.exit(sys.version_info
   exit 1
 fi
 export DOM6_DESKTOP_PYTHON="$backend"
-exec "$backend" -B -m dom6arena.desktop_web "$@"
+exec "$backend" -B -X utf8 -m dom6arena "$@"

@@ -7,7 +7,8 @@ import json
 import re
 import struct
 
-from . import arena_build, battlelog, communion_losses as combat, gamedata
+from .arena import battle_reports, commander_io
+from . import battlelog, communion_losses as combat, gamedata
 
 
 UNIT_REF = re.compile(r"([^()]+?) \(unr (\d+), hp (-?\d+), lnr (-?\d+)(?=[ ,)])")
@@ -31,23 +32,18 @@ def write(path, report):
 
 
 def battle_block(text, report, province):
-    starts = list(battlelog.BATTLE_STARTED.finditer(text))
-    for index, start in enumerate(starts):
-        attacker, defender, place, _ = map(int, start.groups())
-        if (attacker, defender, place) != (report["attacker"], report["defender"], province):
-            continue
-        end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
-        block = text[start.start():end]
-        if report["seed"] in map(int, combat.VCR_SEED.findall(block)) and battlelog.WINNER.search(block):
-            return block.split("\n"), text.count("\n", 0, start.start()) + 1
+    for battle in battlelog.battles(text):
+        if ((battle.attacker, battle.defender, battle.province) ==
+                (report["attacker"], report["defender"], province) and battle.has_replay(report["seed"])):
+            return battle.text.split("\n"), text.count("\n", 0, battle.offset) + 1
     return [], 1
 
 
 def starting_roster(raw, report, province):
-    commander_records = {com["uid"]: com for com in arena_build._battle_com_candidates(raw, report)}
+    commander_records = {com["uid"]: com for com in battle_reports.battle_com_candidates(raw, report)}
     table = gamedata.units()
     for nation in (report["attacker"], report["defender"]):
-        units = arena_build._scan_vcr_snapshots(raw, report["vcr"], report["bcd"], nation)
+        units = battle_reports.scan_vcr_snapshots(raw, report["vcr"], report["bcd"], nation)
         for uid, unit in units.items():
             if unit["province"] != province:
                 continue
@@ -56,7 +52,7 @@ def starting_roster(raw, report, province):
             yield {"uid": uid, "type": unit_type, "type_id": unit["type"], "nation": nation,
                    "name": f"{com['name']} the {unit_type}" if com else unit_type,
                    "commander": unit["squad"] == 0xffffffff, "starting": True,
-                   **({"script": list(struct.unpack_from("<5h", com["tail"], arena_build.T_SPELL_SCRIPTS))} if com else {})}, com
+                   **({"script": list(struct.unpack_from("<5h", com["tail"], commander_io.T_SPELL_SCRIPTS))} if com else {})}, com
 
 
 class ParticipantIndex:

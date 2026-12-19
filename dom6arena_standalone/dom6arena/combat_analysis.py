@@ -14,7 +14,9 @@ import sqlite3
 import struct
 from zipfile import BadZipFile, ZipFile
 
-from . import arena_build, chronicle, inspector, savecrc, trn_parse
+from .combat_journal import MAX_ROWS
+from .arena import battle_reports, commander_io
+from . import chronicle, inspector, savecrc, trn_parse
 from .battlelog import REPLAY_CREATED
 from .combat_magic import analyze_magic
 from .communion_losses import MELEE, FOLLOW_UP
@@ -354,18 +356,18 @@ def restore_scripts(directory, game, journal, detail):
                    if r["seed"] == journal["seed"] and {r["attacker"],r["defender"]} == {p["nation"] for p in people}]
         if len(reports) != 1:
             return
-        records = {c["uid"]: c for c in arena_build._battle_com_candidates(raw, reports[0])}
+        records = {c["uid"]: c for c in battle_reports.battle_com_candidates(raw, reports[0])}
         for p in people:
             c = records.get(p["uid"])
             if c and c["type"] == p["type_id"]:
-                p["script"] = list(struct.unpack_from("<5h", c["tail"], arena_build.T_SPELL_SCRIPTS))
+                p["script"] = list(struct.unpack_from("<5h", c["tail"], commander_io.T_SPELL_SCRIPTS))
     except (OSError, ValueError, BadZipFile, IndexError, struct.error, RuntimeError, KeyError):
         return
 
 
 def analyze(journal, detail, host_lines=()):
     rows = journal["rows"]
-    if journal["format"] != 1 or not 0 < len(rows) == journal["count"] <= 50000:
+    if journal["format"] != 1 or not 0 < len(rows) == journal["count"] <= MAX_ROWS:
         raise ValueError("详细日志格式或长度异常")
     if host_lines:
         views = [tuple(map(int, m.groups())) for line in host_lines if "createvcr " in line and (m := REPLAY_CREATED.match(line))]
@@ -383,4 +385,3 @@ def analyze(journal, detail, host_lines=()):
     return dict(seed=journal["seed"], count=len(rows), winner=journal["winner"], province=journal["province"],
                 events=events, magic=magic, deaths=deaths, reused=reused, anchors=anchors, unparsed=unparsed,
                 truncated=journal["truncated"], host=bool(host_lines))
-

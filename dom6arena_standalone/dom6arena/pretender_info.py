@@ -3,7 +3,8 @@ from collections import Counter, defaultdict
 import re
 import struct
 
-from . import arena_build as build, battlefield, blesses, gamedata, research, savecrc, trn_parse
+from .arena import commander_io, god_records, layout
+from . import battlefield, blesses, gamedata, research, savecrc, trn_parse
 
 _GOD_FLAG = re.compile(re.escape(struct.pack("<H", 636)))
 
@@ -28,7 +29,7 @@ def _bless(bless_id, count):
 
 def _vector(values):
     if len(values) == 9 and any(values) and max(values) <= 15:
-        return dict(zip(build.PATH_LETTERS[:9], values))
+        return dict(zip(commander_io.PATH_LETTERS[:9], values))
     return None
 
 
@@ -56,19 +57,19 @@ def _entities(raw, limit, records):
             continue
         # Do not rely on the commander name heuristic (lowercase and non-ASCII
         # names are legal), nor on a particular number of attached squads.
-        marker = build._enc(rec["god"]) + bytes([build.XOR]) + struct.pack("<I", uid)
+        marker = god_records.enc(rec["god"]) + bytes([layout.XOR]) + struct.pack("<I", uid)
         start = pos + trn_parse.TRN_STRIDE
         while (name := raw.find(marker, start, limit)) >= 0:
             start = name + len(marker)
             if any(a <= name < b for a, b in replays):
                 continue
             body = start - 4
-            if body + build.COM_BODY > limit or struct.unpack_from("<I", raw, name - 4)[0] >= 100_000:
+            if body + commander_io.COM_BODY > limit or struct.unpack_from("<I", raw, name - 4)[0] >= 100_000:
                 continue
-            tail = raw[body + 24:body + build.COM_BODY]
-            if not build._com_tail_ok(tail):
+            tail = raw[body + 24:body + commander_io.COM_BODY]
+            if not commander_io.com_tail_ok(tail):
                 continue
-            paths = _vector(tail[build.T_PATHS:build.T_PATHS + 9])
+            paths = _vector(tail[commander_io.T_PATHS:commander_io.T_PATHS + 9])
             unit = gamedata.units().get(kind)
             chassis = gamedata.units().get(base)
             result[nation].append(dict(uid=uid, type=kind, name=unit.name if unit else f"#{kind}",
@@ -80,7 +81,7 @@ def _entities(raw, limit, records):
 def read(raw, owner, filename):
     """Return only actual design slots. Missing fields remain unknown."""
     try:
-        start, _, array = build._design_array(raw)
+        start, _, array = god_records.design_array(raw)
     except (AssertionError, ValueError, IndexError, OverflowError, struct.error):
         return {}
     records = {}
@@ -91,10 +92,10 @@ def read(raw, owner, filename):
         # Require the counted 641 layout to consume exactly this slot, so
         # UTF-8 names and unknown gift ids survive without that heuristic.
         try:
-            d = build._parse_design(raw, slot["pos"])
+            d = god_records.parse_design(raw, slot["pos"])
         except (AssertionError, ValueError, IndexError, OverflowError, struct.error):
             continue
-        if d["end"] != slot["end"] or not raw[d["god_pos"]:d["end"]].endswith(bytes([build.XOR])):
+        if d["end"] != slot["end"] or not raw[d["god_pos"]:d["end"]].endswith(bytes([layout.XOR])):
             continue
         records[d["nation"]] = d
     entities = _entities(raw, start, records)
@@ -110,7 +111,7 @@ def read(raw, owner, filename):
         # and arena placeholders can contain nine zero bytes.
         private = None
         if nation == owner and names[d["god"]] == 1:
-            private = _vector(build._path_vector(raw[:before], d["god"]))
+            private = _vector(god_records.path_vector(raw[:before], d["god"]))
         out[nation] = dict(file=filename, god=_text(d["god"]), title=_text(d["title"]), state=state,
                            scales=dict(zip(battlefield.SCALES, d["scales"])),
                            blessings=[_bless(i, n) for i, n in counts.items()],
@@ -145,4 +146,3 @@ def overview(turn, raw):
                 record.update(entity=bodies[0]["entity"], entity_file=bodies[0]["file"])
         result[nation] = record
     return result
-

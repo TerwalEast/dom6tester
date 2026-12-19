@@ -5,13 +5,13 @@ import json
 import os
 from pathlib import Path
 import secrets
-import signal
 import subprocess
 import sys
 import tempfile
 from threading import Lock, Thread
 
 from .platform_paths import PROJECT
+from .platforms import current
 
 
 def command(action, *args):
@@ -37,29 +37,11 @@ def stop_process(process, *, group=False):
     """Only terminate descendants of this request, never other game windows."""
     if process.poll() is not None:
         return
-    if sys.platform == "win32":
-        tool = Path(os.environ["SystemRoot"]) / "System32/taskkill.exe"
-        stopped = subprocess.run([str(tool), "/PID", str(process.pid), "/T", "/F"],
-                                 capture_output=True, timeout=15)
-        if stopped.returncode and process.poll() is None:
-            raise OSError("无法停止当前测试进程")
-    elif group:
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-    else:
-        process.terminate()
-
-
-def _worker_exit(_signum, _frame):
-    # Unwind the engine launcher's finally block before exiting on timeout.
-    raise SystemExit(1)
+    current().stop(process, group=group)
 
 
 def install_worker_cleanup():
-    if sys.platform != "win32":
-        signal.signal(signal.SIGTERM, _worker_exit)
+    current().install_worker_cleanup()
 
 
 def run_worker(job, number, handle):
@@ -91,7 +73,7 @@ class Job:
         try:
             self.process = subprocess.Popen(command(action, self.path, output), **python_options(),
                                             encoding="utf-8", errors="replace", stdout=subprocess.PIPE,
-                                            stderr=subprocess.STDOUT, start_new_session=sys.platform != "win32")
+                                            stderr=subprocess.STDOUT, **current().session_options())
         except OSError:
             self.path.unlink(missing_ok=True)
             raise
@@ -136,4 +118,3 @@ class Job:
             if not self.cancelled and self.process.poll() is None:
                 stop_process(self.process, group=True)
                 self.cancelled = True
-

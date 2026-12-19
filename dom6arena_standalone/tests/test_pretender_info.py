@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dom6arena import desktop_backend, pretender_info, research, savecrc, trn_parse
+from dom6arena.jobs import inspection
+from dom6arena import pretender_info, research, savecrc, trn_parse
 
 
 def encoded(text):
@@ -119,9 +120,8 @@ class Pretenders(unittest.TestCase):
         raw = turn(design(6, "Other"), design(88, "Home"))
         self.path.write_bytes(raw)
         self.path.with_name("second.trn").write_bytes(turn(design(70, "Far"), owner=70))
-        snapshot = desktop_backend.inspect(self.path)
+        snapshot = inspection.inspect(self.path)
         self.assertEqual(snapshot["planes"], [])
         self.assertEqual(snapshot["participants"], [6, 70, 88])
         self.assertEqual(snapshot["designs"][70]["god"], "Far")
         self.assertEqual(self.path.read_bytes(), raw)
-

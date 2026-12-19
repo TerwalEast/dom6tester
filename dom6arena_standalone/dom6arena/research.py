@@ -55,6 +55,19 @@ class ResearchRecord:
     points: tuple[int, ...]
 
 
+def normalize_levels(values: dict[str, int]) -> dict[str, int]:
+    """Validate web settings and archived aliases without serializing CLI text."""
+    if not isinstance(values, dict):
+        raise ValueError("科研设置格式无效")
+    result = {}
+    for key, value in values.items():
+        school = ALIASES.get(key, key)
+        if school not in SCHOOLS or school in result or type(value) is not int or not 0 <= value <= 9:
+            raise ValueError(f"科研设置无效或重复 {key}={value}")
+        result[school] = value
+    return result
+
+
 def parse_levels(assignments: str) -> dict[str, int]:
     levels: dict[str, int] = {}
     for assignment in assignments.split(","):

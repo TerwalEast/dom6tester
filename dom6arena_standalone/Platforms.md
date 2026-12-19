@@ -1,46 +1,70 @@
-# 本地网页版的平台适配
+# 平台适配
 
-## 启动与验证范围
+## Windows 入口
 
-从本目录启动，需要 Python 3.10 或更新版本。网页由本机 Python 服务提供，生成和结算需要已安装的 Dominions 6。旧版 `dist/Dom6Arena.exe` 仍使用原来的桌面界面。
+双击 `Launch-Dom6Tester.cmd`，或在本目录运行 `py -3 -B -X utf8 -m dom6arena`。启动器依次尝试 `DOM6_DESKTOP_PYTHON`、`py -3` 和 `python`，需要 Python 3.10 或更高版本。
 
-| 环境 | 入口 | 验证范围 |
-| --- | --- | --- |
-| macOS | `Launch-Dom6Tester.command`，使用 Safari | 已在 ARM64、游戏 6.40 上验证战前档、自动结算、并行采集和历史读取 |
-| Windows | `Launch-Dom6Tester.cmd`，使用默认浏览器 | 已模拟平台分支并测试路径和命令构造，尚待实机验证 |
-| Linux | 在本目录执行 `python3 -B -m dom6arena.desktop_web` | 提供 Steam 路径和 `dom6_amd64` 查找逻辑，尚待实机验证 |
+Windows 适配集中在 [platforms/windows.py](dom6arena/platforms/windows.py)。路径、启动、进程取消和文件选择已有实现，普通结算不依赖调试器。Windows 已做模拟测试，仍需实机验证游戏的行为。
 
-启动脚本不安装 Python，不改系统设置。可以设置 `DOM6_DESKTOP_PYTHON` 指向解释器，也可以追加 `--no-browser` 只启动本地服务。服务绑定到 `127.0.0.1` 的临时端口，页面地址含本次会话的随机令牌。
-
-## 路径和归档
-
-| 设置 | 用途 |
+| 需要核对的行为 | Windows 适配点 |
 | --- | --- |
-| `DOM6_DIR` | 优先查找指定安装目录或游戏程序。之后查找工作区、程序附近目录和 Steam 游戏库 |
-| `DOM6_SAVE` | 指定主存档目录。也用于自动备份的来源判定和战前副本的写入目标 |
-| `DOM6_APPDATA`、`DOM6_CONF` | 依次指定用户数据根目录。默认 Windows 使用 `%APPDATA%\Dominions6`，其余平台使用 `~/.dominions6` |
-| `DOM6_LOCALMAPS`、`DOM6_MODS` | 增加本机地图和 Mod 搜索目录 |
-| `DOM6_DESKTOP_OUTPUT` | 覆盖输出位置。已有工作区沿用 `arena_runs`，独立部署可使用 `~/Dom6Tester/arena_runs` |
+| 用户目录、Steam 注册表和额外游戏库 | `user_data`、`steam_roots` |
+| 游戏文件名、选择器和程序路径 | `executable`、`engine_filter`、`executable_file`、`resolve_engine` |
+| 游戏资源、存档和日志位置 | `assets`、`engine_environment`、`engine_log` |
+| 无窗口结算与手动打开回放 | `headless_flags`、`launch_options`，后者用 `viewer=True` 区分回放 |
+| 任务进程和取消 | `session_options`、`install_worker_cleanup`、`stop` |
+| 详细战斗日志 | `capture`、`capture_hint` |
 
-选择主目录下的一局，后端会分别返回存档目录和首选战役。路径以本机格式输入。移动档案时保留整个 `Arena…` 或 `Plan…` 目录，在新机器上指定本机游戏程序和输出目录。已保存的程序地址仅是旧配置的一部分，网页打开回放和复测都会使用当前选择的程序。旧档里的绝对路径只用于识别文件名，复测重新校验本地快照。归档中重复文件名、越界引用和非法 Mod 路径会被拒绝。
+共用默认值定义在 [platforms/base.py](dom6arena/platforms/base.py)，Windows 的差异只需在 `Windows` 类覆盖。建局、自动结算与回放共用游戏启动配置。批量任务只结束自己的进程树。
 
-## 模块接口
+## 可选的详细日志采集
 
-- `platform_paths.py` 管理路径、游戏参数和子进程环境。`desktop_platform.py` 负责浏览器、文件选择和能力声明。macOS 采用原生选择器，其他支持 Tk 的桌面环境在独立进程中选择路径，缺少 Tk 时可手动填写。
-- `desktop_web.py` 负责 HTTP 路由和本地会话。`desktop_web/api.js` 统一请求和任务轮询。网页通过 `settings.capabilities` 判断是否展示功能，交由 `POST paths` 处理路径。任务接口返回 `task`，进度和取消请求携带同一编号。进度中的 `entry` 可直接用于档案查询。
-- `desktop_jobs.py` 管理 Python 子进程、UTF-8 通信和取消范围。POSIX 使用任务进程组，Windows 针对该任务的 PID 调用 `taskkill /T /F`。手动打开的回放在独立进程中运行。
-- `turn_sources.py` 共用同回合文件、命令与 Mod 解析。`desktop_backend.py` 调度每场试验。每个工作进程通过 `config.EngineRun` 明确指定可执行文件、工作目录、用户数据与构建输出，游戏安装目录中无需创建链接或放置测试日志。
-- `battle_views.py` 读取归档。`combat_capture.py` 负责新采集的环境和游戏版本校验。没有采集能力时，普通结算和已归档的详细日志仍可使用。
+`Windows.capture()` 目前返回 `None`。网页自动隐藏单场和批量采集选项，仍可查看普通战报和已有详细日志。
+
+需要启用采集时，让该方法返回满足 [Capture](dom6arena/platforms/base.py) 的对象。缺少采集环境时仍返回 `None`。
+
+| 方法 | 职责 |
+| --- | --- |
+| `verify(engine)` | 批次开始前检查本地工具和游戏版本，无法采集时抛出 `ValueError` |
+| `host_command(args)` | 在工作进程中检查程序并返回带采集器的结算命令参数列表 |
+| `read(run)` | 读取本场独立工作目录中的记录，返回 `CapturedBattle` 并清理临时采集文件 |
+
+批次检查和单场结算运行在不同进程中。每场的 `host_command` 与 `read` 使用同一对象。记录行格式为 `[单位编号 A, 单位编号 B, 级别 1–4, 标志 0 或 1, 文本]`。保留事件顺序和编号 0，发生截断时设置 `truncated=True`。
+
+[combat_journal.py](dom6arena/combat_journal.py) 校验双方回放、种子、省份和胜方，写入通用的压缩日志。归档读取和统计不加载平台采集器。
+
+## 模块分工
+
+| 位置 | 职责 |
+| --- | --- |
+| [desktop_web/](dom6arena/desktop_web/) | 网页只读取 `settings.capabilities`，路径和系统操作交给本地接口 |
+| [desktop_web.py](dom6arena/desktop_web.py) | 本地 HTTP 会话、路由和任务编号 |
+| [desktop_jobs.py](dom6arena/desktop_jobs.py) 和 [desktop_backend.py](dom6arena/desktop_backend.py) | 子进程通信、进度、取消和请求分发 |
+| [jobs/](dom6arena/jobs/) | 查阅回合、固定快照、单场执行、批量调度和打开回放 |
+| [arena/](dom6arena/arena/) | 解析参战来源、生成地图、复制部队和神祇、恢复准备回合后的脚本 |
+| [config.py](dom6arena/config.py) 和 [runner.py](dom6arena/runner.py) | 每场独立的游戏目录、环境、进程和日志 |
+| [platform_paths.py](dom6arena/platform_paths.py) 和 [portable_paths.py](dom6arena/portable_paths.py) | 本机路径发现与跨系统档案文件名校验 |
+
+## 目录设置
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `DOM6_DIR` | 游戏安装目录或可执行文件 |
+| `DOM6_SAVE` | 主存档目录，包括自动备份来源和战前副本的写入目标 |
+| `DOM6_APPDATA`、`DOM6_CONF` | 按顺序指定用户数据目录，默认 Windows 为 `%APPDATA%\Dominions6`，macOS 为 `~/.dominions6` |
+| `DOM6_LOCALMAPS`、`DOM6_MODS` | 额外的地图和 Mod 目录 |
+| `DOM6_DESKTOP_OUTPUT` | 指定输出位置，默认沿用工作区的 `arena_runs` 或使用 `~/Dom6Tester/arena_runs` |
+
+迁移时复制完整的输出目录，在「路径设置」中重新选择本机游戏和输出位置。
 
 ## 回归检查
 
-在本目录运行 `python3 -B -m unittest discover -s tests` 和 `node --test tests/*.js`。Node 只用于前端测试。Windows 下 Python 命令可换成 `py -3`。
+在本目录执行 `py -3 -B -X utf8 -m unittest discover -s tests`。macOS 将 `py -3` 换成 `python3`。前端测试使用 `node --test tests/*.js`，运行应用无需 Node。
 
-新平台实机验证时，先在独立测试目录中使用一份可丢弃的本地存档副本。
+Windows 实机验证可用一份独立存档副本按以下顺序进行。
 
-1. 检查默认存档、非默认 Steam 库、带空格和中文的目录、地图、Mod 与双方编队。
-2. 建一场战前档，核对两国回合和命令文件，确认安装目录及源存档未被写入。
-3. 自动结算一场，确认回合推进、主机日志与战报匹配。再并行结算，确认各场日志及回放相互独立。
-4. 取消测试并重新开始，确认没有遗留测试进程，手动打开的游戏不受影响。
-5. 复制一份其他系统生成的完整档案，检查旧日志、压缩回放、复测、战前导出和主存档备份。
-
+1. 在含空格和中文的目录启动，检查默认存档、额外 Steam 库、地图和 Mod。
+2. 生成一场战前档，检查双方同回合的 `.trn` 和 `.2h`，核对原档和安装目录未被改写。
+3. 单场结算后再并行运行两场，核对回合、种子、战报和独立的日志。
+4. 打开一场回放，取消另一项批量测试，确认回放窗口不受影响。
+5. 载入 Mac 上的旧档案，查看详细日志，打开压缩回放，复测方案并复制战前档。

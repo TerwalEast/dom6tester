@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dom6arena import arena_build as build, battle_details as details, roster, tracking
+from dom6arena.arena import army_writer, commander_io, god_records
+from dom6arena import battle_details as details, roster, tracking
 
 
 class TrackingTests(unittest.TestCase):
@@ -92,16 +93,16 @@ class TrackingTests(unittest.TestCase):
         slot = bytearray(173)
         struct.pack_into("<IHHH", slot, 28, 0xffffffff, 33, 10, 3)
         struct.pack_into("<H", slot, 64, 88)
-        tail = bytearray(build.COM_TAIL)
-        struct.pack_into("<5H", tail, build.T_SPELL_SCRIPTS, 1263, 661, 0, 65533, 65535)
+        tail = bytearray(commander_io.COM_TAIL)
+        struct.pack_into("<5H", tail, commander_io.T_SPELL_SCRIPTS, 1263, 661, 0, 65533, 65535)
         prepared = dict(player_nation=88, enemy_nation=6,
                         tracked={"player":{(188, 0):1, (189, 0):2}, "enemy":{}})
         participant = dict(uid=1, id=0, type_id=33, nation=88, starting=True, name="Mage", death=None, commander=True)
         analysis = dict(participants=[participant, dict(participant, starting=False, name="Summon")],
                         log_matched=False, spells={}, rounds=0, unlinked_casts=0)
         with tempfile.TemporaryDirectory() as folder, \
-                patch.object(build, "_ftherlnd_unit_table", return_value=(0, 173, 2)), \
-                patch.object(build, "_find_com", return_value=(2, 0, 0, "Mage", [], tail)):
+                patch.object(god_records, "ftherlnd_unit_table", return_value=(0, 173, 2)), \
+                patch.object(army_writer, "find_com", return_value=(2, 0, 0, "Mage", [], tail)):
             save = Path(folder)
             (save/"ftherlnd").write_bytes(slot*2)
             targets = tracking.before(save, prepared)
@@ -114,4 +115,3 @@ class TrackingTests(unittest.TestCase):
             self.assertEqual(result["units"]["player:188:0"]["state"], "alive")
             participant["type_id"] = 42
             self.assertEqual(tracking.after(save, targets, analysis, 3)["units"]["player:188:0"]["state"], "unmatched")
-

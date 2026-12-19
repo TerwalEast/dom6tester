@@ -1,0 +1,313 @@
+"""Build and execute a single trial in an isolated worker."""
+from __future__ import annotations
+
+import gzip
+import json
+import shutil
+import struct
+import time
+
+from ..arena import army_writer, battle_reports, builder, commander_io, god_records, map_setup
+from .. import battlelog, config, research, runner, savecrc, scenario, trn_parse
+from .. import battle_details, battlefield, desktop_map, recruitment_cost, tracking
+from .. import combat_journal, platforms, prebattle_orders, veterans
+from ..platform_paths import engine_file
+from .files import dump, load
+
+
+EMPTY = 0xFFFFFFFF
+
+
+def arena_parameters(request, game, source, mods):
+    marked = tracking.marked(request)
+    terrain = desktop_map.battle_mask(request["terrain"])
+    player, enemy = (int(request[key]["nation"]) for key in ("player", "enemy"))
+    if player == enemy:
+        raise ValueError("双方需选择不同的国家")
+    attacker = request["attacker"]
+    start_a = 5 if player in map_setup.SEA_NATIONS else 1
+    start_b = 6 if enemy in map_setup.SEA_NATIONS else 2
+    place_a, place_b = (5, 6) if terrain & scenario.SEA else (4, 3)
+    battlefield = place_b if attacker == "player" else place_a
+    settings = {"name": game, "map": "ww21duel", "era": 2,
+                "battlefield": {"province": battlefield, "mask": terrain,
+                                "defender": enemy if attacker == "player" else player,
+                                "owners": {place_a: player, place_b: enemy}}}
+    config_data = {"arena": settings, "mods": mods}
+    profiles = {}
+    for key, start, place in (("player", start_a, place_a), ("enemy", start_b, place_b)):
+        side = request[key]
+        options = []
+        for pick in side["picks"]:
+            if pick["nation"] != side["nation"]:
+                raise ValueError("选中的部队与国家不一致")
+            item = dict(pick)
+            item.pop("_track", None)
+            if ref := marked.get((key, pick.get("province"))):
+                item["_track"] = ref
+            options.append(item)
+        if not options:
+            raise ValueError("双方都需要至少一个部队来源")
+        base = next((p for p in options if p["kind"] == "own"),
+                    next((p for p in options if p["kind"] == "scout"), options[0]))
+        other = request.get("opponent") if key == "enemy" else None
+        view = (other or request)["turn_name"]
+        config_data[key] = {"save": "Opponent" if other else source.name, "nation": side["nation"],
+                            "trn": base.get("trn", view), "battle_trn": view, "start_province": start,
+                            "target_province": place,
+                            "picks": options}
+        if "inherit" in side:
+            config_data[key]["inherit"] = veterans.options(side["inherit"])
+        if limit := (other or request).get("province_limit"):
+            config_data[key]["_province_limit"] = limit
+        # Only a god present in the copied force belongs on the battlefield.
+        # Sea capitals can double as a deployment province.
+        reserve = start if start != place else (1 if key == "player" else 2)
+        config_data[key]["reserve_province"] = reserve
+        settings["battlefield"]["owners"][reserve] = side["nation"]
+        if side["research"]:
+            profiles[key] = research.normalize_levels(side["research"])
+    if profiles:
+        config_data["research_levels"] = profiles
+    return config_data
+
+
+def finish_rosters(save, request, prepared, values):
+    """Check the prepared armies and withdraw mandatory placeholder gods.
+
+    Keep them through the preparation host: without a commander the engine
+    can send the whole garrison home before the actual test has even begun.
+    """
+    world = save / "ftherlnd"
+    raw = bytearray(world.read_bytes())
+    base, stride, count = god_records.ftherlnd_unit_table(raw)
+    reserves = {}
+    for side in ("player", "enemy"):
+        nation = prepared[f"{side}_nation"]
+        province = prepared[f"{side}_province"]
+        expected = sum(len(p["selection"]["ids"]) for p in request[side]["picks"]
+                       if p.get("selection") is not None)
+        present = 0
+        for uid in prepared["manual_units"][nation]:
+            offset = base + (uid - 1) * stride
+            if (not 1 <= uid <= count or not struct.unpack_from("<H", raw, offset + 32)[0]
+                    or struct.unpack_from("<H", raw, offset + 36)[0] != province
+                    or struct.unpack_from("<H", raw, offset + 64)[0] != nation):
+                raise ValueError(f"国家 {nation} 的手选单位未全部到达，请检查兵种、地形和来源")
+            if struct.unpack_from("<i", raw, offset + 81)[0] <= 0:
+                present += 1
+        if present != expected:
+            raise ValueError(f"国家 {nation} 手选 {expected} 个单位，实际生成 {present} 个，请检查重复来源或神祇")
+        uid = prepared["placeholder_gods"][nation]
+        reserve = values[side].get("reserve_province")
+        if uid is not None and reserve:
+            offset = base + (uid - 1) * stride
+            com = army_writer.find_com(raw, base, stride, count, uid)
+            if not com or struct.unpack_from("<H", raw, offset + 64)[0] != nation:
+                raise ValueError(f"无法确认国家 {nation} 的占位神")
+            struct.pack_into("<HH", raw, offset + 36, reserve, reserve)
+            struct.pack_into("<I", raw, com[2] + commander_io.COM_BODY - commander_io.COM_TAIL
+                             + commander_io.T_PROV, reserve)
+            reserves[nation, uid] = reserve
+    personal = {}
+    for uid, (side, kind, state, commander) in prepared.get("personal", {}).items():
+        nation = prepared[side + "_nation"]
+        off = base + stride * (uid - 1)
+        if (not 1 <= uid <= count or struct.unpack_from("<H", raw, off + 32)[0] != kind
+                or struct.unpack_from("<H", raw, off + 64)[0] != nation
+                or struct.unpack_from("<H", raw, off + 36)[0] != prepared[side + "_province"]):
+            # Never assign a missing or transformed soldier's state to its replacement.
+            print(f"状态未移植 · {side} #{uid} 形态或位置已变化")
+            continue
+        com = army_writer.find_com(raw, base, stride, count, uid) if commander else None
+        tail = com[2] + commander_io.COM_BODY - commander_io.COM_TAIL if com else None
+        veterans.apply(raw, off, state, tail)
+        personal[nation, uid] = (kind, state, bool(com))
+    if not reserves and not personal:
+        return
+    world.write_bytes(raw)
+    if request["mode"] == "prebattle":
+        # The client opens .trn directly. Keep both views consistent with
+        # ftherlnd, leaving historical snapshots in the preparation replay alone.
+        for turn in save.glob("*.trn"):
+            data = turn.read_bytes()
+            buf = bytearray(data)
+            for record in trn_parse.current_unit_records(data):
+                match = personal.get((record["nation"], record["uid"]))
+                if match and match[0] == record["type"]:
+                    com = commander_io.checked_trn_com(data, record["uid"]) if match[2] else None
+                    veterans.apply(buf, record["pos"] + 4, match[1],
+                                   com["end"] - commander_io.COM_TAIL if com else None)
+                reserve = reserves.get((record["nation"], record["uid"]))
+                if reserve is None:
+                    continue
+                struct.pack_into("<HH", buf, record["pos"] + 40, reserve, reserve)
+                com = commander_io.checked_trn_com(data, record["uid"])
+                if com:
+                    struct.pack_into("<I", buf, com["end"] - commander_io.COM_TAIL + commander_io.T_PROV, reserve)
+            if data != buf:
+                turn.write_bytes(savecrc.fix(bytes(buf)))
+
+
+def deploy(save, nation, origin, destination, placeholder, manual=(), pretender=None):
+    world = save / "ftherlnd"
+    raw = bytearray(world.read_bytes())
+    base, stride, count = god_records.ftherlnd_unit_table(raw)
+    units = {}
+    for uid in range(1, count + 1):
+        offset = base + (uid - 1) * stride
+        if struct.unpack_from("<H", raw, offset + 36)[0] != origin:
+            continue
+        if struct.unpack_from("<H", raw, offset + 64)[0] == nation:
+            units[uid] = (offset, struct.unpack_from("<I", raw, offset + 28)[0],
+                          army_writer.find_com(raw, base, stride, count, uid))
+    chosen = set(manual)
+    if pretender is not None:
+        chosen.add(pretender)
+    if placeholder in chosen or not chosen.issubset(units):
+        raise ValueError("手动选择的单位未全部出现在出发省，请检查兵种、地形和来源")
+    occupied = {squad for _, squad, commander in units.values() if squad != EMPTY and not commander}
+    leaders = {uid for uid, (_, _, commander) in units.items()
+               if uid != placeholder and commander and (uid in chosen or occupied.intersection(commander[4]))}
+    active = {squad for uid in leaders for squad in units[uid][2][4] if squad != EMPTY}
+    troops = {uid for uid, (_, squad, commander) in units.items() if not commander and squad in active}
+    moved = leaders | troops | chosen
+    # Move any mounts linked to selected riders, including report-only mounts.
+    if chosen:
+        moved.update(uid for uid, (offset, _, _) in units.items()
+                     if struct.unpack_from("<i", raw, offset + 81)[0] in chosen)
+    if not moved:
+        raise ValueError("进攻方没有编队可出战")
+    if not leaders:
+        raise ValueError("自动进攻需要至少一名指挥官，可从任一参战省份选择未带兵的指挥官")
+    for uid in moved:
+        offset, _, commander = units[uid]
+        struct.pack_into("<H", raw, offset + 36, destination)
+        if commander:
+            tail = commander[2] + commander_io.COM_BODY - commander_io.COM_TAIL
+            struct.pack_into("<I", raw, tail + commander_io.T_PROV, destination)
+    world.write_bytes(raw)
+    return moved, len(leaders), len(units) - len(moved)
+
+
+def read_result(save, log, attacker, defender, province, moved, leader_count, detail_path=None, *,
+                request=None, terrain=None, targets=None):
+    winner = battlelog.outcome(log, attacker, defender, province)
+    reports = []
+    replay = None
+    for turn in sorted(save.glob("*.trn")):
+        raw = turn.read_bytes()
+        if savecrc.fix(raw) != raw:
+            raise ValueError(f"{turn.name} 校验失败")
+        for report in trn_parse.battle_reports(raw, province):
+            if (report["attacker"], report["defender"]) != (attacker, defender):
+                continue
+            snapshots = battle_reports.scan_vcr_snapshots(raw, report["vcr"], report["bcd"], attacker)
+            actual = {uid for uid, unit in snapshots.items() if unit["province"] == province}
+            if actual != moved or sum(report["start_commanders"][attacker].values()) != leader_count:
+                raise ValueError("回放的进攻名单与编队不一致")
+            if request is not None:
+                report["conditions"] = battlefield.at_battle(
+                    raw, report["vcr"], province, defender, request["player"]["nation"],
+                    request["enemy"]["nation"], request.get("conditions", {}), terrain=terrain)
+            reports.append(report)
+            if replay is None:
+                replay = raw
+    if len(reports) != 2 or any(reports[0][key] != reports[1][key]
+                               for key in ("seed", "start", "end", "start_commanders", "end_commanders")):
+        raise ValueError("双方回放数据不一致")
+    if reports[0].get("conditions") != reports[1].get("conditions"):
+        raise ValueError("双方回放中的开战省防、人口类型、神域或天平不一致")
+    report = reports[0]
+    sides = {}
+    losses = {}
+    for nation in (attacker, defender):
+        totals = {}
+        for key, table in (("units", ""), ("commanders", "_commanders")):
+            start, end = (sum(report[f"{phase}{table}"][nation].values()) for phase in ("start", "end"))
+            totals[f"starting_{key}"] = start
+            totals[f"lost_{key}"] = start - end
+        rows = recruitment_cost.casualties(report, nation)
+        totals["gold_loss"] = sum(row["gold_loss"] or 0 for row in rows)
+        totals["unpriced_losses"] = sum(row["lost"] for row in rows if row["lost"] > 0 and row["unit_gold"] is None)
+        sides[nation] = totals
+        losses[nation] = rows
+    extra = {}
+    if detail_path is not None:
+        analysis = battle_details.analyze(replay, report, log, province, targets=targets)
+        if targets is not None:
+            extra["tracking"] = tracking.after(save, targets, analysis, province)
+        battle_details.write(detail_path, {"losses": losses, **analysis})
+    return {"seed": report["seed"], "winner": winner, "province": province, "sides": sides,
+            "conditions": report.get("conditions"), **extra}
+
+
+def worker(job, attempt):
+    request = json.loads(load(job / "request.json"))
+    settings = battlefield.validate(request.get("conditions", {}))
+    name = f"{job.name}_{attempt:03d}"
+    work = job / "work" / name
+    run_dir = work / "run"
+    data = work / "user-data"
+    run_dir.mkdir(parents=True)
+    engine = engine_file(request["engine"])
+    shutil.copytree(job / "mods", data / "mods")
+    shutil.copytree(job / "source", data / "savedgames" / "Source")
+    if request.get("opponent"):
+        shutil.copytree(job / "opponent", data / "savedgames" / "Opponent")
+    run = config.EngineRun(engine, run_dir, data, work / "builder")
+    with config.isolated_run(run):
+        _build_trial(request, name, work, run, settings)
+
+
+def _build_trial(request, name, work, run, settings):
+    values = arena_parameters(request, name, run.data / "savedgames" / "Source", request["mods"])
+    prepared = builder.prepare(values)
+    save = config.save_dir(name)
+    finish_rosters(save, request, prepared, values)
+    field = values["arena"]["battlefield"]
+    generated = config.maps_dir() / name
+    terrain = desktop_map.terrain_anchors(generated / (name + ".d6m"), generated / (name + ".map"),
+                                         1).get(field["province"])
+    if not terrain or desktop_map.terrain_key(terrain.mask) != request["terrain"]:
+        raise ValueError("测试地图未应用指定地形")
+    conditions = battlefield.prepare(save, field["province"], field["defender"],
+                                     prepared["player_nation"], prepared["enemy_nation"], settings, terrain=terrain)
+    levels = research.read_levels(save)
+    for key in ("player", "enemy"):
+        for school, expected in request[key]["research"].items():
+            if levels[prepared[f"{key}_nation"]][research.ALIASES.get(school, school)] != expected:
+                raise ValueError("战前存档未应用指定科研")
+    result = {"game": name, "research": levels, "mode": request["mode"], "conditions": conditions,
+              "player": prepared["player_nation"], "enemy": prepared["enemy_nation"],
+              "turn": struct.unpack_from("<I", (save / "ftherlnd").read_bytes(), 14)[0]}
+    if request["mode"] == "prebattle":
+        # Snapshot only after all roster and province edits. Automatic hosting
+        # instead deploys directly in ftherlnd and must not reload idle orders.
+        prebattle_orders.ensure_prebattle(save, result)
+    else:
+        side = request["attacker"]
+        other = "enemy" if side == "player" else "player"
+        attacker, defender = prepared[f"{side}_nation"], prepared[f"{other}_nation"]
+        origin, province = prepared[f"{side}_province"], prepared[f"{other}_province"]
+        moved, leader_count, held = deploy(save, attacker, origin, province, prepared["placeholder_gods"][attacker],
+                                           prepared["manual_units"][attacker], prepared["present_gods"][attacker])
+        targets = tracking.before(save, prepared) if request.get("tracks") else None
+        capture = platforms.require_capture() if request.get("capture") is True else None
+        started = time.perf_counter()
+        log, _ = runner.host_turn(name, mods=prepared["mods"], capture=capture)
+        result["host_seconds"] = round(time.perf_counter() - started, 3)
+        if "hostack 1" not in log or research.read_levels(save) != levels:
+            raise ValueError("战斗结算失败或科研发生变化")
+        hosted_turn = struct.unpack_from("<I", (save / "ftherlnd").read_bytes(), 14)[0]
+        if hosted_turn != result["turn"] + 1:
+            raise ValueError("自动战斗没有推进到下一回合")
+        result.update(read_result(save, log, attacker, defender, province, moved, leader_count,
+                                  work / "battle.json.gz", request=request, terrain=terrain, targets=targets))
+        result.update(turn=hosted_turn, held=held)
+        if capture is not None:
+            result["combat"] = combat_journal.finish(
+                capture, run.cwd, work / "combat.json.gz", log, result, attacker, defender)
+        (work / "host.log.gz").write_bytes(gzip.compress(log.encode(), compresslevel=5))
+    (save / "lastnation").write_bytes(struct.pack("<I", prepared["player_nation"]))
+    dump(work / "result.json", result)

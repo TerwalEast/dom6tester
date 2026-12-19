@@ -14,7 +14,7 @@ A design record stores the purchased blesses as ``<count> 0 <ids>`` (repeats
 stack) plus ``<id> <value> 0`` entries for effects that carry a magnitude;
 those magnitude entries use ids from 1000 up and are not part of this table
 (they are attribute bonuses -- Morale +2, Poison resistance +10 -- and are
-copied verbatim by :func:`arena_build._with_design`).
+copied verbatim by :func:`arena.god_records.with_design`).
 """
 
 from __future__ import annotations

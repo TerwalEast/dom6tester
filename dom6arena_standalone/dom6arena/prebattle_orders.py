@@ -10,14 +10,15 @@ import re
 import struct
 from pathlib import Path
 
-from . import arena_build, research, savecrc, trn_parse
+from .arena import commander_io, god_records, layout
+from . import research, savecrc, trn_parse
 
 _END = research.VECTOR_END
 _TABLE = _END + bytes(4) + b"\x02\x31"
 _PROVINCE_END = b"\x1a\x02"
 _NATION_END = b"\x86\x22"
 _NEXT_NATION = re.compile(rb"\x86\x22(?=..\x00\x00\x02\x31|\xff\xff\xff\xff)", re.S)
-_TEMPLATE = arena_build._enc("newlords\0")
+_TEMPLATE = god_records.enc("newlords\0")
 
 
 def _u32(data, offset):
@@ -25,7 +26,7 @@ def _u32(data, offset):
 
 
 def _after_name(data, start, limit):
-    return data.index(arena_build.XOR, start, min(limit, start + 128)) + 1
+    return data.index(layout.XOR, start, min(limit, start + 128)) + 1
 
 
 def _lands(turn, nation, start, limit, out):
@@ -80,7 +81,7 @@ def _army(turn, nation, pos, limit, out):
     pos += 4
     while pos < limit and turn[pos:pos + 4] != _END:
         uid = _after_name(turn, pos + 4, limit)
-        end = uid + arena_build.COM_BODY
+        end = uid + commander_io.COM_BODY
         if end > limit:
             raise ValueError("指挥官记录不完整")
         if _u32(turn, uid) in owned:
@@ -100,7 +101,7 @@ def build(turn: bytes, name: str) -> bytes:
         raise ValueError("无法识别本地战前回合头")
     # File kind 0, no client stamp. Keep the game, turn and nation identifiers.
     out = bytearray(turn[:18] + bytes(4) + turn[22:34] + bytes(4))
-    out.extend(arena_build._enc(name + "\0"))
+    out.extend(god_records.enc(name + "\0"))
     out.extend(turn[header:header + 10])
     nations = _lands(turn, nation, header + 10, record.start, out)
     units = _national_state(turn, nations, record, out)
@@ -141,7 +142,7 @@ def ensure_prebattle(folder: Path, row: dict):
             elif _matches(turn, old):
                 # Preserve manual changes when exporting under another name.
                 end = _after_name(old, 38, len(old) - 2)
-                orders = savecrc.fix(old[:38] + arena_build._enc(folder.name + "\0") + old[end:])
+                orders = savecrc.fix(old[:38] + god_records.enc(folder.name + "\0") + old[end:])
             else:
                 raise ValueError("已有命令与当前回合不匹配或校验失败")
             if not _matches(turn, orders):

@@ -6,15 +6,17 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from dom6arena import combat_capture, desktop_backend, desktop_platform, desktop_web as web, newgame, runner
+from dom6arena.jobs import viewer as viewer_app
+from dom6arena.platforms import base, combat_capture, current
+from dom6arena import desktop_web as web
 
 
 class EngineLaunchTests(unittest.TestCase):
     @patch.object(combat_capture, "verify")
     def test_unattended_game_and_host_flags(self, verify):
-        host = ["engine", "-g", "test", "-d", *runner.HOST_FLAGS]
+        host = ["engine", "-g", "test", "-d", *current().headless_flags()]
         captured = combat_capture.host_command(host)
-        for command in (newgame.NEWGAME_FLAGS, host, captured[captured.index("--") + 1:]):
+        for command in (current().headless_flags(), host, captured[captured.index("--") + 1:]):
             with self.subTest(command=command):
                 self.assertEqual(command.count("--textonly"), 1)
                 self.assertNotIn("--window", command)
@@ -24,8 +26,8 @@ class EngineLaunchTests(unittest.TestCase):
                     self.assertIn("--dbgfile", command)
                     self.assertIn("--nosound", command)
 
-    @patch.object(desktop_backend.chronicle, "copy_replay")
-    @patch.object(desktop_backend.subprocess, "Popen")
+    @patch.object(viewer_app.chronicle, "copy_replay")
+    @patch.object(viewer_app.subprocess, "Popen")
     def test_open_save_keeps_a_visible_game_window(self, launch, copy_replay):
         with tempfile.TemporaryDirectory() as folder:
             job = Path(folder)
@@ -38,8 +40,8 @@ class EngineLaunchTests(unittest.TestCase):
 
             copy_replay.side_effect = loaded
             launch.return_value.poll.return_value = None
-            with patch.object(desktop_backend.tempfile, "mkdtemp", return_value=str(viewer)):
-                desktop_backend.open_save(job, "TestGame", job / "engine")
+            with patch.object(viewer_app.tempfile, "mkdtemp", return_value=str(viewer)):
+                viewer_app.open_save(job, "TestGame", job / "engine")
             command = launch.call_args.args[0]
             self.assertIn("--window", command)
             self.assertNotIn("--textonly", command)
@@ -51,8 +53,8 @@ class BrowserLaunchTests(unittest.TestCase):
     url = "http://127.0.0.1:12345/test/"
 
     @patch.object(sys, "platform", "darwin")
-    @patch.object(desktop_platform.webbrowser, "open")
-    @patch.object(desktop_platform.subprocess, "run")
+    @patch.object(base.webbrowser, "open")
+    @patch.object(subprocess, "run")
     def test_safari_only_even_when_open_fails(self, run, default_browser):
         for failure in (None, OSError(), subprocess.CalledProcessError(1, "open"),
                         subprocess.TimeoutExpired("open", 15)):
@@ -67,7 +69,7 @@ class BrowserLaunchTests(unittest.TestCase):
                 default_browser.assert_not_called()
 
     @patch.object(sys, "platform", "linux")
-    @patch.object(desktop_platform.webbrowser, "open")
+    @patch.object(base.webbrowser, "open")
     def test_other_platforms_keep_default_browser(self, default_browser):
         web.open_frontend(self.url)
         default_browser.assert_called_once_with(self.url)

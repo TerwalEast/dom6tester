@@ -5,12 +5,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dom6arena import arena_build as build, deployment, desktop_backend, gamedata, moddata, roster
+from dom6arena.arena import army_writer, commander_io, god_records
+from dom6arena.jobs import trial
+from dom6arena import deployment, gamedata, moddata, roster
 
 
 def commander(name, squad, spell=0):
-    tail = bytearray(build.COM_TAIL)
-    struct.pack_into("<H", tail, build.T_SPELL_SCRIPTS, spell)
+    tail = bytearray(commander_io.COM_TAIL)
+    struct.pack_into("<H", tail, commander_io.T_SPELL_SCRIPTS, spell)
     return {"name": name, "tail": tail, "slots": [squad] + [0xffffffff] * 4}
 
 
@@ -24,7 +26,7 @@ class RosterTests(unittest.TestCase):
             struct.pack_into("<5h", com["tail"], 112, *orders)
             com["tail"][140] = 17  # move order is independent
             com["tail"][174] = stance
-            self.assertTrue(build._com_tail_ok(com["tail"]))
+            self.assertTrue(commander_io.com_tail_ok(com["tail"]))
             rows.append((322, com, None))
         rows.extend([(441, None, 40), (322, None, None)])
         ids = [(kind, i) for i, (kind, _, _) in enumerate(rows)]
@@ -180,28 +182,28 @@ class RosterTests(unittest.TestCase):
                 return uid, 0, 1800 + 250 * uid, "", squads[uid], b""
 
         with tempfile.TemporaryDirectory() as folder, \
-                patch.object(build, "_ftherlnd_unit_table", return_value=(0, 173, 8)), \
-                patch.object(build, "_find_com", side_effect=find_com):
+                patch.object(god_records, "ftherlnd_unit_table", return_value=(0, 173, 8)), \
+                patch.object(army_writer, "find_com", side_effect=find_com):
             save = Path(folder)
             world = save / "ftherlnd"
             world.write_bytes(raw)
-            self.assertEqual(desktop_backend.deploy(save, 88, 4, 3, 8), ({1, 2}, 1, 6))
+            self.assertEqual(trial.deploy(save, 88, 4, 3, 8), ({1, 2}, 1, 6))
             world.write_bytes(raw)
-            self.assertEqual(desktop_backend.deploy(save, 88, 4, 3, None, pretender=8),
+            self.assertEqual(trial.deploy(save, 88, 4, 3, None, pretender=8),
                              ({1, 2, 8}, 2, 5))
             world.write_bytes(raw)
-            moved = desktop_backend.deploy(save, 88, 4, 3, 8, {3, 4})
+            moved = trial.deploy(save, 88, 4, 3, 8, {3, 4})
             self.assertEqual(moved, ({1, 2, 3, 4, 5}, 2, 3))
             world.write_bytes(raw)
             with self.assertRaises(ValueError):
-                desktop_backend.deploy(save, 88, 4, 3, 8, {8})
+                trial.deploy(save, 88, 4, 3, 8, {8})
             self.assertEqual(world.read_bytes(), raw)
             # Without a formed reinforcement a lone soldier cannot initiate a
             # battle. An unaccompanied commander can lead the attack instead.
             squads[1] = []
             with self.assertRaisesRegex(ValueError, "指挥官"):
-                desktop_backend.deploy(save, 88, 4, 3, 8, {7})
-            self.assertEqual(desktop_backend.deploy(save, 88, 4, 3, 8, {3, 7}), ({3, 7}, 1, 6))
+                trial.deploy(save, 88, 4, 3, 8, {7})
+            self.assertEqual(trial.deploy(save, 88, 4, 3, 8, {3, 7}), ({3, 7}, 1, 6))
 
     def test_unaccompanied_pretender_is_active_but_idle_mage_stays(self):
         rows = [(873, commander("God", 7), None), (208, commander("Mage", 8), None)]
@@ -214,7 +216,7 @@ class RosterTests(unittest.TestCase):
             for key, nation, path in (("player", 88, "a.trn"), ("enemy", 6, "b.trn")):
                 req[key] = dict(nation=nation, research={}, picks=[
                     dict(nation=nation, kind="own", trn=path)])
-            config = desktop_backend.arena_parameters(req, "Trial", Path("Source"), Path("run"), [])
+            config = trial.arena_parameters(req, "Trial", Path("Source"), [])
             self.assertEqual(config["enemy"]["trn"], "b.trn")
             sides = [config[key] for key in ("player", "enemy")]
             for side in sides:
@@ -224,7 +226,7 @@ class RosterTests(unittest.TestCase):
 
     def test_god_squads_keep_original_slots_and_only_selected_members(self):
         raw = bytearray(3 * 173)
-        slots = build._restore_god_squads(raw, 0, 173,
+        slots = commander_io.restore_god_squads(raw, 0, 173,
             {"squads": [7], "slots": [0xffffffff, 7] + [0xffffffff] * 3},
             {7: [10, 11, 12]}, {10: 1, 12: 2}, {2}, 100)
         self.assertEqual(slots, [0xffffffff, 101] + [0xffffffff] * 3)
@@ -236,8 +238,8 @@ class RosterTests(unittest.TestCase):
         data = bytearray(count * stride)
         for uid, name in enumerate(("Alice", "Olav Trätälja", "Bob"), 1):
             stored = name.encode().decode("latin1")
-            data.extend(build._com_record(uid, stored, uid, [], bytes(build.COM_TAIL)))
+            data.extend(commander_io.com_record(uid, stored, uid, [], bytes(commander_io.COM_TAIL)))
         data.extend(bytes(32))
-        self.assertEqual(build._find_com(data, 0, stride, count, 3)[0], 3)
-        freed = build._scrub_commanders(data, 0, stride, count, {2, 3}, {1})
+        self.assertEqual(army_writer.find_com(data, 0, stride, count, 3)[0], 3)
+        freed = army_writer.scrub_commanders(data, 0, stride, count, {2, 3}, {1})
         self.assertEqual([slot[0] for slot in freed], [2, 3])

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import struct
 
-from . import arena_build as build, recruitment_cost
+from .arena import army_writer, commander_io, god_records
+from . import recruitment_cost
 
 SIDES = ("player", "enemy")
 
@@ -42,7 +43,7 @@ def marked(request):
 def before(save, prepared):
     """Read the actual pre-host commander number and spell slots, including gods."""
     raw = (save / "ftherlnd").read_bytes()
-    table = build._ftherlnd_unit_table(raw)
+    table = god_records.ftherlnd_unit_table(raw)
     if not table:
         raise ValueError("无法核对战前单位编号")
     base, stride, count = table
@@ -56,11 +57,11 @@ def before(save, prepared):
             kind = struct.unpack_from("<H", raw, off + 32)[0]
             unit = dict(uid=uid, nation=nation, type=kind, orders=[])
             if struct.unpack_from("<I", raw, off + 28)[0] == 0xffffffff:
-                com = build._find_com(raw, *table, uid)
+                com = army_writer.find_com(raw, *table, uid)
                 if com:
                     unit["cnr"] = com[0]
-                    slots = struct.unpack_from("<5H", com[5][-build.COM_TAIL:], build.T_SPELL_SCRIPTS)
-                    unit["orders"] = [s for s in slots if 0 < s < build.T_SPELL_SLOT_MAX]
+                    slots = struct.unpack_from("<5H", com[5][-commander_io.COM_TAIL:], commander_io.T_SPELL_SCRIPTS)
+                    unit["orders"] = [s for s in slots if 0 < s < commander_io.T_SPELL_SLOT_MAX]
             units[f"{side}:{province}:{index}"] = unit
     return units
 
@@ -89,7 +90,7 @@ def outcome(unit, raw, table, province):
 
 def after(save, targets, analysis, province):
     raw = (save / "ftherlnd").read_bytes()
-    table = build._ftherlnd_unit_table(raw)
+    table = god_records.ftherlnd_unit_table(raw)
     start = {(u["nation"], u["uid"]): u for u in analysis["participants"] if u["starting"]}
     observations = {}
     for key, target in targets.items():

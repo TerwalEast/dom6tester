@@ -4,7 +4,9 @@ import struct
 import tempfile
 import unittest
 
-from dom6arena import arena_build, desktop_backend, prebattle_orders, savecrc
+from dom6arena.arena import commander_io
+from dom6arena import turn_sources
+from dom6arena import prebattle_orders, savecrc
 
 
 END = b"\xff" * 4
@@ -79,10 +81,10 @@ class PrebattleOrders(unittest.TestCase):
         for n in (6, 88):
             path = self.save / f"{n}.trn"
             self.assertEqual(path.read_bytes(), turn(n))
-            orders, stale = desktop_backend.paired_orders(path, turn(n))
+            orders, stale = turn_sources.paired_orders(path, turn(n))
             self.assertFalse(stale)
             self.assertEqual(orders, unchanged(n, self.save.name))
-            com = arena_build._source_com(orders, b"", n + 100)
+            com = commander_io.source_com(orders, b"", n + 100)
             self.assertEqual(com["tail"], leader(n)[-181:])
 
     def test_export_preserves_manual_changes_and_client_stamp(self):

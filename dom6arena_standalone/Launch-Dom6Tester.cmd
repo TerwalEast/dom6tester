@@ -17,13 +17,13 @@ pause
 exit /b 1
 
 :custom
-"%DOM6_DESKTOP_PYTHON%" -B -m dom6arena.desktop_web %*
+"%DOM6_DESKTOP_PYTHON%" -B -X utf8 -m dom6arena %*
 goto finish
 :launcher
-py -3 -B -m dom6arena.desktop_web %*
+py -3 -B -X utf8 -m dom6arena %*
 goto finish
 :standard
-python -B -m dom6arena.desktop_web %*
+python -B -X utf8 -m dom6arena %*
 :finish
 set "result=%errorlevel%"
 popd

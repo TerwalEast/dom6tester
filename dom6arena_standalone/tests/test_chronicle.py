@@ -8,7 +8,8 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from dom6arena import chronicle as archive, desktop_backend as backend
+from dom6arena import chronicle as archive
+from dom6arena.jobs import batch as backend
 
 
 class ArchiveTests(unittest.TestCase):

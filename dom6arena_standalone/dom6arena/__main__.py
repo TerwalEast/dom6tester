@@ -1,3 +1,4 @@
-from .cli import main
+from .desktop_web import main
 
-raise SystemExit(main())
+if __name__ == "__main__":
+    main()

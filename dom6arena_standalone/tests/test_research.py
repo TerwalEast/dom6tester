@@ -6,7 +6,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dom6arena import desktop_backend, research, savecrc, trn_parse
+from dom6arena.arena import god_records, turn_picks
+from dom6arena.jobs import inspection, trial, staging
+from dom6arena import turn_sources
+from dom6arena import research, savecrc, trn_parse
 
 
 ATLANTIS = (6, 4, 5, 5, 4, 4, 0)
@@ -62,7 +65,7 @@ class ResearchSources(unittest.TestCase):
     def test_conflict_only_excludes_disputed_nation(self):
         raw = turn(replay(), replay((6,) * 7))
         self.assertEqual(set(research.available_turn_levels(self.path, raw)), {70, 88})
-        overview = desktop_backend.research_overview(self.path, raw, 88)
+        overview = inspection.research_overview(self.path, raw, 88)
         self.assertEqual(overview["participants"], [6, 70, 88])
         self.assertEqual(overview["research_conflicts"], [6])
         self.assertNotIn(6, overview["research"])
@@ -70,8 +73,8 @@ class ResearchSources(unittest.TestCase):
     def test_participants_without_replay_stay_visible_with_no_guessed_levels(self):
         designs = [{"nation": n, "god": name} for n, name in
                    [(1, "Special"), (5, ""), (6, "Alpha"), (70, "Beta"), (88, "Gamma")]]
-        with patch.object(desktop_backend.arena_build, "_design_array", return_value=(0, 0, designs)):
-            overview = desktop_backend.research_overview(self.path, turn(), 88)
+        with patch.object(god_records, "design_array", return_value=(0, 0, designs)):
+            overview = inspection.research_overview(self.path, turn(), 88)
         self.assertEqual(overview["participants"], [6, 70, 88])
         self.assertEqual(overview["research_conflicts"], [])
         self.assertEqual(set(overview["research"]), {88})
@@ -86,11 +89,44 @@ class ResearchSources(unittest.TestCase):
 
     def test_missing_map_keeps_verified_research(self):
         self.path.write_bytes(turn(replay()))
-        snapshot = desktop_backend.inspect(self.path)
+        snapshot = inspection.inspect(self.path)
         self.assertEqual(snapshot["planes"], [])
         self.assertTrue(snapshot["map_error"])
         self.assertEqual(snapshot["participants"], [6, 70, 88])
         self.assertEqual(snapshot["research"][6]["levels"]["cons"], 6)
+
+    def test_observer_orders_never_override_the_other_nation(self):
+        self.path.write_bytes(turn(nation=6))
+        self.path.with_suffix(".2h").write_bytes(turn(nation=6))
+        for nation in (88, 6):
+            side = dict(nation=nation, trn=self.path.name)
+            _, _, orders = turn_picks.read_side(side, self.path.parent)
+            self.assertEqual(orders is not None, nation == 6)
+        for name in ("../mid_atlantis.trn", str(self.path), "mid_atlantis.2h"):
+            with self.assertRaises(ValueError):
+                turn_picks.explicit_trn({"trn": name}, self.path.parent)
+
+    def test_same_province_report_uses_selected_observer(self):
+        self.path.write_bytes(turn())
+        other = self.path.with_name("early_mekone.trn")
+        other.write_bytes(turn(nation=6))
+        side = dict(nation=6, trn=other.name, battle_trn=self.path.name)
+        pick = dict(nation=6, kind="battle", province=189, copy="defender", phase="after",
+                    trn=self.path.name, seq=0, seed=748)
+        report = dict(seed=748, attacker=88, defender=6)
+        with patch.object(trn_parse, "battle_reports", return_value=[report]) as reports:
+            turn_picks._resolve_report(self.path.parent, side, pick, {})
+            reports.assert_called_once_with(self.path.read_bytes(), 189)
+            self.assertEqual(pick["_report_raw"], self.path.read_bytes())
+            self.assertEqual(pick["timing"], {6: "after"})
+            with self.assertRaises(ValueError):
+                turn_picks._resolve_report(self.path.parent, side, dict(pick, seed=742), {})
+
+    def test_profile_aliases_preserve_zero_and_reject_duplicates(self):
+        self.assertEqual(research.normalize_levels({"conj": 6, "blood": 0}), {"conjuration": 6, "blood": 0})
+        for data in ({"conj": 2, "conjuration": 4}, {"conj": False}, {"evocation": 10}, {"invalid": 3}):
+            with self.assertRaises(ValueError):
+                research.normalize_levels(data)
 
     def test_no_partial_or_unverified_replay_levels(self):
         for fragment in (b"", replay(version=5), replay(truncated=True), replay((10,) * 7)):
@@ -108,8 +144,8 @@ class ResearchSources(unittest.TestCase):
         self.path.with_name("other.trn").write_bytes(turn(nation=70))
         picks = [dict(kind="own", nation=88), dict(kind="own", trn=other.name, nation=6)]
         target = self.path.parent / "snapshot"
-        with patch.object(desktop_backend, "map_assets", return_value=[]):
-            hashes = desktop_backend.stage_source(self.path, target, picks)
+        with patch.object(staging, "map_assets", return_value=[]):
+            hashes = staging.stage_source(self.path, target, picks)
         self.assertEqual(set(hashes), {str(self.path), str(other), str(other.with_suffix(".2h"))})
         self.assertEqual({p.name for p in target.iterdir()}, {Path(f).name for f in hashes})
         picks[1]["turn_hash"] = hashes[str(other)]
@@ -117,20 +153,20 @@ class ResearchSources(unittest.TestCase):
                       turn(nation=88), turn(nation=6, levels=MEKONE), turn(nation=6)[:-1]):
             other.write_bytes(wrong)
             with self.assertRaises(ValueError):
-                desktop_backend.selected_turns(self.path, turn(), picks)
+                turn_sources.selected_turns(self.path, turn(), picks)
         picks[1]["trn"] = "../early_mekone.trn"
         with self.assertRaises(ValueError):
-            desktop_backend.selected_turns(self.path, turn(), picks)
+            turn_sources.selected_turns(self.path, turn(), picks)
 
     def test_malformed_primary_or_orders(self):
         raw = turn()
         corrupt = raw[:-1] + bytes([raw[-1] ^ 1])
         with self.assertRaisesRegex(ValueError, "校验"):
-            desktop_backend.selected_turns(self.path, corrupt, [])
+            turn_sources.selected_turns(self.path, corrupt, [])
         self.path.with_suffix(".2h").write_bytes(corrupt)
-        self.assertEqual(desktop_backend.paired_orders(self.path, raw), (None, True))
+        self.assertEqual(turn_sources.paired_orders(self.path, raw), (None, True))
 
-    @patch.object(desktop_backend, "map_assets", return_value=[])
+    @patch.object(staging, "map_assets", return_value=[])
     def test_independent_campaigns_with_same_observer_and_distinct_orders(self, _):
         root = self.path.parent.resolve()
         player = root / "Bananas" / self.path.name
@@ -150,8 +186,8 @@ class ResearchSources(unittest.TestCase):
                 enemy=dict(nation=6, research={}, inherit={"xp": False},
                            picks=[dict(kind="own", nation=6, province=3, trn=private.name)]))
         req = request()
-        with patch.object(desktop_backend, "source_mods", return_value=[]):
-            job, hashes, source = desktop_backend.stage_request(req, root / "output", "Plan")
+        with patch.object(staging, "source_mods", return_value=[]):
+            job, hashes, source = staging.stage_request(req, root / "output", "Plan")
         self.assertEqual(source, "Bananas")
         self.assertEqual(req["opponent"]["source_turn"], 7)
         self.assertNotEqual(hashes[str(player)], req["opponent"]["hashes"][str(enemy)])
@@ -159,17 +195,18 @@ class ResearchSources(unittest.TestCase):
         self.assertEqual((job / "opponent" / enemy.name).read_bytes(), enemy.read_bytes())
         self.assertTrue((job / "source" / player.with_suffix(".2h").name).exists())
         self.assertFalse((job / "opponent" / private.with_suffix(".2h").name).exists())
-        config = desktop_backend.arena_parameters(req, "Trial", Path("Source"), job, req["mods"])
+        config = trial.arena_parameters(req, "Trial", Path("Source"), req["mods"])
         self.assertEqual(config["player"]["save"], "Source")
         self.assertEqual(config["enemy"]["save"], "Opponent")
         self.assertEqual(config["enemy"]["trn"], private.name)
         self.assertEqual(config["enemy"]["inherit"], dict(xp=False, health=True, hero=True))
-        with patch.object(desktop_backend, "source_mods", return_value=[]):
+        with patch.object(staging, "source_mods", return_value=[]):
             with self.assertRaisesRegex(ValueError, "敌方回合"):
-                desktop_backend.stage_request(dict(request(), enemy_hash="old"), root / "output", "Plan")
-        with patch.object(desktop_backend, "source_mods", side_effect=[[], [root / "different.dm"]]):
+                staging.stage_request(dict(request(), enemy_hash="old"), root / "output", "Plan")
+        with patch.object(staging, "source_mods", side_effect=[[], [root / "different.dm"]]):
             with self.assertRaisesRegex(ValueError, "different.dm"):
-                desktop_backend.stage_request(request(), root / "output", "Plan")
+                staging.stage_request(request(), root / "output", "Plan")
+        self.assertEqual(list((root / "output").iterdir()), [job])
 
     def test_merge_reports_preserves_local_indices_and_prefers_participant(self):
         def report(seed):
@@ -178,7 +215,7 @@ class ResearchSources(unittest.TestCase):
         reports = {}
         with patch.object(trn_parse, "battle_reports", side_effect=[[report(10)], [report(20), report(10)]]):
             for observer in (88, 6):
-                desktop_backend.collect_reports(reports, bytes(40), {42}, {"trn": f"{observer}.trn"}, observer)
+                inspection.collect_reports(reports, bytes(40), {42}, {"trn": f"{observer}.trn"}, observer)
         battles = reports["42"]
         self.assertEqual(len(battles), 2)
         first = battles[10, 88, 6]
@@ -198,7 +235,7 @@ class TurnArchiveTests(unittest.TestCase):
 
     def collect(self, main=None):
         from dom6arena import turn_archive
-        return turn_archive.collect(self.path,desktop_backend.inspect(self.path),self.output,main or self.main)
+        return turn_archive.collect(self.path,inspection.inspect(self.path),self.output,main or self.main)
 
     def test_archive_is_per_turn_and_immutable_across_nation_views(self):
         folder=self.path.parent
@@ -253,4 +290,3 @@ class TurnArchiveTests(unittest.TestCase):
         header=turn()[:46]
         for diff in range(5):
             self.assertEqual(research.difficulty(header+b"\x00\x02\x31\x00\x00\x02\x01\x00"+bytes(4)+bytes([diff,255])),diff)
-

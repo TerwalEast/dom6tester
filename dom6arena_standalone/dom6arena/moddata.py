@@ -347,7 +347,7 @@ def apply(mods, installed: dict[str, list[Path]]) -> dict[int, str]:
     """Overlay the CSV lookups and return explicit item name overrides by id.
 
     ``installed`` maps a mod file name to every installed copy
-    (``arena_build._installed_mods``): the engine may load a workshop copy
+    (``arena.arena_mods.installed_mods``): the engine may load a workshop copy
     while the bundled ``resources/mods`` copy exists too, and the commands used
     here are idempotent, so every copy is read in load order.  The GUI reads
     several .trn files from one process, so an unchanged mod set is a no-op and

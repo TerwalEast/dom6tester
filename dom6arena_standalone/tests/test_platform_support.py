@@ -11,7 +11,10 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from dom6arena import (chronicle, combat_capture, config, desktop_backend as backend,
+from dom6arena.jobs import files as backend
+from dom6arena.platforms import base, current, require_capture
+from dom6arena.platforms.windows import Windows
+from dom6arena import (chronicle, config,
                        desktop_backup, desktop_jobs as jobs, desktop_platform as desktop,
                        platform_paths as paths, portable_paths, runner)
 
@@ -32,9 +35,9 @@ class PlatformPathsTests(unittest.TestCase):
     def test_windows_defaults_and_overrides(self):
         os.environ["APPDATA"] = str(self.root)
         self.assertEqual(paths.default_save_root(), self.root / "Dominions6/savedgames")
-        self.assertEqual(paths.executable_name(), "dominions6.exe")
-        self.assertIn("--textonly", paths.headless_flags())
-        self.assertNotIn("--gfxlevel", paths.headless_flags())
+        self.assertEqual(current().executable, "dominions6.exe")
+        self.assertIn("--textonly", current().headless_flags())
+        self.assertNotIn("--gfxlevel", current().headless_flags())
         os.environ["DOM6_CONF"] = str(self.root / "配置")
         os.environ["DOM6_APPDATA"] = str(self.root / "用户")
         self.assertEqual(paths.default_save_root(), self.root / "用户/savedgames")
@@ -42,8 +45,8 @@ class PlatformPathsTests(unittest.TestCase):
         self.assertEqual(paths.default_save_root(), self.root / "其他")
         with patch.object(desktop, "default_engine", return_value=""):
             self.assertFalse(desktop.desktop_settings("")["capabilities"]["combat_capture"])
-        with self.assertRaisesRegex(ValueError, "LLDB"):
-            combat_capture.verify(self.root / "missing")
+        with self.assertRaisesRegex(ValueError, "不支持"):
+            require_capture()
 
     def test_directory_or_single_game_with_spaces(self):
         game = self.root / "savedgames/香蕉"
@@ -68,7 +71,7 @@ class PlatformPathsTests(unittest.TestCase):
         data.mkdir(parents=True)
         self.assertEqual(paths.engine_file(app), binary)
         self.assertEqual(paths.engine_file(self.root), binary)
-        self.assertEqual(paths.native_environment(self.root, binary)["DOM6_DATA"], str(data))
+        self.assertEqual(current().engine_environment(self.root, binary)["DOM6_DATA"], str(data))
 
     @patch.object(sys, "platform", "win32")
     def test_secondary_library_and_workshop(self):
@@ -81,7 +84,7 @@ class PlatformPathsTests(unittest.TestCase):
         folder.mkdir(parents=True)
         exe = folder / "dominions6.exe"
         exe.touch()
-        with patch.object(paths, "steam_roots", return_value=[steam]), patch.object(paths, "WORKSPACE", self.root):
+        with patch.object(Windows, "steam_roots", return_value=[steam]), patch.object(paths, "WORKSPACE", self.root):
             self.assertEqual(paths.default_engine(), str(exe))
             self.assertIn(other / "steamapps/workshop/content/2511500", paths.mod_roots(self.root, exe))
             invalid = folder / "not-an-exe.cmd"
@@ -119,7 +122,8 @@ class PlatformPathsTests(unittest.TestCase):
                 self.assertEqual(original.read_bytes(), b"keep")
                 self.assertEqual(list(current.iterdir()), [])
                 raise RuntimeError("abort")
-        self.assertFalse(config.hosting_flags())
+        with self.assertRaises(RuntimeError):
+            config.launch_options()
         self.assertEqual(os.environ, before)
 
     def test_timeout_never_returns_a_partial_log(self):
@@ -182,9 +186,9 @@ class PlatformPathsTests(unittest.TestCase):
 
     @patch.object(sys, "platform", "win32")
     def test_picker_missing_tk_and_cancellation(self):
-        with patch.object(desktop.importlib.util, "find_spec", return_value=None):
+        with patch.object(base.importlib.util, "find_spec", return_value=None):
             self.assertIsNone(desktop.picker_command("root", self.root))
-        with patch.object(desktop.importlib.util, "find_spec", return_value=True), \
+        with patch.object(base.importlib.util, "find_spec", return_value=True), \
                 patch.object(desktop.subprocess, "run", return_value=Mock(returncode=0, stdout="")) as launch:
             self.assertEqual(desktop.pick_path("engine", str(self.root)), {"path": None})
             self.assertIn("dom6arena.desktop_platform", launch.call_args.args[0])
@@ -222,4 +226,3 @@ class JobTests(unittest.TestCase):
             process.poll.return_value = 0
             jobs.stop_process(process, group=True)
             run.assert_called_once()
-

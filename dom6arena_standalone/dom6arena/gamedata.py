@@ -1,9 +1,4 @@
-"""Unit, nation and pretender lookups backed by the CSV exports in data/.
-
-The CSVs come from the Dom6 Inspector data export (same tables the community
-modding tools use).  Every map command accepts numeric ids, but writing names
-in a scenario is much easier to read, so scenarios may use either.
-"""
+"""Unit, nation and pretender lookups from the bundled Inspector CSV tables."""
 
 from __future__ import annotations
 
@@ -319,60 +314,3 @@ def unit_type_role(unit_id: int) -> str | None:
     if unit_id in troop_units():
         return "unit"
     return None
-
-
-def find_unit(token: str | int) -> Unit:
-    table = units()
-    if isinstance(token, int) or str(token).strip().isdigit():
-        uid = int(token)
-        if uid not in table:
-            raise KeyError(f"unknown unit id {uid}")
-        return table[uid]
-    wanted = str(token).strip().lower()
-    exact = [unit for unit in table.values() if unit.name.lower() == wanted]
-    if len(exact) == 1:
-        return exact[0]
-    partial = [unit for unit in table.values() if wanted in unit.name.lower()]
-    if len(partial) == 1:
-        return partial[0]
-    if not partial:
-        raise KeyError(f"unknown unit {token!r}")
-    options = ", ".join(f"{unit.name} ({unit.id})" for unit in sorted(partial, key=lambda u: u.id)[:8])
-    raise KeyError(
-        f"ambiguous unit {token!r} matches {len(partial)} units, use the id: {options}"
-    )
-
-
-def find_nation(token: str | int, era: int | None = None) -> Nation:
-    table = nations()
-    if isinstance(token, int) or str(token).strip().isdigit():
-        nid = int(token)
-        if nid not in table:
-            raise KeyError(f"unknown nation id {nid}")
-        return table[nid]
-
-    wanted = str(token).strip().lower()
-    matches = [
-        nation
-        for nation in table.values()
-        if wanted in (nation.name.lower(), nation.abbreviation.lower())
-        or wanted == nation.name.lower().replace(" ", "")
-    ]
-    if era is not None:
-        matches = [nation for nation in matches if nation.era == era]
-    if len(matches) == 1:
-        return matches[0]
-    if not matches:
-        raise KeyError(f"unknown nation {token!r}" + (f" in era {era}" if era else ""))
-    options = ", ".join(f"{n.name} ({n.id}, era {n.era})" for n in matches[:8])
-    raise KeyError(f"ambiguous nation {token!r}: {options}")
-
-
-def find_pretender(nation: Nation, token: str | int) -> Unit:
-    unit = find_unit(token)
-    allowed = pretenders().get(nation.id)
-    if allowed is not None and unit.id not in allowed:
-        raise KeyError(
-            f"{unit.name} ({unit.id}) is not a pretender available to {nation.name} ({nation.id})"
-        )
-    return unit
