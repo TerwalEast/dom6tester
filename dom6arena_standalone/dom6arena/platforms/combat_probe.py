@@ -1,4 +1,4 @@
-"""LLDB callbacks for the local arm64 6.40 arena host only.
+"""LLDB callbacks for the local arm64 6.40 arena host and offline replay viewer.
 
 Loaded by LLDB as a standalone module. The launcher verifies the executable
 digest before starting the isolated game. No live-client attach or edits.
@@ -53,12 +53,23 @@ def record(frame, bp, internal_dict):
             Path("combat.overflow").touch()
         else:
             meta, data = _sample(frame)
-            with Path("combat.table").open("xb") as out:
+            if Path("combat.table").exists():
+                raise ValueError("重复播放了战斗")
+            pending = Path("combat.pending")
+            with pending.open("xb") as out:
                 out.write(json.dumps(meta).encode("ascii") + b"\n")
                 out.write(data)
+            pending.replace("combat.table")
     except Exception as exc:
         Path("combat.error").write_text(str(exc), encoding="utf-8")
     return False
+
+
+def viewer_pid(target):
+    pid = target.GetProcess().GetProcessID()
+    if not 1 < pid < 2 ** 31:
+        raise ValueError("未识别到回放窗口进程")
+    Path("viewer.pid").write_text(str(pid), encoding="ascii")
 
 
 def arm(target):

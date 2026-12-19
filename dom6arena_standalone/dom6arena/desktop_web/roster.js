@@ -91,6 +91,7 @@ async function openRoster(side, pick) {
     status.className = "error";
     status.textContent = notices.join(" ");
     editor.hidden = false;
+    OrderRefresh.save(pick, source);
     editRoster(pick, source, autoAttack, !stale && pick.selection, extra, others.length);
   } catch (error) {
     if (!rosterDialog.open || version !== rosterVersion) return;

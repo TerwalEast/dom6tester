@@ -4,6 +4,10 @@ from __future__ import annotations
 from contextlib import suppress
 import hashlib
 import json
+import os
+import signal
+import subprocess
+import time
 from pathlib import Path
 import sys
 
@@ -34,13 +38,59 @@ def host_command(args):
     verify(args[0])
     if len(args) < 3 or args[1] != "-g" or "--nosteam" not in args:
         raise ValueError("只支持本地测试局的回合结算")
+    return _launch(args)
+
+
+def replay_command(engine, game):
+    """Use the game's playback window, never the host or its sample VCR test."""
+    verify(engine)
+    return _launch([str(engine), "--nosteam", "--window", "--res", "1120", "760",
+                    "--nosound", "--nocredits", "--nofade", "--dbgfile", "-d", "-d", "--vcrdebug", game], viewer=True)
+
+
+def close_replay(run, command):
+    """LLDB can detach on SIGTERM. Only close its verified, private viewer."""
+    marker = run / "viewer.pid"
+    if not marker.is_file():
+        return
+    pid = int(marker.read_text(encoding="ascii"))
+    if pid <= 1:
+        return
+    expected = " ".join(command[command.index("--") + 1:])
+
+    def same_viewer():
+        ps = subprocess.run(["/bin/ps", "-ww", "-p", str(pid), "-o", "command="],
+                            capture_output=True, text=True, timeout=3)
+        return ps.returncode == 0 and ps.stdout.strip() == expected
+
+    try:
+        if same_viewer():
+            os.kill(pid, signal.SIGTERM)
+            for _ in range(20):
+                time.sleep(.1)
+                if not same_viewer():
+                    return
+            # This private viewer may still be stopped by the debugger.
+            if same_viewer():
+                os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def _launch(args, *, viewer=False):
+    launch = ["-o", "process launch"]
+    if viewer:
+        # macOS gives the inferior a process group separate from LLDB.
+        launch = ["-o", "process launch --stop-at-entry",
+                  "-o", "script combat_probe.viewer_pid(lldb.debugger.GetSelectedTarget())",
+                  "-o", "continue"]
     return [str(DEBUGGER), "--no-lldbinit", "-b",
             "-O", "settings set target.preload-symbols false",
             "-O", "settings set symbols.enable-external-lookup false",
             "-o", "settings set target.disable-aslr false",
             "-o", "command script import " + json.dumps(str(PROBE), ensure_ascii=False),
             "-o", "script combat_probe.arm(lldb.debugger.GetSelectedTarget())",
-            "-o", "process launch", "--", *args]
+            *launch, "--", *args]
 
 
 def decode_table(data, count):

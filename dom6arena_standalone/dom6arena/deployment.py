@@ -153,7 +153,7 @@ def describe(rows, identities, scout=False, item_names=None):
 
 
 def preview(turn, query, engine=None):
-    from .turn_sources import source_mods, selected_turns, paired_orders
+    from .turn_sources import source_mods, selected_turns, checked_orders
     raw = turn.read_bytes()
     if hashlib.sha256(raw).hexdigest() != query["hash"]:
         raise ValueError("回合文件已更新，请重新读取存档")
@@ -163,7 +163,8 @@ def preview(turn, query, engine=None):
     installed = {path.name: [path] for path in mods}
     item_names = moddata.apply(names, installed)
     commander_io.set_item_limit(names, installed)
-    views = selected_turns(turn, raw, query["player"] + query["enemy"])
+    picks = query["player"] + query["enemy"]
+    views = selected_turns(turn, raw, picks)
     commands = {}
     result = {"stale_orders": False}
     for side in ("player", "enemy"):
@@ -181,10 +182,10 @@ def preview(turn, query, engine=None):
                 records = [(kind, None, None) for kind, uid in identities]
             elif pick["kind"] == "own":
                 if path not in commands:
-                    orders, stale = paired_orders(path, raw)
+                    orders, stale, digest = checked_orders(path, raw, picks)
                     result["stale_orders"] |= stale
-                    commands[path] = (orders, army_sources.order_squads(orders))
-                orders, current_squads = commands[path]
+                    commands[path] = (orders, army_sources.order_squads(orders), digest)
+                orders, current_squads, digest = commands[path]
                 god = army_sources.current_god(raw, nation)
                 for r in army_sources.own_candidates(raw, province, nation):
                     states.append(veterans.read(raw, r["pos"] + 4))
@@ -231,6 +232,8 @@ def preview(turn, query, engine=None):
             # The map and the roster editor must refer to the same snapshot,
             # including unplaced units that have no point on the map.
             source = describe(records, identities, pick["kind"] == "scout", item_names)
+            if pick["kind"] == "own":
+                source["order_hash"] = digest
             for i, unit in enumerate(source["units"]):
                 unit["state"] = veterans.describe(states[i] if states else None, records[i][1])
                 if pick["kind"] == "battle" and "loadout" in unit:

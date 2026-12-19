@@ -9,10 +9,11 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import zlib
 from threading import Lock
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from . import gamedata, lineage
+from . import combat_journal, gamedata, lineage
 from .portable_paths import basename, digest_names, filename, mod_name
 
 ENTRY = re.compile(r"(?:Arena|Plan)[0-9]{6}_[a-z0-9_]{8}")
@@ -233,8 +234,13 @@ def describe(output, entry, with_rows=False):
                                             and checked(job, "maps", name).is_dir())
             row["detail"] = checked(job, "battle_details", name + ".json.gz").is_file()
             row["log"] = checked(job, "host_logs", name + ".log.gz").is_file()
-            if (row.get("combat", {}).get("count") and
-                    not checked(job, "combat_logs", name + ".json.gz").is_file()):
+            journal = checked(job, "combat_logs", name + ".json.gz")
+            if journal.is_file() and not row.get("combat", {}).get("count"):
+                try:
+                    row["combat"] = combat_journal.archived_summary(journal, row)
+                except (ValueError, OSError, EOFError, KeyError, TypeError, zlib.error) as exc:
+                    row["combat"] = {"error": f"无法读取详细战斗日志：{exc}"}
+            elif not journal.is_file() and row.get("combat", {}).get("count"):
                 row["combat"] = {"error": "本场的详细战斗日志文件已丢失"}
         item["rows"] = rows
     return item

@@ -38,6 +38,7 @@ ASSETS = {
     "combat_metrics.js": ("combat_metrics.js", "text/javascript; charset=utf-8"),
     "combat_review.css": ("combat_review.css", "text/css; charset=utf-8"),
     "views.js": ("views.js", "text/javascript; charset=utf-8"),
+    "orders.js": ("orders.js", "text/javascript; charset=utf-8"),
     "roster.js": ("roster.js", "text/javascript; charset=utf-8"),
     "tracking.js": ("tracking.js", "text/javascript; charset=utf-8"),
     "tracking_metrics.js": ("tracking_metrics.js", "text/javascript; charset=utf-8"),
@@ -78,9 +79,15 @@ class DesktopServer(ThreadingHTTPServer):
         self.game = default_game
         self.turns = {}
         self.job = None
+        self.replay = None
         self.state_lock = Lock()
         self.picker_lock = Lock()
         super().__init__(("127.0.0.1", 0), Handler)
+
+    def task_for(self, token):
+        if token and self.replay and self.replay.task == token:
+            return self.replay
+        return self.job
 
     @property
     def origin(self):
@@ -198,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
                 _, info = self.server.turns[args["id"][0]]
                 self.reply(plane_payload(info, int(args["index"][0])), "application/octet-stream")
             elif action == "progress":
-                job = self.server.job
+                job = self.server.task_for(args.get("task", [None])[0])
                 if "task" in args and (not job or args["task"][0] != job.task):
                     raise ValueError("任务已结束或已切换")
                 self.reply(job.snapshot(int(args.get("offset", ["0"])[0])) if job
@@ -297,8 +304,18 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.job = Job(request, output, action)
                     task = self.server.job.task
                 self.reply({"started": True, "task": task})
+            elif action == "recapture":
+                output = local_path(data["output"])
+                chronicle.game_folder(output, data["entry"], data["game"])
+                request = dict(entry=data["entry"], game=data["game"], engine=str(engine_file(data["engine"])))
+                with self.server.state_lock:
+                    if self.server.replay and not self.server.replay.done:
+                        raise ValueError("已有一场正在补抓，请先完成或取消")
+                    self.server.replay = Job(request, output, "recapture")
+                    token = self.server.replay.task
+                self.reply({"task": token})
             elif action == "cancel":
-                job = self.server.job
+                job = self.server.task_for(data.get("task"))
                 if job and ("task" not in data or job.task == data["task"]):
                     job.stop()
                 self.reply({"ok": True})
@@ -325,9 +342,6 @@ class Handler(BaseHTTPRequestHandler):
                 game = data["game"]
                 if "entry" in data:
                     directory = chronicle.game_folder(local_path(data["output"]), data["entry"], game)
-                    folder = chronicle.checked(directory, "mods")
-                    if not folder.is_dir() or any(p.is_symlink() for p in folder.rglob("*")):
-                        raise ValueError("历史 Mod 目录缺失或包含替身")
                     params = ("--engine", engine_file(data["engine"]))
                 elif job and job.directory and filename(game) == game:
                     directory, params = job.directory, ()
@@ -336,6 +350,8 @@ class Handler(BaseHTTPRequestHandler):
                 call("open", directory, game, *params, timeout=35)
                 self.reply({"ok": True})
             elif action == "quit":
+                if self.server.replay and not self.server.replay.done:
+                    raise ValueError("请先完成或取消回放补抓")
                 if self.server.job and not self.server.job.done:
                     raise ValueError("请先完成或取消正在运行的批次")
                 self.reply({"ok": True})
@@ -361,8 +377,9 @@ def main():
         except KeyboardInterrupt:
             pass
         finally:
-            if server.job:
-                server.job.stop()
+            for task in (server.replay, server.job):
+                if task:
+                    task.stop()
 
 
 if __name__ == "__main__":

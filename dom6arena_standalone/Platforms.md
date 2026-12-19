@@ -33,6 +33,10 @@ Windows 适配集中在 [platforms/windows.py](dom6arena/platforms/windows.py)�
 
 [combat_journal.py](dom6arena/combat_journal.py) 校验双方回放、种子、省份和胜方，写入通用的压缩日志。归档读取和统计不加载平台采集器。
 
+### 回放补抓
+
+提供可选的 `replay_command(engine, game)` 方法即可启用回放入口。该方法返回播放指定临时存档的窗口命令，复用 `read(run)` 读取记录。采集器写完后将临时表原子改名为 `combat.table`，失败时写入 `combat.error`。如调试器退出时会留下游戏进程，可提供 `close_replay(run, command)` 关闭本次启动的窗口。任务独立于批量结算，可单独取消。回放的种子、攻守方、省份、胜方及战前战后校验值由 [jobs/recapture.py](dom6arena/jobs/recapture.py) 核对。
+
 ## 模块分工
 
 | 位置 | 职责 |

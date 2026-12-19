@@ -48,3 +48,15 @@ def paired_orders(path, raw):
             or orders[:6] != raw[:6] or orders[10:14] != raw[10:14] or savecrc.fix(orders) != orders):
         return None, True
     return orders, False
+
+
+def checked_orders(path, raw, picks):
+    """Bind a confirmed roster to exactly the commands used for that national view."""
+    orders, stale = paired_orders(path, raw)
+    digest = hashlib.sha256(orders).hexdigest() if orders else None
+    for pick in picks:
+        if (pick["kind"] == "own" and pick["nation"] == research.file_nation(raw)
+                and pick.get("trn", path.name) == path.name
+                and pick.get("order_hash", digest) != digest):
+            raise ValueError(f"{path.with_suffix('.2h').name} 已变化，请先刷新 .2h")
+    return orders, stale, digest

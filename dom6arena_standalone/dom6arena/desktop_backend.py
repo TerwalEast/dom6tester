@@ -11,7 +11,7 @@ from .jobs.files import emit, load
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("inspect", "preview", "run", "worker", "open", "plan", "series"))
+    parser.add_argument("action", choices=("inspect", "preview", "run", "worker", "open", "plan", "series", "recapture"))
     parser.add_argument("path", type=Path)
     parser.add_argument("other", nargs="?")
     parser.add_argument("--engine", type=Path)
@@ -37,6 +37,15 @@ def main():
     elif args.action == "series":
         from .jobs.batch import series
         series(json.loads(load(args.path)), Path(args.other).resolve())
+    elif args.action == "recapture":
+        from .jobs.recapture import recapture
+        install_worker_cleanup()
+        try:
+            summary = recapture(Path(args.other).resolve(), json.loads(load(args.path)))
+        except (ValueError, OSError, RuntimeError, KeyError) as exc:
+            emit(error=str(exc))
+            sys.exit(1)
+        emit(combat=summary)
     elif args.action == "worker":
         from .jobs.trial import worker
         install_worker_cleanup()

@@ -13,14 +13,22 @@ from .. import platforms
 from .files import load
 
 
+def prepare_viewer(job, name, viewer):
+    mods = chronicle.checked(job, "mods")
+    if not mods.is_dir() or any(p.is_symlink() for p in mods.rglob("*")):
+        raise ValueError("历史 Mod 目录缺失或包含替身")
+    run = viewer / "run"
+    run.mkdir()
+    chronicle.copy_replay(job, name, viewer)
+    shutil.copytree(mods, viewer / "mods")
+    return run
+
+
 def open_save(job, name, engine=None):
     if engine is None:
         engine = Path(json.loads(load(job / "request.json"))["engine"])
     viewer = Path(tempfile.mkdtemp(prefix="dom6-view-"))
-    run = viewer / "run"
-    run.mkdir()
-    chronicle.copy_replay(job, name, viewer)
-    shutil.copytree(job / "mods", viewer / "mods")
+    run = prepare_viewer(job, name, viewer)
     host = platforms.current()
     with (run / "launch.log").open("wb") as log:
         process = subprocess.Popen(

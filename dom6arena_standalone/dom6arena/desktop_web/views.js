@@ -197,6 +197,7 @@ function applyFormation() {
   }
   for (const src of edited) {
     const draft = formationSelection(src);
+    OrderRefresh.save(src.pick, src);
     if (draft) src.pick.selection = draft;
     else selections[src.side] = selections[src.side].filter(p => p !== src.pick);
   }

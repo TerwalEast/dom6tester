@@ -3,7 +3,7 @@ from functools import lru_cache
 import gzip
 import json
 
-from . import chronicle, combat_analysis
+from . import chronicle, combat_analysis, combat_journal
 
 
 @lru_cache(maxsize=4)
@@ -41,7 +41,13 @@ def battle_view(directory, game, action, *, unit=None, offset=0):
         capture = json.loads(raw)
         detail = {**detail, "participants": [dict(p) for p in detail["participants"]]}
         combat_analysis.restore_scripts(directory, game, capture, detail)
-        return combat_analysis.analyze(capture, detail, read_battle_log(logs) if logs.is_file() else ())
+        lines = read_battle_log(logs) if logs.is_file() else ()
+        if lines and capture.get("replay"):
+            # Keep absolute line numbers for links into the original debug log.
+            log = "\n".join(lines)
+            block = combat_journal.replay_block(log, capture)
+            lines = [""] * log.count("\n", 0, block.offset) + block.text.split("\n")
+        return combat_analysis.analyze(capture, detail, lines)
     detail = read_battle_detail(chronicle.checked(directory, "battle_details", f"{game}.json.gz"))
     if action == "battle-detail":
         participants = []

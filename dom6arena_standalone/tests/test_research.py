@@ -135,6 +135,24 @@ class ResearchSources(unittest.TestCase):
         damaged = raw[:-1] + bytes([raw[-1] ^ 1])
         self.assertEqual(research.available_turn_levels(self.path, damaged), {})
 
+    def test_changed_second_order_requires_a_new_roster_before_staging(self):
+        self.path.write_bytes(turn())
+        other = self.path.with_name("early_mekone.trn")
+        other.write_bytes(turn(nation=6))
+        orders = other.with_suffix(".2h")
+        orders.write_bytes(turn(nation=6))
+        _, _, digest = turn_sources.checked_orders(other, other.read_bytes(), [])
+        picks = [dict(kind="own", nation=88, trn=self.path.name, order_hash=None),
+                 dict(kind="own", nation=6, trn=other.name, order_hash=digest)]
+        for changed in (turn(nation=6, levels=MEKONE), b"truncated", None):
+            if changed:
+                orders.write_bytes(changed)
+            else:
+                orders.unlink()
+            with self.assertRaisesRegex(ValueError, "early_mekone.2h"):
+                staging.stage_source(self.path, self.path.parent / "copy", picks)
+        self.assertFalse((self.path.parent / "copy").exists())
+
     def test_multiple_views_pin_both_turns_and_only_matching_orders(self):
         other = self.path.with_name("early_mekone.trn")
         self.path.write_bytes(turn())

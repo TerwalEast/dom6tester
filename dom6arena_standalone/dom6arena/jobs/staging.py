@@ -11,7 +11,7 @@ from ..arena import arena_mods
 from .. import config, research
 from .. import battlefield, chronicle, desktop_map, lineage, tracking
 from .. import platforms, veterans
-from ..turn_sources import source_mods, paired_orders, selected_turns
+from ..turn_sources import source_mods, checked_orders, selected_turns
 from ..portable_paths import basename
 from ..platform_paths import engine_file, mod_roots
 from .files import dump, emit, portable_settings
@@ -45,7 +45,7 @@ def stage_source(turn, target, picks=(), *, metadata=None):
     pinned = {}
     for path, data, _, _ in views.values():
         pinned[path] = data
-        orders, _ = paired_orders(path, data)
+        orders, _, _ = checked_orders(path, data, picks)
         if orders:
             pinned[path.with_suffix(".2h")] = orders
     files.update(pinned)

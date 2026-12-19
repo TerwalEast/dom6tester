@@ -503,7 +503,7 @@ for (const [side, label] of [["player", "我方"], ["enemy", "敌方"]]) {
     field.querySelector(".research").append(labelNode);
     inputs[name] = input;
   }
-  const panel = { side, nation, list, inputs, label, source: field.querySelector(".research-source"),
+  const panel = { side, nation, list, inputs, label, circles:field.querySelector(".army-circles"), source: field.querySelector(".research-source"),
     state: [...field.querySelectorAll("[data-state]")],
     god: field.querySelector(".god-link"),
     compare: field.querySelector(".research-compare"),
@@ -599,7 +599,7 @@ function clearMap(message) {
   showEmpty(message);
 }
 
-async function readGames(preferred, nextPaths = paths) {
+async function readGames(preferred, nextPaths = paths, preferredTurn = null) {
   const loadedGames = await api("games", { root: nextPaths.root });
   paths = nextPaths;
   ++turnLoad;
@@ -621,14 +621,15 @@ async function readGames(preferred, nextPaths = paths) {
   showLibrary(!names.includes(preferred) && names.length !== 1);
   if (names.includes(preferred) || names.length === 1) {
     id("game").value = names.includes(preferred) ? preferred : names[0];
-    await chooseGame();
+    await chooseGame(preferredTurn);
   }
 }
 
-async function chooseGame() {
+async function chooseGame(preferredTurn = null) {
   const game = id("game").value;
   const turns = games[game] ?? [];
   options(id("turn"), turns.map(name => [name, name]), turns.length ? undefined : "选择回合");
+  if (turns.includes(preferredTurn)) id("turn").value = preferredTurn;
   id("turn").disabled = !turns.length;
   await readTurn();
 }
@@ -1202,7 +1203,9 @@ function addPick(key, choice, phase) {
     id("pick-status").hidden = false;
     return;
   }
-  picks.push({...choice, phase});
+  const pick = {...choice, phase};
+  picks.push(pick);
+  OrderRefresh.remember(key, pick);
   if (info.participants.includes(choice.nation)) researchFocus = choice.nation;
   if (Number(panel.nation.value) !== choice.nation) {
     panel.nation.value = choice.nation;
@@ -1325,6 +1328,7 @@ function refreshArmies() {
       const selection = pick.selection;
       const choose = element("button", selection ? `已选 ${selection.ids.length}/${selection.total}` : "筛选参战");
       choose.className = "choose-roster";
+      choose.disabled = OrderRefresh.busy;
       choose.title = "调整省 " + pick.province + " 的参战名单";
       choose.setAttribute("aria-haspopup", "dialog");
       on(choose, "click", () => openRoster(side, pick));
@@ -1337,9 +1341,12 @@ function refreshArmies() {
       panel.list.append(item);
     }
   }
-  id("preview").disabled = changingSource || !info || !(selections.player.length || selections.enemy.length);
+  const updating = changingSource || window.OrderRefresh?.busy;
+  id("preview").disabled = updating || !info || !(selections.player.length || selections.enemy.length);
   window.KeyUnits?.refresh();
-  id("start").disabled = running || changingSource || !info || !selections.player.length || !selections.enemy.length;
+  window.OrderRefresh?.render();
+  id("start").disabled = running || updating || !info || !selections.player.length || !selections.enemy.length ||
+    Object.values(selections).some(picks => picks.some(pick => pick.selection?.ids.length === 0));
   id("save-plan").disabled = id("start").disabled;
   fieldConditions.refresh();
   refreshProvince();
@@ -1552,8 +1559,11 @@ const causeLabels = {
 
 async function showBattle(result, nations, index, locationArgs = {}, focus = null) {
   const args = {game:result.game, ...locationArgs};
+  const cached = replaySummaries.get(replayKey(args));
+  if (cached && cached.seed === result.seed) result.combat = cached;
   const battle = { result, nations, data: null, args };
   activeBattle = battle;
+  renderRecapture();
   KeyUnits.battle(result, nations, index, locationArgs);
   id("battle-conditions").hidden = !result.conditions;
   id("battle-conditions").textContent = result.conditions ? "开战时　" + conditionsText(result.conditions,nations) : "";
@@ -1578,6 +1588,7 @@ async function showBattle(result, nations, index, locationArgs = {}, focus = nul
     battle.data = await api("battle-detail", args);
     if (activeBattle !== battle) return;
     showLossTables(battle);
+    renderRecapture();
     id("unit-search").value = "";
     id("unit-filter").value = "all";
     id("log-explanation").textContent = battle.data.log_matched ? "" : "回放种子与主机日志不匹配";
@@ -1609,8 +1620,92 @@ async function selectBattleView(timeline, focus = null) {
 
 // Keep the engine's original zero-based indices, including in filtered exports.
 const combatPageSize = 100;
+const replaySummaries = new Map();
+const replayKey = args => JSON.stringify([args.output, args.entry, args.game]);
+let replayJob = null;
+
+function renderRecapture() {
+  const battle = activeBattle;
+  if (!battle) return;
+  const {result, args} = battle;
+  const busy = replayJob && replayJob.key === replayKey(args);
+  const start = id("recapture");
+  start.hidden = !capabilities.replay_capture || !args.entry || !result.seed || !!result.combat?.count ||
+    result.save === false || result.log === false || !!busy;
+  start.disabled = !!replayJob || !battle.data?.log_matched;
+  start.title = replayJob ? "正在补抓另一场战报" : "打开临时副本，按 V 播放战报，再按 T 快进";
+  id("recapture-progress").hidden = !busy;
+  if (busy) {
+    id("recapture-message").textContent = replayJob.message;
+    id("recapture-cancel").disabled = !replayJob.task || replayJob.cancelling;
+  }
+}
+
+on(id("recapture-cancel"), "click", async () => {
+  const job = replayJob;
+  if (!job?.task || job.cancelling) return;
+  job.cancelling = true;
+  renderRecapture();
+  try { await job.task.cancel(); }
+  catch (error) {
+    job.cancelling = false;
+    job.message = error.message;
+    renderRecapture();
+  }
+});
+
+on(id("recapture"), "click", async () => {
+  const battle = activeBattle;
+  if (replayJob || !battle?.data || battle.result.combat?.count) return;
+  const job = replayJob = {key:replayKey(battle.args), message:"正在载入原场回放…"};
+  const visible = () => activeBattle && replayKey(activeBattle.args) === job.key;
+  id("combat-warning").hidden = true;
+  renderRecapture();
+  try {
+    job.task = await TestTask.start("recapture", {...battle.args, engine:paths.engine});
+    let summary, failure;
+    for await (const events of job.task.updates()) {
+      for (const event of events) {
+        if (event.message) job.message = event.message;
+        if (event.error || event.line) failure = event.error || event.line;
+        if (event.combat) summary = event.combat;
+        if (event.cancelled) failure = "已取消补抓";
+      }
+      renderRecapture();
+    }
+    if (!summary) throw new Error(failure || "未获得完整的战斗日志");
+    if (["seed","winner","province"].some(k => summary[k] !== battle.result[k]))
+      throw new Error("回放与原场战报不符");
+    replaySummaries.set(job.key, summary);
+    battle.result.combat = summary;
+    for (const button of document.querySelectorAll("[data-journal-game]")) {
+      if (button.dataset.journalGame === battle.args.game) combatHint(button, battle.result);
+    }
+    status(battle.args.game + " · 已补抓 " + number.format(summary.count) + " 条战斗记录");
+    if (visible()) {
+      activeBattle.result.combat = summary;
+      id("view-combat").hidden = id("view-review").hidden = false;
+      id("combat-warning").hidden = !summary.truncated;
+      id("combat-warning").textContent = summary.truncated ?
+        "日志超过游戏容量，仅保留末尾 " + number.format(summary.count) + " 条" : "";
+      await CombatReview.open();
+    }
+  } catch (error) {
+    status(error.message);
+    if (visible()) {
+      id("combat-warning").hidden = false;
+      id("combat-warning").textContent = error.message;
+    }
+  } finally {
+    replayJob = null;
+    renderRecapture();
+  }
+});
 
 function combatHint(button, result) {
+  button.dataset.journalGame = result.game;
+  button.dataset.title ??= button.textContent;
+  button.textContent = button.dataset.title;
   const info = result.combat;
   if (!info) return;
   const partial = info.truncated || info.error;
@@ -1845,6 +1940,7 @@ async function run() {
   const mode = id("mode").value;
   const nations = { ...info.nations };
   running = true;
+  OrderRefresh.render();
   id("start").disabled = true;
   id("save-plan").disabled = true;
   id("cancel").disabled = true;
@@ -1908,9 +2004,22 @@ async function run() {
   }
 }
 
-on(id("game"), "change", chooseGame);
+on(id("game"), "change", () => chooseGame());
 on(id("turn"), "change", readTurn);
-on(id("reload"), "click", () => id("game").value ? readTurn() : paths && readGames(""));
+on(id("reload"), "click", async () => {
+  if (!paths) return;
+  const game = id("game").value, turn = id("turn").value, other = opponent;
+  id("reload").disabled = true;
+  try {
+    await readGames(game, paths, turn);
+    if (other && primary?.game === game && games[other.game]?.includes(other.filename)) {
+      id("opponent-game").value = other.game;
+      opponentFiles(other.game, other.filename);
+      await readOpponent();
+      await switchMap("player");
+    }
+  } finally { id("reload").disabled = false; }
+});
 on(id("planes"), "change", () => readPlane());
 on(id("map-view"), "change", () => {
   if (!plane) return;

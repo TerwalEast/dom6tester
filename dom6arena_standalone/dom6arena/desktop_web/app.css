@@ -82,7 +82,7 @@ h2 .icon {width:23px;height:23px;color:var(--gold);stroke-width:1.45}
 @keyframes starlight {from{opacity:.52}to{opacity:1}}
 .utilities {position:absolute;top:19px;right:var(--side);gap:8px}
 .utilities button,.zoom button {color:#f4daa7;background:#0d1110d9;border-color:#ac89578f;box-shadow:0 2px 10px #0005}
-#quit,#reload,.zoom button {width:34px;padding:0;flex:none}
+#quit,.zoom button {width:34px;padding:0;flex:none}
 .rail {position:sticky;top:0;z-index:6;padding-inline:var(--side);min-height:56px;justify-content:space-between;
   background:linear-gradient(#1e1e1bf7,#131615fa);border-top:1px solid #aa824b;border-bottom:1px solid #54442e;box-shadow:0 5px 16px #0006}
 nav {gap:0;align-self:stretch;align-items:stretch}
@@ -112,8 +112,23 @@ body:has(#cancel:enabled) footer::before {animation:flame .65s infinite alternat
 .welcome nav a {padding:7px 14px;border:1px solid #b78f5694;background:#101211bf;font-size:14px}
 .welcome .top {left:var(--side)}
 .welcome #reload {width:auto;background:#101211bf}
-.welcome #reload::after {content:"刷新存档";padding-right:10px}
-.welcome #reload .icon {margin-left:10px}
+#reload,#refresh-orders {white-space:nowrap;padding-inline:9px;color:var(--gold);font-size:13px}
+#refresh-orders[aria-busy=true] .icon {animation:orbit 1.4s linear infinite}
+#order-message {margin:9px 15px 0;font-size:12px;color:var(--gold);overflow-wrap:anywhere}
+#order-message.error {color:#ffb096}
+.army-circles {display:flex;flex-wrap:wrap;gap:4px 15px;margin-top:7px;color:var(--tint);font-size:12px;font-variant-numeric:tabular-nums}
+.welcome #refresh-orders {display:none}
+.rail .top label, .rail .top select {min-width:0}
+.rail .top label {white-space:nowrap}
+@media(max-width:1380px) {
+  #chapter {display:none}
+  .rail .top :is(#reload,#refresh-orders) {padding-inline:7px}
+  .rail .top :is(#reload,#refresh-orders) .icon {display:none}
+}
+@media(max-width:1120px) {
+  .rail .top label {font-size:0;gap:0}
+  .rail .top select {font-size:13px}
+}
 .library-heading {justify-content:space-between;margin-bottom:22px}
 .library-heading h2 {font-size:26px}
 .library-heading::before {content:"✦";font-size:20px;color:var(--gold)}
@@ -424,6 +439,11 @@ dialog p:empty,#notes-hint:empty {display:none}
 .combat-opt small {margin-left:auto;color:var(--muted)}
 .combat-opt input,#capture-series {accent-color:var(--gold)}
 #combat-warning {color:#ffbe8a}
+#recapture {color:var(--gold);border-color:#97713e}
+#recapture-progress {margin:0 0 14px;padding:10px 14px;border-left:2px solid var(--gold);background:#33291670;color:#ebd4a4}
+#recapture-progress span {flex:1}
+#recapture-progress button {white-space:nowrap}
+#battle-dialog:has(#recapture:not([hidden])) .battle-header {flex-wrap:wrap}
 .combat-tools label:nth-child(2) {flex:1;min-width:min(100%,250px)}
 .combat-tools input {width:170px}
 #combat-search {flex:1}

@@ -21,10 +21,12 @@ def picker_command(kind, folder):
 def desktop_settings(preferred):
     host = current()
     picker = bool(picker_command("root", Path.home()))
-    capture = host.capture() is not None
+    provider = host.capture()
+    capture = provider is not None
     return dict(root=str(default_save_root()), engine=default_engine(), output=str(default_output()),
                 preferred=preferred, native_picker=picker, is_default=True,
                 capabilities=dict(picker=picker, combat_capture=capture,
+                                  replay_capture=callable(getattr(provider, "replay_command", None)),
                                   capture_hint=host.capture_hint if capture else ""))
 
 
