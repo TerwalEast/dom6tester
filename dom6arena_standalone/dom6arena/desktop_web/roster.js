@@ -122,7 +122,7 @@ async function openRoster(side, pick) {
   rosterDialog.className = side;
   id("roster-side").textContent = [armies[side].label, side === attacker ? "进攻" : "防守", origin].join(" · ");
   const src = sideInfo(side);
-  id("roster-title").textContent = (opponent ? src.game+" · " : "") + "省 " + pick.province + " · " + src.nations[pick.nation] + " 参战名单";
+  id("roster-title").textContent = (opponent || src.snapshot ? sourceLabel(src)+" · " : "") + "省 " + pick.province + " · " + src.nations[pick.nation] + " 参战名单";
   const flag = id("roster-flag");
   flag.hidden = !flagNations.has(pick.nation);
   if (!flag.hidden) flag.src = "flags/" + pick.nation + ".png";

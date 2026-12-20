@@ -4,7 +4,25 @@ const TurnLibrary = (() => {
   const shelf=id("snapshot-shelf"), query=id("snapshot-query"), page=id("snapshot-page");
   const form=id("snapshot-form"), name=id("snapshot-name"), copy=id("snapshot-copy"), play=id("snapshot-open");
   const calendar=new Intl.DateTimeFormat("zh-CN",{dateStyle:"medium",timeStyle:"short"});
-  let output, entries=[], current, revision=0, view, waiting=false;
+  let output, entries=[], current, revision=0, view, waiting=false, target=null;
+
+  function destination(province) {
+    target=province;
+    const label=id("snapshot-target-province");
+    label.textContent=province ? "定位到省 "+province : "从本回合选军";
+    for (const btn of id("snapshot-reports").querySelectorAll("button"))
+      btn.setAttribute("aria-pressed",String(Number(btn.value)===province));
+  }
+
+  for (const side of ["player","enemy"]) {
+    id("snapshot-"+side).onclick=()=>{
+      if (waiting || !view) return;
+      if (output!==paths.output) return note("请先切换至该档案的输出目录",true);
+      if (side==="enemy" && !primary) return note("请先选择我方存档",true);
+      id("archive-dialog").close();
+      useBackup(side,current,view.file,target).catch(error=>status(error.message));
+    };
+  }
 
   function note(text, error=false) {
     const el=id("snapshot-status");
@@ -48,6 +66,10 @@ const TurnLibrary = (() => {
     view=data;
     const body=id("snapshot-reports"), table=element("table");
     body.replaceChildren();
+    destination(null);
+    id("snapshot-enemy").disabled=!primary;
+    id("snapshot-enemy").title=primary ? "保留我方名单，切换敌方地图" : "请先选择我方存档";
+    id("snapshot-player").title="切换我方地图";
     for (const btn of id("snapshot-views").children)
       btn.setAttribute("aria-pressed",String(btn.value===view.file));
     if (!view.reports.length) {
@@ -59,7 +81,12 @@ const TurnLibrary = (() => {
     const list=table.createTBody();
     for (const report of view.reports) {
       const tr=list.insertRow();
-      tr.insertCell().textContent=report.province;
+      const jump=element("button",report.province);
+      jump.value=report.province;
+      jump.title="选军时定位到省 "+report.province;
+      jump.setAttribute("aria-pressed","false");
+      jump.onclick=()=>destination(target===report.province ? null : report.province);
+      tr.insertCell().append(jump);
       for (const side of [report.attacker,report.defender]) {
         tr.insertCell().append(flag(element("span",side.name),side.nation));
         tr.insertCell().textContent=side.before ? side.before+" → "+side.after : "—";
@@ -117,6 +144,7 @@ const TurnLibrary = (() => {
       const data=await api("turn-backups",{output});
       if (ticket!==revision) return;
       entries=data.entries;
+      backupOptions(entries,output);
       id("snapshot-query").title=data.path;
       if (!id("turn-library").hidden)
         id("archive-status").textContent=entries.length+" 份回合备份"+(data.skipped?" · "+data.skipped+" 份索引异常":"");
@@ -125,7 +153,8 @@ const TurnLibrary = (() => {
         note("备份目录　"+data.path);
         return;
       }
-      await select(entries.find(r=>r.id===old) || entries.find(r=>r.game===primary?.game) || entries[0]);
+      await select(entries.find(r=>r.id===old) || entries.find(r=>r.id===primary?.snapshot) ||
+        entries.find(r=>r.game===primary?.game) || entries[0]);
     } catch(error) { if(ticket===revision) note(error.message,true); }
   }
 

@@ -33,6 +33,13 @@ function reconcileOrders(pick, previous, next, autoAttack) {
   return {selection:rosterSnapshot(next.key, next.units, active), changes};
 }
 
+// Only live, present-day formations can receive revised orders. Battle
+// reports and archived .2h files belong to the turn that produced them.
+function refreshableOrders(source, picks) {
+  if (!source || source.snapshot) return [];
+  return picks.filter(pick => pick.kind === "own");
+}
+
 window.OrderRefresh = (() => {
   const sides = ["player", "enemy"], snapshots = new WeakMap();
   const button = id("refresh-orders"), note = id("order-message");
@@ -43,9 +50,11 @@ window.OrderRefresh = (() => {
     note.textContent = text;
     note.classList.toggle("error", error);
   }
+  const currentPicks = side => refreshableOrders(sideInfo(side), selections[side]);
   function render() {
-    const picks = sides.flatMap(side => selections[side]);
-    const editable = picks.some(pick => pick.kind === "own");
+    const editable = sides.some(side => currentPicks(side).length);
+    button.title = sides.some(side => sideInfo(side)?.snapshot) ?
+      "仅刷新当前存档的命令，备份使用原有 .2h" : "重读双方现有军队的命令，保留参战筛选";
     button.disabled = !editable || busy || running || changingSource || !primary;
     button.setAttribute("aria-busy", String(busy));
     if (!editable && !busy) message("");
@@ -85,7 +94,6 @@ window.OrderRefresh = (() => {
     if (button.disabled) return;
     const ids = sourceIds(), attacker = id("attacker").value, mode = id("mode").value;
     const groups = {}, payload = {...ids, attacker, roster:true};
-    const currentPicks = side => selections[side].filter(pick => pick.kind === "own");
     for (const side of sides) {
       groups[side] = currentPicks(side);
       payload[side] = groups[side].map(({order_hash, ...pick}) => pick);

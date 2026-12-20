@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from dom6arena.arena import god_records, turn_picks
 from dom6arena.jobs import inspection, trial, staging, viewer
-from dom6arena import lineage, turn_archive, turn_sources
+from dom6arena import desktop_web, lineage, turn_archive, turn_sources
 from dom6arena import research, savecrc, trn_parse
 
 
@@ -275,6 +275,67 @@ class TurnArchiveTests(unittest.TestCase):
         self.assertNotIn("spells",result["history"][0]["research"]["88"])
         self.path.write_bytes(turn(nation=6,number=38,game=b"Other"))
         self.assertFalse(self.collect()["history"])
+
+    def inspect_backup(self, key, name="atl.trn"):
+        args = dict(output=[str(self.output)], snapshot=[key], turn=[name],
+                    game=["Bananas"], root=[str(self.main)])
+        with patch.object(desktop_web, "call", side_effect=lambda _, path, **kw: inspection.inspect(path)):
+            return desktop_web.inspect_source(args)
+
+    def test_archive_view_ignores_matching_live_filename_and_rejects_stale_turns(self):
+        folder = self.path.parent
+        (folder / "mek.trn").write_bytes(turn(nation=6))
+        (folder / "old.trn").write_bytes(turn(number=36, nation=12))
+        self.collect()
+        entry, = turn_archive.catalog(self.output)["entries"]
+        self.assertEqual(entry["file"], "atl.trn")
+        (folder / "mek.trn").write_bytes(turn(nation=6, number=38))
+        path, _, info = self.inspect_backup(entry["id"], "mek.trn")
+        self.assertNotEqual(path.parent, folder)
+        self.assertEqual((info["game"], info["turn"], info["nation"]), ("Bananas", 37, 6))
+        self.assertEqual(info["files"], ["atl.trn", "mek.trn"])
+        # Even a user-defined save root that points at a snapshot cannot re-archive it.
+        result = turn_archive.collect(path, info, self.output, path.parent.parent)
+        self.assertEqual(result["snapshot"], entry["id"])
+        self.assertNotIn("backup", result)
+        for invalid in ("old.trn", "../atl.trn", "no.trn", "atl.2h"):
+            with self.assertRaises(ValueError):
+                self.inspect_backup(entry["id"], invalid)
+        with patch.object(desktop_web, "call", return_value={"turn_hash":"changed"}):
+            with self.assertRaisesRegex(ValueError, "发生变化"):
+                desktop_web.inspect_source(dict(output=[str(self.output)], snapshot=[entry["id"]], turn=["atl.trn"]))
+
+    @patch.object(staging, "source_mods", return_value=[])
+    @patch.object(staging, "map_assets", return_value=[])
+    def test_two_snapshots_same_game_and_observer_freeze_distinct_turns(self, *_):
+        for number in (37, 38):
+            self.path.write_bytes(turn(replay(), number=number))
+            self.path.with_suffix(".2h").write_bytes(turn(number=number))
+            self.collect()
+        self.path.write_bytes(turn(number=39))
+        self.path.with_suffix(".2h").write_bytes(turn(number=39))
+        root = self.output / "turn_backups"
+        files = turn_archive.check_files(root)
+        keys = {r["turn"]:r["id"] for r in turn_archive.catalog(self.output)["entries"]}
+        newer, _, player = self.inspect_backup(keys[38])
+        older, _, enemy = self.inspect_backup(keys[37])
+        self.assertEqual(newer.name, older.name)
+        self.assertNotEqual(newer, older)
+        request = dict(turn=str(newer), turn_hash=player["turn_hash"], enemy_turn=str(older),
+            enemy_hash=enemy["turn_hash"], engine=sys.executable, attacker="player", count=2,
+            mode="auto", terrain="plains",
+            player=dict(nation=88, picks=[dict(province=222, nation=88, kind="own")]),
+            enemy=dict(nation=6, picks=[dict(province=203, nation=6, kind="battle", phase="before")]))
+        job, _, source = staging.stage_request(request, self.output, "Plan")
+        self.assertEqual(source, "Bananas")
+        self.assertEqual((request["source_turn"], request["opponent"]["source_turn"]), (38,37))
+        self.assertEqual(request["lineage"], request["opponent"]["lineage"])
+        self.assertEqual((job / "source" / newer.name).read_bytes(), turn(replay(), number=38))
+        self.assertEqual((job / "source" / "atl.2h").read_bytes(), turn(number=38))
+        self.assertEqual((job / "opponent" / older.name).read_bytes(), turn(replay(), number=37))
+        self.assertEqual((job / "opponent" / "atl.2h").read_bytes(), turn(number=37))
+        self.assertEqual(files, turn_archive.check_files(root))
+        self.assertEqual(self.path.read_bytes(), turn(number=39))
 
     def test_restore_full_turn_as_new_branch_and_skip_further_backups(self):
         folder = self.path.parent

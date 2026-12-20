@@ -100,7 +100,10 @@ def collect(turn, info, output, main):
     branch = lineage.from_save(turn.parent, raw)[-1]
     root = chronicle.checked(output, "turn_backups", branch["id"])
     result = dict(history=[])
-    if lineage.is_turn_copy(turn.parent, raw):
+    if info.get("snapshot"):
+        # Archived sources are always read-only, including with a custom save root.
+        result["snapshot"] = info["snapshot"]
+    elif lineage.is_turn_copy(turn.parent, raw):
         result["turn_copy"] = True
     elif turn.parent.parent.resolve() == main.resolve() and not turn.parent.is_symlink() and not turn.is_symlink():
         try:
@@ -185,9 +188,9 @@ def catalog(output):
                 if not match or path.is_symlink():
                     raise ValueError("无效备份目录")
                 key = f"{branch.name}-{int(match[1])}"
-                folder, _, meta, nation, stamp = _snapshot(output, key)
+                folder, turn, meta, nation, stamp = _snapshot(output, key)
                 entries.append(dict(id=key, campaign=branch.name, game=folder.name,
-                                    turn=meta["turn"], time=stamp, nation=nation))
+                                    turn=meta["turn"], file=turn.name, time=stamp, nation=nation))
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 skipped += 1
     entries.sort(key=lambda entry: entry["time"], reverse=True)
@@ -200,6 +203,20 @@ def verified(output, key):
     if hashlib.sha256(raw).hexdigest() != meta["sha256"] or savecrc.fix(raw) != raw:
         raise ValueError("备份的原回合文件校验失败")
     return folder, turn, raw
+
+
+def selected_view(output, key, filename):
+    """Bind the chosen observer to this snapshot, even for identically named live turns."""
+    folder, first, raw = verified(output, key)
+    check_files(folder)
+    selected, files = None, []
+    for path, data, nation in research.matching_turns(first, raw):
+        files.append(path.name)
+        if path.name == filename:
+            selected = (path, data, nation)
+    if selected is None:
+        raise ValueError("该国家的回合缺失或与备份不符")
+    return (*selected, files)
 
 
 def detail(output, key):

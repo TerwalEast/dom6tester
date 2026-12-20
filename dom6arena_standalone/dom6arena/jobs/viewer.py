@@ -87,17 +87,13 @@ def launch_viewer(viewer, run, name, engine, *, cleanup=False):
 
 def prepare_turn_viewer(output, key, filename, viewer, engine):
     """Expose just the chosen observer to the game, without a host or other turns."""
-    from .. import research, turn_archive
+    from .. import turn_archive
     from ..turn_sources import paired_orders
     from .inspection import map_assets
     from .staging import stage_turn_mods
 
-    folder, first, raw = turn_archive.verified(output, key)
-    turn_archive.check_files(folder)
-    chosen = next((row for row in research.matching_turns(first, raw) if row[0].name == filename), None)
-    if not chosen:
-        raise ValueError("该国家的回合缺失或与备份不符")
-    path, data, nation = chosen
+    path, data, nation, _ = turn_archive.selected_view(output, key, filename)
+    folder = path.parent
     game = folder.name if not folder.name.startswith("-") else "ArchivedTurn"
     save = viewer / "savedgames" / game
     save.mkdir(parents=True)

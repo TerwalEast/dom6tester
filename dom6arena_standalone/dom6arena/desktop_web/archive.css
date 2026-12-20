@@ -282,7 +282,16 @@ html:has(#archive-dialog[open]) {overflow:hidden}
 #snapshot-views button {padding:4px 8px}
 #snapshot-page .map-flag {width:26px;height:26px;object-fit:contain}
 #snapshot-reports {overflow:auto}
-#snapshot-reports td:first-child {color:var(--gold)}
+#snapshot-reports td:first-child {padding-block:4px}
+#snapshot-reports td button {min-width:49px;min-height:29px;color:var(--gold);padding:2px 6px;
+  font-variant-numeric:tabular-nums;border-color:var(--fine);background:#090f1080;box-shadow:none}
+#snapshot-reports td button:is([aria-pressed=true],:hover) {border-color:var(--gold);background:#66441f50}
+#snapshot-reports tr:has(button[aria-pressed=true]) {background:#8d69352e}
+.snapshot-armies {margin-bottom:12px}
+.snapshot-armies span {margin-right:auto;color:var(--gold);font:600 15px var(--display)}
+.snapshot-armies button {color:var(--tint);border-color:color-mix(in srgb,var(--tint) 50%,#222);
+  min-width:98px;background:linear-gradient(165deg,var(--wash),#111615)}
+.snapshot-armies button:is(:hover,:focus-visible):enabled {border-color:var(--tint);box-shadow:inset 0 -2px var(--tint)}
 #snapshot-reports td span {display:inline-flex;align-items:center;gap:7px;vertical-align:middle}
 #snapshot-reports td:nth-child(2) {color:var(--player-mark)}
 #snapshot-reports td:nth-child(4) {color:var(--enemy-mark)}

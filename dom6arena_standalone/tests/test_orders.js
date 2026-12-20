@@ -45,3 +45,12 @@ test("report selection is immutable; new turn, missing file or changed commander
   assert.throws(()=>reconcileOrders(pick,before,{...next,order_hash:null},true),/缺失/);
   assert.throws(()=>reconcileOrders(pick,before,{...next,units:[soldier(0,null),...next.units.slice(1)]},true),/身份/);
 });
+
+test("orders refresh skips archives even when the game, turn and filename match a live save",()=>{
+  const live={game:"Example",turn:39,filename:pick.trn};
+  const archived={...live,snapshot:"archive-39"};
+  const picks=[pick,{...pick,kind:"battle"},{...pick,kind:"scout"}];
+  assert.deepEqual([...ctx.refreshableOrders(live,picks)],[pick]);
+  assert.equal(ctx.refreshableOrders(archived,picks).length,0);
+  assert.equal(ctx.refreshableOrders(null,picks).length,0);
+});

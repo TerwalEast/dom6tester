@@ -95,12 +95,24 @@ function drawLibrary() {
     });
     list.append(button);
   }
+  if (archivedGames.size && !filter) {
+    const entry = element("button");
+    const icon = id("open-archive").querySelector("svg").cloneNode(true);
+    const title = element("span");
+    title.append(element("strong","回合备份"), element("small", archivedGames.size + " 份历史回合"));
+    entry.append(icon,title,element("span","›"));
+    on(entry, "click", async () => {
+      await openArchive();
+      if (id("archive-dialog").open) id("view-turns").click();
+    });
+    list.append(entry);
+  }
   if (!list.children.length) list.append(element("p",Object.keys(games).length ?
     "没有匹配的存档" : "未找到存档，请检查「路径设置」"));
 }
 function showLibrary(show) {
   document.body.classList.toggle("welcome", show);
-  document.title = show ? "选择战役" : id("game").value + " · 战场";
+  document.title = show ? "选择战役" : id("game").selectedOptions[0].text + " · 战场";
   id("chapter").textContent = "";
   if (show) {
     if (!running) status("共 " + Object.keys(games).length + " 局战役");
@@ -599,8 +611,57 @@ function clearMap(message) {
   showEmpty(message);
 }
 
+// Keep live save names and archived turn IDs in separate namespaces. A slash
+// cannot occur in a save folder name, even when a snapshot shares that name.
+const archivedGames = new Map();
+const backupKey = row => "/" + row.id;
+function sourceFiles(key, preferred) {
+  const backup = archivedGames.get(key);
+  if (!backup) return games[key] ?? [];
+  if (preferred && !backup.files.includes(preferred)) return [...backup.files,preferred];
+  return backup.files;
+}
+const sourceLabel = src => src.game + " · 第 " + src.turn + " 回合" + (src.snapshot ? "备份" : "");
+
+function backupOptions(entries, output) {
+  if (output !== paths.output) return;
+  const rows = [...entries].sort((a,b) => a.game.localeCompare(b.game) || b.turn-a.turn || b.time-a.time);
+  const previous = new Map(archivedGames);
+  archivedGames.clear();
+  for (const row of rows) {
+    const key = backupKey(row);
+    archivedGames.set(key, {...row, output, files:previous.get(key)?.files ?? [row.file]});
+  }
+  for (const select of [id("game"), id("opponent-game")]) {
+    const key = select.value;
+    select.querySelector("optgroup")?.remove();
+    select.querySelector("option[data-missing]")?.remove();
+    if (archivedGames.size) {
+      const group = element("optgroup");
+      group.label = "回合备份";
+      for (const [value,row] of archivedGames) {
+        group.append(new Option("备份 " + row.turn + " · " + row.game, value));
+      }
+      select.append(group);
+    }
+    // Do not silently switch a loaded source if the user moves a backup.
+    if (key.startsWith("/") && !archivedGames.has(key)) {
+      const missing = new Option("备份已移走", key);
+      missing.dataset.missing = "true";
+      missing.disabled = true;
+      select.add(missing);
+    }
+    select.value = key;
+  }
+  id("game").disabled = id("game").options.length <= 1;
+}
+
 async function readGames(preferred, nextPaths = paths, preferredTurn = null) {
-  const loadedGames = await api("games", { root: nextPaths.root });
+  const [live, shelf] = await Promise.allSettled([
+    api("games", {root:nextPaths.root}), api("turn-backups", {output:nextPaths.output})
+  ]);
+  const backups = shelf.value?.entries ?? [];
+  if (live.status === "rejected" && !backups.length) throw live.reason;
   paths = nextPaths;
   ++turnLoad;
   info = primary = opponent = null;
@@ -609,39 +670,83 @@ async function readGames(preferred, nextPaths = paths, preferredTurn = null) {
   id("opponent-turn").hidden = true;
   selections.player = [];
   selections.enemy = [];
-  games = loadedGames;
+  games = live.value ?? {};
+  archivedGames.clear();
   const names = Object.keys(games);
   options(id("opponent-game"), names.map(name => [name, name]), "与我方相同");
-  options(id("game"), names.map(name => [name, name]), names.length ? `选择存档（${names.length} 局）` : "未找到存档");
+  options(id("game"), names.map(name => [name, name]), names.length ? `选择存档（${names.length} 局）` : "选择存档");
+  backupOptions(backups, paths.output);
   options(id("turn"), [], "选择回合");
-  id("game").disabled = !names.length;
   id("turn").disabled = true;
-  clearMap(names.length ? "选择战役" : "未找到存档，请检查「路径设置」");
+  clearMap("选择战役");
   refreshArmies();
-  showLibrary(!names.includes(preferred) && names.length !== 1);
-  if (names.includes(preferred) || names.length === 1) {
-    id("game").value = names.includes(preferred) ? preferred : names[0];
+  const selected = names.includes(preferred) || archivedGames.has(preferred) ? preferred :
+    names.length === 1 && !preferred?.startsWith("/") ? names[0] : "";
+  showLibrary(!selected);
+  if (selected) {
+    id("game").value = selected;
     await chooseGame(preferredTurn);
-  }
+  } else if (preferred?.startsWith("/")) status("找不到原回合备份，请重新选择");
+  if (shelf.status === "rejected") status("回合备份目录读取失败 · " + shelf.reason.message);
 }
 
 async function chooseGame(preferredTurn = null) {
-  const game = id("game").value;
-  const turns = games[game] ?? [];
+  const key = id("game").value;
+  const turns = sourceFiles(key, preferredTurn);
   options(id("turn"), turns.map(name => [name, name]), turns.length ? undefined : "选择回合");
   if (turns.includes(preferredTurn)) id("turn").value = preferredTurn;
   id("turn").disabled = !turns.length;
   await readTurn();
 }
 
+function syncViewFiles(src, select) {
+  if (!src.snapshot) return;
+  const backup = archivedGames.get(src.sourceKey);
+  if (!backup) return;
+  backup.files = src.files;
+  options(select, src.files.map(name => [name,name]));
+  select.value = src.filename;
+}
+
+async function useBackup(side, row, file, target) {
+  const key = backupKey(row), backup = archivedGames.get(key);
+  if (!backup) throw new Error("回合备份不可用，请刷新目录");
+  const src = side === "player" ? primary : opponent;
+  if (src?.sourceKey === key && src.filename === file) {
+    await switchMap(side);
+  } else if (side === "player") {
+    id("game").value = key;
+    await chooseGame(file);
+  } else {
+    id("opponent-game").value = key;
+    opponentFiles(key, file);
+    await readOpponent();
+  }
+  if (!info || info.sourceKey !== key || info.filename !== file || !plane) return;
+  id("workspace").scrollIntoView({block:"start",behavior:"instant"});
+  if (target) {
+    id("province-id").value = target;
+    id("province-search").requestSubmit();
+  }
+}
+
 async function readTurn() {
   const request = ++turnLoad;
-  const game = id("game").value, turn = id("turn").value;
-  showLibrary(!game);
+  const key = id("game").value, turn = id("turn").value;
+  const game = archivedGames.get(key)?.game ?? key;
+  showLibrary(!key);
+  // If both armies shared a map, pin an already selected enemy to its
+  // original source when the player changes to or from a historical turn.
+  if (key && primary && !opponent && selections.enemy.length &&
+      (primary.snapshot || archivedGames.has(key)) && primary.sourceKey !== key) {
+    opponent = primary;
+    id("opponent-game").value = opponent.sourceKey;
+    opponentFiles(opponent.sourceKey, opponent.filename);
+  }
   ++opponentLoad;
   if (changingSource) {
-    id("opponent-game").value = opponent?.game ?? "";
-    opponentFiles(opponent?.game, opponent?.filename);
+    id("opponent-game").value = opponent?.sourceKey ?? "";
+    opponentFiles(opponent?.sourceKey, opponent?.filename);
   }
   changingSource = false;
   info = primary = null;
@@ -655,15 +760,15 @@ async function readTurn() {
   }
   if (!running) status("正在读取 " + game + " · " + turn);
   try {
-    const loaded = await inspectTurn(game,turn,opponent?.id);
+    const loaded = await inspectTurn(key,turn,opponent?.id);
     if (request !== turnLoad) return;
-    info = primary = {...loaded, game, filename:turn};
+    info = primary = loaded;
+    syncViewFiles(primary, id("turn"));
     researchFocus = info.nation;
     id("open-research").disabled = false;
     id("open-gods").disabled = !Object.keys(info.designs ?? {}).length;
-    id("chapter").textContent = "第 " + info.turn + " 回合";
     ownerColors = countryColors(loaded.provinces);
-    localStorage.setItem("dom6.game", game);
+    if (!info.snapshot) localStorage.setItem("dom6.game", game);
     const nations = Object.entries(info.nations).map(([id, name]) => [id, `${id} · ${name}`]);
     for (const [side, panel] of Object.entries(armies)) {
       if (side === "enemy" && opponent) continue;
@@ -681,7 +786,7 @@ async function readTurn() {
     }
     id("planes").disabled = false;
     await readPlane();
-    if (request === turnLoad && primary === info) status(`${game} · 第 ${info.turn} 回合 · ${nationLabel(info.nation)}`);
+    if (request === turnLoad && primary === info) status(sourceLabel(info) + " · " + nationLabel(info.nation));
   } catch (error) {
     if (request === turnLoad) {
       showEmpty(error.message);
@@ -691,12 +796,13 @@ async function readTurn() {
 }
 
 function syncCampaigns() {
+  id("chapter").textContent = info ? "第 " + info.turn + " 回合" : "";
   id("map-campaigns").hidden = !opponent || !primary;
   if (!opponent || !primary) return;
   for (const [side, panel] of Object.entries(armies)) {
     const button = id(side+"-map"), src = sideInfo(side);
-    button.textContent = panel.label + " · " + src.game + " · 第 " + src.turn + " 回合";
-    button.title = src.filename;
+    button.textContent = panel.label + " · " + sourceLabel(src);
+    button.title = sourceLabel(src) + " · " + src.filename;
     button.setAttribute("aria-pressed", String(src === info));
   }
 }
@@ -724,12 +830,12 @@ async function switchMap(side) {
   if (info.map_error) return showEmpty(info.map_error);
   id("planes").disabled = false;
   await readPlane(info.mapView);
-  if (target === info) status(info.game + " · 第 " + info.turn + " 回合 · " + nationLabel(info.nation));
+  if (target === info) status(sourceLabel(info) + " · " + nationLabel(info.nation));
 }
 
 function opponentFiles(game, turn) {
   const select = id("opponent-turn");
-  options(select, (games[game] ?? []).map(name => [name, name]));
+  options(select, sourceFiles(game, turn).map(name => [name, name]));
   select.hidden = !game;
   if (turn) select.value = turn;
 }
@@ -743,14 +849,14 @@ async function readOpponent() {
   let loaded;
   try {
     if (game) {
-      status("正在读取敌方存档 · " + game);
+      status("正在读取敌方存档 · " + (archivedGames.get(game)?.game ?? game));
       loaded = await inspectTurn(game,turn,primary.id);
       if (loaded.map_error) throw new Error(loaded.map_error);
     }
   } catch (error) {
     if (version !== opponentLoad) return;
-    id("opponent-game").value = opponent?.game ?? "";
-    opponentFiles(opponent?.game, opponent?.filename);
+    id("opponent-game").value = opponent?.sourceKey ?? "";
+    opponentFiles(opponent?.sourceKey, opponent?.filename);
     throw error;
   } finally {
     if (version === opponentLoad) {
@@ -759,7 +865,8 @@ async function readOpponent() {
     }
   }
   if (version !== opponentLoad) return;
-  opponent = loaded ? {...loaded, game, filename:turn} : null;
+  opponent = loaded ?? null;
+  if (opponent) syncViewFiles(opponent, id("opponent-turn"));
   const src = sideInfo("enemy"), panel = armies.enemy;
   selections.enemy = [];
   panel.edits.clear();
@@ -1922,9 +2029,9 @@ on(id("reload"), "click", async () => {
   id("reload").disabled = true;
   try {
     await readGames(game, paths, turn);
-    if (other && primary?.game === game && games[other.game]?.includes(other.filename)) {
-      id("opponent-game").value = other.game;
-      opponentFiles(other.game, other.filename);
+    if (other && primary?.sourceKey === game && (archivedGames.has(other.sourceKey) || games[other.sourceKey]?.includes(other.filename))) {
+      id("opponent-game").value = other.sourceKey;
+      opponentFiles(other.sourceKey, other.filename);
       await readOpponent();
       await switchMap("player");
     }
@@ -2044,7 +2151,15 @@ on(id("apply-paths"), "click", async () => {
     const preferred = resolved.preferred || pickedGame;
     if (resolved.root !== paths.root || resolved.engine !== paths.engine || preferred)
       await readGames(preferred || id("game").value, resolved);
-    else paths = resolved;
+    else if (resolved.output !== paths.output) {
+      if (primary?.snapshot || opponent?.snapshot) await readGames("", resolved);
+      else {
+        const data = await api("turn-backups",{output:resolved.output});
+        paths = resolved;
+        archivedGames.clear();
+        backupOptions(data.entries, paths.output);
+      }
+    } else paths = resolved;
     id("path-dialog").close();
   } catch (error) {
     pathStatus(error.message);
@@ -2107,8 +2222,8 @@ function registerMainCopy(result) {
   if (!paths.is_default || Object.hasOwn(games, result.name)) return;
   games[result.name] = result.turns;
   drawLibrary();
-  id("game").add(new Option(result.name, result.name));
-  id("opponent-game").add(new Option(result.name, result.name));
+  for (const menu of [id("game"),id("opponent-game")])
+    menu.add(new Option(result.name,result.name), menu.querySelector("optgroup"));
   id("game").disabled = false;
 }
 

@@ -481,7 +481,12 @@
         </form>
         <div class="bar snapshot-tools">
           <div class="bar volume-tabs" id="snapshot-views" role="group" aria-label="国家视角"></div>
-          <button type="button" id="snapshot-open" class="gilded">在游戏中临时打开</button>
+          <button type="button" id="snapshot-open">在游戏中临时打开</button>
+        </div>
+        <div class="bar snapshot-armies">
+          <span id="snapshot-target-province"></span>
+          <button id="snapshot-player" type="button" class="player">用作我方</button>
+          <button id="snapshot-enemy" type="button" class="enemy">用作敌方</button>
         </div>
         <div id="snapshot-reports"></div>
         <details class="snapshot-location"><summary>备份位置</summary><div id="snapshot-path"></div></details>

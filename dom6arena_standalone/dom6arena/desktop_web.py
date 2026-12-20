@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -56,6 +57,29 @@ ASSETS = {
     "crosspaths.css": ("crosspaths.css", "text/css; charset=utf-8"),
     "app.css": ("app.css", "text/css; charset=utf-8"),
 }
+
+
+def inspect_source(args):
+    name = filename(args["turn"][0])
+    if not name.lower().endswith(".trn"):
+        raise ValueError("请选择回合文件")
+    snapshot = args.get("snapshot", [None])[0]
+    if snapshot is not None:
+        output = local_path(args["output"][0])
+        path, data, _, files = turn_archive.selected_view(output, snapshot, name)
+        expected = hashlib.sha256(data).hexdigest()
+    else:
+        root, _ = save_root(args["root"][0])
+        path = root / filename(args["game"][0]) / name
+    engine = args.get("engine", [""])[0]
+    params = ("--engine", local_path(engine)) if engine else ()
+    info = call("inspect", path, *params, timeout=60)
+    if snapshot is not None:
+        if expected != info["turn_hash"]:
+            raise ValueError("回合备份在读取期间发生变化，请重新选择")
+        info.update(snapshot=snapshot, files=files)
+    info["game"] = path.parent.name
+    return path, params, info
 
 
 def games_in(root):
@@ -188,14 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 root, _ = save_root(args["root"][0])
                 self.reply(games_in(root))
             elif action == "inspect":
-                root, _ = save_root(args["root"][0])
-                game, name = filename(args["game"][0]), filename(args["turn"][0])
-                if not name.lower().endswith(".trn"):
-                    raise ValueError("请选择回合文件")
-                path = root / game / name
-                engine = args.get("engine", [""])[0]
-                params = ("--engine", local_path(engine)) if engine else ()
-                info = call("inspect", path, *params, timeout=60)
+                path, params, info = inspect_source(args)
                 token = secrets.token_urlsafe(12)
                 with self.server.state_lock:
                     # Keep the opposite map available while browsing other campaigns.
