@@ -572,7 +572,7 @@ const openArchive = (() => {
   function battles(item,parent) {
     const tools=node("div","bar archive-tools");
     const t=table(["收藏","场次","胜方","总损失","指挥官","金币损失","净差","回看"],"past-battles");
-    const list=t.createTBody();
+    const list=t.createTBody(), replays=element("div");
     const net=r=>r.sides[r.enemy].gold_loss-r.sides[r.player].gold_loss;
     let filter="all", sort="number";
     tools.append(selectMenu("筛选战报",[["all","全部场次"],["stars","★ 已收藏"],["wins","我方胜利"],["loss","我方战败"]],v=>{filter=v;draw();}),
@@ -607,13 +607,14 @@ const openArchive = (() => {
         if (row.conditions) tr.cells[2].title=conditionsText(row.conditions,item.names);
         const actions=node("div","trial-buttons"), info=button("详情",()=>showBattle(row,item.names,row.battle,context(item)));
         info.disabled=!row.detail;
-        combatHint(info,row);
+        combatHint(info,row,context(item));
         actions.append(info,openGame(item,row));
         tr.insertCell().append(actions);
       }
+      ReplayQueue.mount(replays,context(item),item.rows,rows,list,1);
     }
     draw();
-    parent.append(tools,scrollTable(t));
+    parent.append(tools,replays,scrollTable(t));
   }
 
   async function unitTable(set,parent,columns=set) {

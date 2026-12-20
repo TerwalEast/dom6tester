@@ -43,9 +43,18 @@ def host_command(args):
 
 def replay_command(engine, game):
     """Use the game's playback window, never the host or its sample VCR test."""
+    return _viewer(engine, game)
+
+
+def auto_replay_command(engine, game, nation, seed):
+    return _viewer(engine, game, (int(nation), int(seed)))
+
+
+def _viewer(engine, game, controls=None):
     verify(engine)
     return _launch([str(engine), "--nosteam", "--window", "--res", "1120", "760",
-                    "--nosound", "--nocredits", "--nofade", "--dbgfile", "-d", "-d", "--vcrdebug", game], viewer=True)
+                    "--nosound", "--nocredits", "--nofade", "--dbgfile", "-d", "-d", "--vcrdebug", game],
+                   viewer=True, controls=controls)
 
 
 def close_replay(run, command):
@@ -77,13 +86,18 @@ def close_replay(run, command):
         pass
 
 
-def _launch(args, *, viewer=False):
+def _launch(args, *, viewer=False, controls=None):
     launch = ["-o", "process launch"]
     if viewer:
         # macOS gives the inferior a process group separate from LLDB.
         launch = ["-o", "process launch --stop-at-entry",
-                  "-o", "script combat_probe.viewer_pid(lldb.debugger.GetSelectedTarget())",
-                  "-o", "continue"]
+                  "-o", "script combat_probe.viewer_pid(lldb.debugger.GetSelectedTarget())"]
+        if controls:
+            module = json.dumps(str(PROBE.with_name("replay_controls.py")), ensure_ascii=False)
+            nation, seed = controls
+            launch += ["-o", "command script import " + module,
+                       "-o", f"script replay_controls.arm(lldb.debugger.GetSelectedTarget(), {nation}, {seed})"]
+        launch += ["-o", "continue"]
     return [str(DEBUGGER), "--no-lldbinit", "-b",
             "-O", "settings set target.preload-symbols false",
             "-O", "settings set symbols.enable-external-lookup false",

@@ -34,6 +34,7 @@ ASSETS = {
     "codex.css": ("codex.css", "text/css; charset=utf-8"),
     "": ("index.html", "text/html; charset=utf-8"),
     "app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "replay.js": ("replay.js", "text/javascript; charset=utf-8"),
     "combat_review.js": ("combat_review.js", "text/javascript; charset=utf-8"),
     "combat_metrics.js": ("combat_metrics.js", "text/javascript; charset=utf-8"),
     "combat_review.css": ("combat_review.css", "text/css; charset=utf-8"),
@@ -305,12 +306,14 @@ class Handler(BaseHTTPRequestHandler):
                     task = self.server.job.task
                 self.reply({"started": True, "task": task})
             elif action == "recapture":
+                from .jobs.recapture import selection
                 output = local_path(data["output"])
-                chronicle.game_folder(output, data["entry"], data["game"])
-                request = dict(entry=data["entry"], game=data["game"], engine=str(engine_file(data["engine"])))
+                selection(output, data)
+                key = "games" if "games" in data else "game"
+                request = {"entry": data["entry"], key: data[key], "engine": str(engine_file(data["engine"]))}
                 with self.server.state_lock:
                     if self.server.replay and not self.server.replay.done:
-                        raise ValueError("已有一场正在补抓，请先完成或取消")
+                        raise ValueError("已有补抓任务，请先完成或取消")
                     self.server.replay = Job(request, output, "recapture")
                     token = self.server.replay.task
                 self.reply({"task": token})

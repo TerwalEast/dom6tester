@@ -1,4 +1,4 @@
-"""Collect one finished battle from its original offline replay."""
+"""Collect verified journals from isolated offline replays, one viewer at a time."""
 from __future__ import annotations
 
 import gzip
@@ -55,6 +55,23 @@ def check_turns(save, row, attacker, defender):
     return min((row["player"], row["enemy"]), key=counts.get)
 
 
+def isolate_turn(save, nation):
+    """Only the disposable viewer sees a single-player perspective.
+
+    With both turn files visible, Return can select the other nation even
+    after setting lastnation. Keep the host and other turns outside its save.
+    """
+    aside = save.parent.parent / "unused"
+    aside.mkdir()
+    (save / "ftherlnd").rename(aside / "ftherlnd")
+    for turn in list(save.glob("*.trn")):
+        if research.file_nation(turn.read_bytes()) != nation:
+            turn.rename(aside / turn.name)
+            orders = turn.with_suffix(".2h")
+            if orders.is_file():
+                orders.rename(aside / orders.name)
+
+
 def wait_for_aftermath(process, log):
     """The table is published just before the game flushes the last checksum."""
     deadline = time.monotonic() + 5
@@ -70,11 +87,18 @@ def wait_for_aftermath(process, log):
         time.sleep(.25)
 
 
-def play(provider, engine, viewer, run, game, province, timeout=900):
+def play(provider, engine, viewer, run, game, province, timeout=900, *, auto=None):
     host = platforms.current()
-    command = provider.replay_command(engine, game)
     options = host.launch_options(engine, run, viewer, viewer=True)
-    emit(message=f"按回车选择预选国家，按 V 播放第 {province} 省战报，再按 T 快进至结束。")
+    if auto:
+        command = provider.auto_replay_command(engine, game, *auto)
+        stages = ("正在选择国家…", "正在打开战报…", f"正在播放第 {province} 省战报…", "正在快进…")
+        step = log_size = 0
+        step_deadline = time.monotonic() + 60
+        emit(message=stages[step])
+    else:
+        command = provider.replay_command(engine, game)
+        emit(message=f"按回车选择预选国家，按 V 播放第 {province} 省战报，再按 T 快进至结束。")
     log = host.engine_log(run)
     deadline = time.monotonic() + timeout
     with (run / "launch.log").open("wb") as stream:
@@ -88,8 +112,24 @@ def play(provider, engine, viewer, run, game, province, timeout=900):
                     emit(message="战斗已结束，正在核对回放。")
                     wait_for_aftermath(process, log)
                     break
+                if auto:
+                    if (run / "replay.error").exists():
+                        raise ValueError((run / "replay.error").read_text(encoding="utf-8"))
+                    while step + 1 < len(stages) and (run / f"replay.{step + 1}").exists():
+                        step += 1
+                        step_deadline = time.monotonic() + 30
+                        emit(message=stages[step])
+                    if step == len(stages) - 1:
+                        size = log.stat().st_size
+                        if size > log_size:
+                            log_size = size
+                            step_deadline = time.monotonic() + 60
+                        elif time.monotonic() >= step_deadline:
+                            raise ValueError("回放进度已停滞，请在详情中手动播放")
+                    elif time.monotonic() >= step_deadline:
+                        raise ValueError("自动播放未就绪，请检查调试授权或在详情中手动播放")
                 if time.monotonic() >= deadline:
-                    raise ValueError("等待回放超时，请重新补抓并按 T 快进")
+                    raise ValueError("等待回放超时，请在详情中重试")
                 time.sleep(.4)
         finally:
             if process.poll() is None:
@@ -119,19 +159,51 @@ def publish(destination, data):
         temp.unlink(missing_ok=True)
 
 
-def recapture(output, request):
+def selection(output, request):
+    """A list always means automatic playback. Keep the single manual API."""
+    games = request.get("games", [request.get("game")])
+    if (("game" in request and "games" in request) or not isinstance(games, list)
+            or not 1 <= len(games) <= 500 or not all(isinstance(g, str) for g in games)
+            or len(set(games)) != len(games)):
+        raise ValueError("请选择 1–500 场不同的战斗")
     job, data, _, rows = chronicle.manifest(output, request["entry"])
-    game = request["game"]
-    row = next((r for r in rows if r["game"] == game), None)
-    if not row or row["mode"] != "auto" or not row.get("seed"):
-        raise ValueError("请选择已完成自动结算的场次")
+    by_game = {r["game"]: r for r in rows}
+    if len(by_game) != len(rows) or any(g not in by_game or by_game[g]["mode"] != "auto"
+                                       or not by_game[g].get("seed") for g in games):
+        raise ValueError("请选择同一档案中已完成自动结算的场次")
+    return job, data, [by_game[g] for g in games]
+
+
+def recapture(output, request):
+    job, data, rows = selection(output, request)
+    automatic = "games" in request
+    for position, row in enumerate(rows, 1):
+        game = row["game"]
+        emit(game=game, position=position, total=len(rows))
+        try:
+            summary, skipped = collect(job, data, row, request["engine"], automatic)
+        except Exception as exc:
+            # A bad save must not discard earlier results or stall other games.
+            # Worker cancellation raises SystemExit, which bypasses this handler.
+            if not automatic:
+                raise
+            emit(game=game, failed=str(exc) or type(exc).__name__)
+        else:
+            emit(game=game, combat=summary, skipped=skipped)
+            if not automatic:
+                return summary
+
+
+def collect(job, data, row, engine, automatic):
+    game = row["game"]
     destination = chronicle.checked(job, "combat_logs", game + ".json.gz")
     if destination.exists():
-        return combat_journal.archived_summary(destination, row)
+        return combat_journal.archived_summary(destination, row), True
     provider = platforms.require_capture()
-    if not callable(getattr(provider, "replay_command", None)):
+    command = "auto_replay_command" if automatic else "replay_command"
+    if not callable(getattr(provider, command, None)):
         raise ValueError("当前环境不支持回放补抓")
-    engine = engine_file(request["engine"])
+    engine = engine_file(engine)
     attacker = row[data["settings"]["attacker"]]
     defender = row["enemy"] if attacker == row["player"] else row["player"]
     detail = read_battle_detail(chronicle.checked(job, "battle_details", game + ".json.gz"))
@@ -148,8 +220,12 @@ def recapture(output, request):
         save = viewer / "savedgames" / game
         nation = check_turns(save, row, attacker, defender)
         (save / "lastnation").write_bytes(nation.to_bytes(4, "little"))
-        playback = play(provider, engine, viewer, run, game, row["province"])
+        controls = {}
+        if automatic:
+            isolate_turn(save, nation)
+            controls["auto"] = (nation, row["seed"])
+        playback = play(provider, engine, viewer, run, game, row["province"], **controls)
         check_playback(original, playback, row, attacker, defender)
         summary, packed = combat_journal.encode(provider.read(run), row, replay=True)
     publish(destination, packed)
-    return summary
+    return summary, False

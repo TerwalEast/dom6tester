@@ -439,6 +439,21 @@ dialog p:empty,#notes-hint:empty {display:none}
 .combat-opt small {margin-left:auto;color:var(--muted)}
 .combat-opt input,#capture-series {accent-color:var(--gold)}
 #combat-warning {color:#ffbe8a}
+.replay-batch {margin:10px 0;padding:8px 12px;gap:10px;background:linear-gradient(100deg,#49371d66,#15191780);border-block:1px solid #92693880}
+#result-replays {margin-inline:15px}
+.replay-batch label,.replay-pick {display:inline-flex;align-items:center;gap:8px;white-space:nowrap;cursor:pointer}
+.replay-batch label {font-size:13px;color:var(--paper)}
+.replay-batch button,#replay-status {min-height:29px;padding:4px 10px}
+.replay-batch>span {flex:1;min-width:10ch;color:var(--gold);font-size:13px}
+.replay-batch details {color:var(--enemy-mark);font-size:13px;overflow-wrap:anywhere}
+.replay-batch details[open] {width:100%}
+.replay-batch summary {cursor:pointer}
+.replay-pick small {color:var(--enemy-mark);font:12px system-ui}
+.replay-selected {background:#9f733d21}
+.replay-current {background:#9f733d38;box-shadow:inset 3px 0 var(--gold)}
+.replay-current small {color:var(--gold)}
+#replay-status {font-size:12px;margin-left:auto;white-space:normal;color:var(--gold)}
+#replay-status:not([hidden])+a {margin-left:0}
 #recapture {color:var(--gold);border-color:#97713e}
 #recapture-progress {margin:0 0 14px;padding:10px 14px;border-left:2px solid var(--gold);background:#33291670;color:#ebd4a4}
 #recapture-progress span {flex:1}

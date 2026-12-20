@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="app.css">
   <script defer src="api.js"></script>
   <script defer src="app.js"></script>
+  <script defer src="replay.js"></script>
   <link rel="stylesheet" href="combat_review.css">
   <script defer src="combat_metrics.js"></script>
   <script defer src="combat_review.js"></script>
@@ -409,6 +410,7 @@
     <canvas id="chart-plot" aria-label="双方逐场损失折线图，具体数值可用下方场次选择器查看"></canvas>
     <div class="bar chart-probe"><label for="chart-trial">查看场次</label><input id="chart-trial" type="range" min="1" value="1"><output id="chart-values" for="chart-trial"></output></div>
   </section>
+  <div id="result-replays" hidden></div>
   <div class="table-scroll" hidden>
     <table><thead><tr><th scope="col">场次</th><th scope="col">胜方 / 状态</th><th scope="col">我方总损失 / 指挥官</th><th scope="col">敌方总损失 / 指挥官</th><th scope="col">估计金币损失（我方 / 敌方）</th><th scope="col">回放种子</th><th scope="col">存档</th></tr></thead>
       <tbody id="results"><tr><td colspan="7">等待生成测试</td></tr></tbody>
@@ -417,6 +419,7 @@
 </section>
 <footer>
   <span id="status" role="status" aria-live="polite">正在扫描存档…</span>
+  <button type="button" id="replay-status" hidden></button>
   <a href="#summit">返回顶部 ↑</a>
 </footer>
 
@@ -669,7 +672,8 @@
 <dialog id="battle-dialog" aria-labelledby="battle-title">
   <header class="battle-header bar">
     <h2 id="battle-title">战斗详情</h2>
-    <button id="recapture" class="gilded" type="button" hidden>回放补抓日志</button>
+    <button id="recapture" class="gilded" type="button" hidden>自动补抓日志</button>
+    <button id="manual-replay" type="button" hidden>手动播放</button>
     <a id="download-log" download>下载调试日志</a>
     <button id="close-battle" type="button">关闭</button>
   </header>

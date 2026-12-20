@@ -163,3 +163,91 @@ class ReplayTests(unittest.TestCase):
                 recapture.recapture(job.parent, req)
         self.assertFalse((job / "combat_logs").exists())
         provider.return_value.read.assert_not_called()
+
+    def test_validate_the_entire_selection_before_starting_a_viewer(self):
+        job, req = self.fixture(False)
+        game = req.pop("game")
+        other = job.name + "_002"
+        _, _, rows = recapture.selection(job.parent, dict(req, games=[game, other]))
+        self.assertEqual([r["game"] for r in rows], [game, other])
+        for games in ([], [game] * 2, game, [game, "foreign"], [False], [[game]], None):
+            with self.subTest(games=games), self.assertRaises(ValueError):
+                recapture.selection(job.parent, dict(req, games=games))
+        with self.assertRaises(ValueError):
+            recapture.selection(job.parent, dict(req, game=game, games=[other]))
+
+    @patch.object(recapture, "emit")
+    @patch.object(recapture, "engine_file", return_value="game")
+    @patch.object(recapture.platforms, "require_capture")
+    @patch.object(recapture, "check_turns", return_value=88)
+    def test_queue_continues_after_broken_save_and_skips_existing_journal(self, turns, provider, engine, emit):
+        job, req = self.fixture(True)
+        game = req.pop("game")
+        broken = job.name + "_002"
+        req["games"] = [broken, game]
+        provider.return_value.read.return_value = TABLE
+        with patch.object(recapture, "play", return_value=PLAY) as play:
+            recapture.recapture(job.parent, req)
+            self.assertEqual(play.call_count, 1)
+            self.assertEqual(play.call_args.kwargs, {"auto": (88, ROW["seed"])})
+            self.assertEqual(play.call_args.args[4], game)
+        events = [call.kwargs for call in emit.call_args_list]
+        self.assertEqual([e["game"] for e in events if "position" in e], req["games"])
+        self.assertEqual([e["game"] for e in events if "failed" in e], [broken])
+        self.assertEqual(events[-1]["game"], game)
+        self.assertFalse(events[-1]["skipped"])
+        self.assertEqual(events[-1]["combat"]["count"], 1)
+        self.assertEqual([p.name for p in (job / "combat_logs").iterdir()], [game + ".json.gz"])
+        with patch.object(recapture.platforms, "require_capture", side_effect=AssertionError):
+            recapture.recapture(job.parent, dict(req, games=[game]))
+        self.assertTrue(emit.call_args.kwargs["skipped"])
+
+    @patch.object(recapture, "emit")
+    @patch.object(recapture, "collect", side_effect=SystemExit(1))
+    def test_cancellation_does_not_launch_the_next_game(self, collect, emit):
+        job, req = self.fixture(False)
+        req["games"] = [req.pop("game"), job.name + "_002"]
+        with self.assertRaises(SystemExit):
+            recapture.recapture(job.parent, req)
+        self.assertEqual(collect.call_count, 1)
+        self.assertEqual(emit.call_count, 1)
+
+    @patch.object(recapture.research, "file_nation", side_effect=lambda raw: int(raw))
+    def test_private_viewer_has_only_the_selected_perspective(self, nation):
+        with tempfile.TemporaryDirectory() as folder:
+            save = Path(folder) / "savedgames" / "Test"
+            save.mkdir(parents=True)
+            for n in ("6", "88"):
+                for ext in (".trn", ".2h"):
+                    (save / (n + ext)).write_text(n)
+            (save / "ftherlnd").touch()
+            recapture.isolate_turn(save, 6)
+            self.assertEqual(sorted(p.name for p in save.iterdir()), ["6.2h", "6.trn"])
+            self.assertEqual((save / "6.trn").read_bytes(), b"6")
+
+    @patch.object(combat_capture, "verify")
+    def test_controls_only_in_the_automatic_viewer(self, verify):
+        game = "Arena123456_abcdef12_002"
+        manual = combat_capture.replay_command("engine", game)
+        auto = combat_capture.auto_replay_command("engine", game, 6, 744)
+        verify.assert_called_with("engine")
+        self.assertNotIn("replay_controls", " ".join(manual))
+        self.assertIn("replay_controls.arm(lldb.debugger.GetSelectedTarget(), 6, 744)", " ".join(auto))
+        self.assertEqual(auto[auto.index("--"):], manual[manual.index("--"):])
+        with self.assertRaises(ValueError):
+            combat_capture.auto_replay_command("engine", game, 6, "invalid")
+
+    def test_control_transitions_require_expected_country_seed_and_battle_screen(self):
+        from dom6arena.platforms.replay_controls import ready
+        menu = b"modechange: mode 5, oldmode 4\n"
+        message = menu + b"Viewmessages player 6 game 'Test'\n"
+        play = message + PLAY.splitlines()[0].encode() + b"\n"
+        battle = b"modechange: mode 1, oldmode 4\n"
+        for step, before, after in [(0, b"", menu), (1, menu, message), (2, play, play + battle)]:
+            self.assertFalse(ready(step, before, 6, 744))
+            self.assertTrue(ready(step, after, 6, 744))
+        self.assertFalse(ready(2, battle + play, 6, 744))
+        with self.assertRaises(ValueError):
+            ready(1, message, 88, 744)
+        with self.assertRaises(ValueError):
+            ready(2, play + battle, 6, 745)

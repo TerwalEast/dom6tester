@@ -41,11 +41,10 @@ def main():
         from .jobs.recapture import recapture
         install_worker_cleanup()
         try:
-            summary = recapture(Path(args.other).resolve(), json.loads(load(args.path)))
+            recapture(Path(args.other).resolve(), json.loads(load(args.path)))
         except (ValueError, OSError, RuntimeError, KeyError) as exc:
             emit(error=str(exc))
             sys.exit(1)
-        emit(combat=summary)
     elif args.action == "worker":
         from .jobs.trial import worker
         install_worker_cleanup()

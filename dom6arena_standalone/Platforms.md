@@ -37,6 +37,10 @@ Windows 适配集中在 [platforms/windows.py](dom6arena/platforms/windows.py)�
 
 提供可选的 `replay_command(engine, game)` 方法即可启用回放入口。该方法返回播放指定临时存档的窗口命令，复用 `read(run)` 读取记录。采集器写完后将临时表原子改名为 `combat.table`，失败时写入 `combat.error`。如调试器退出时会留下游戏进程，可提供 `close_replay(run, command)` 关闭本次启动的窗口。任务独立于批量结算，可单独取消。回放的种子、攻守方、省份、胜方及战前战后校验值由 [jobs/recapture.py](dom6arena/jobs/recapture.py) 核对。
 
+实现 `auto_replay_command(engine, game, nation, seed)` 可启用自动补抓和多选队列。请求中的 `games` 是同一档案的场次列表，单个 `game` 保留手动播放。后端先核对双方战报，再为自动回放创建仅含选定视角的临时存档。每次只启动一个窗口，完成一场就发布一份日志。
+
+macOS 的 [replay_controls.py](dom6arena/platforms/replay_controls.py) 在本次回放进程内读取游戏日志，按选国、战报和战场三个界面依次向本窗口的 AppKit 事件队列投递回车、V 和 T。每步在运行目录创建 `replay.1`、`replay.2`、`replay.3` 标记，出错时将原因写入 `replay.error`。快进后停止监听绘制事件，后端通过引擎日志增长检查回放进度。
+
 ## 模块分工
 
 | 位置 | 职责 |
