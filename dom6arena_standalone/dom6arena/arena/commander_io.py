@@ -17,7 +17,7 @@ from . import arena_mods, god_records, layout
 #     [5 x u32 squad id (ff ff ff ff = empty slot)]
 #     [181 byte tail: items, magic paths, battle orders]
 # Tail fields that reference the world and therefore need remapping:
-#     +92  u32 province the commander is in (0 when none)
+#     +92  i32 order argument (destination for movement, e.g. item id for forging)
 #     +112 5 x u16 personal spell script (verified by engine spell validation)
 #     +126 u32 unit id of one of the commander's own units
 #     +140 u8  the commander's order/status code, dropped on transplant
@@ -26,7 +26,7 @@ from . import arena_mods, god_records, layout
 # --------------------------------------------------------------------------
 COM_BODY = 205          # unit id (4) + squad slots (20) + tail (181)
 COM_TAIL = 181
-T_PROV = 92
+T_PROV = 92             # order argument, not the unit record’s current location
 T_SPELL_SCRIPTS = 112   # five i16 actions: -1 empty, 0 cast, -6..-2 special, positive spell id
 T_SPELL_SCRIPTS_END = T_SPELL_SCRIPTS + 10
 T_UIDREF = 126
@@ -174,7 +174,8 @@ def source_com(h2_raw: bytes | None, trn_raw: bytes, uid: int
     """
     com = trn_commander(h2_raw, uid) if h2_raw else None
     if com is not None and com_tail_ok(com.get('tail') or b''):
-        return com
+        # Only a current .2h can establish this turn's strategic order.
+        return dict(com, from_orders=True)
     # The orders file can be stale or omit a commander (e.g. a garrison
     # locked in a besieged castle).  trn_commander is uid-keyed, so a
     # .trn hit for this very uid is the same unit, not a false positive:
@@ -365,8 +366,8 @@ def com_record(comid: int, name: str, uid: int, squads: list[int],
     """A whole com record: comid, name, unit id, 5 squad slots, tail.
 
     The order byte at ``tail + 140`` is written as 0.  It is a leftover of
-    the copied commander's move/patrol/sneak order (0 = no order, 1 = move,
-    20 = a sneaking scout such as Shinuyama's Bakemono Scout).  The arena is
+    the copied commander's map order (0 = default, 1 = move, 2 = hide or
+    sneak, 3 = patrol).  The arena is
     a fresh map, so the order points at a province that means nothing there
     and the host rejects the whole ftherlnd with "kdv: bad f" (hostack 2) as
     soon as one commander carries it.  Dropping it only reverts that

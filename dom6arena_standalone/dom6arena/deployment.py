@@ -107,6 +107,22 @@ def loadout(tail, item_names):
     return dict(items=items, gems=gems, paths=paths)
 
 
+def turn_order(com, province):
+    """Read a strategic order from the matching .2h, never a turn-start fallback."""
+    if not com or not com.get("from_orders"):
+        return None
+    tail = com["tail"]
+    code = tail[commander_io.T_ORDER]
+    order = {"code": code}
+    # 6.40 reuses this argument for spells, items, etc. It may also retain
+    # a previous destination after a switch to a stationary order.
+    if code in (1, 2, 46):  # Move, Hide/Sneak, Move and Patrol
+        target = struct.unpack_from("<i", tail, commander_io.T_PROV)[0]
+        if 0 < target <= trn_parse.province_max() and (code != 2 or target != province):
+            order["destination"] = target
+    return order
+
+
 def describe(rows, identities, scout=False, item_names=None):
     """Attach source-local leader/slot keys without exposing binary records."""
     owners = {}
@@ -235,7 +251,10 @@ def preview(turn, query, engine=None):
             if pick["kind"] == "own":
                 source["order_hash"] = digest
             for i, unit in enumerate(source["units"]):
-                unit["state"] = veterans.describe(states[i] if states else None, records[i][1])
+                com = records[i][1]
+                unit["state"] = veterans.describe(states[i] if states else None, com)
+                if pick["kind"] == "own" and (order := turn_order(com, province)):
+                    unit["turn_order"] = order
                 if pick["kind"] == "battle" and "loadout" in unit:
                     unit["loadout"]["source"] = "battle" if i in battle_loadouts else "turn"
             for i in gods:

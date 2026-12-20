@@ -108,3 +108,32 @@ test("reinforcements use province-local ids and reject stale or missing sources"
   sources[1].key = "stale";
   assert.equal(reinforcementCounts(picks,sources,false),null);
 });
+
+test("turn order filters retain all squads, unformed commanders and distinct destinations",()=>{
+  const leader = (id,code,destination) => ({id,commander:true,turn_order:{code,destination}});
+  const rows = [leader(0,1,203),{id:1,leader:0},{id:2,leader:4},leader(3,1,189),leader(4,46,203),
+    leader(5,1,203),{id:6,leader:null},leader(7,32),leader(8,3),{id:9,leader:7},{id:10,leader:0},
+    {id:11,commander:true}];
+  const {groups,byLeader} = ctx.turnOrderGroups(rows,{203:{name:"Andoria"}});
+  const ids = (key,match=()=>true) => [...ctx.turnOrderMatches(rows,groups.get(key),match)].map(u=>u.id);
+  assert.equal(byLeader.get(0).title,"移动 → 203 Andoria");
+  assert.equal(byLeader.get(7).alias,"Break Siege");
+  assert.deepEqual(ids("1/203"),[0,1,5,10]);
+  assert.deepEqual(ids("46/203"),[2,4]);
+  assert.deepEqual(ids("to/203"),[0,1,2,4,5,10]);
+  assert.deepEqual(ids("to/203", u=>u.id===0),[0,1,10]);
+  assert.deepEqual(ids("1/189"),[3]);
+  assert.deepEqual(ids("32/"),[7,9]);
+  assert.deepEqual(ids("3/"),[8]);
+  assert.deepEqual(ids("unknown/"),[11]);
+});
+
+test("no guessed orders for reports, inactive commanders or absent orders files",()=>{
+  assert.equal(ctx.turnOrderGroups([{commander:true,orders:[1,2,3,4,5]}]).groups.size,0);
+  const rows = [0,2,2,255].map((code,id)=>({commander:true,id,turn_order:{code,destination:id===2?189:null}}));
+  const {byLeader,groups}=ctx.turnOrderGroups(rows);
+  assert.ok(groups.has("0/"));
+  assert.equal(byLeader.get(1).short,"隐匿");
+  assert.equal(byLeader.get(2).short,"潜行 → 189");
+  assert.equal(byLeader.get(3).short,"指令 #255");
+});

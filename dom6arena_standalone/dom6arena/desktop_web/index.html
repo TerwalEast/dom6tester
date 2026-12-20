@@ -614,7 +614,8 @@
   <p id="roster-status" role="status"></p>
   <div id="roster-editor" hidden>
     <div class="bar roster-tools">
-      <input type="search" id="roster-search" placeholder="单位、法术、装备、法阵…" aria-label="查找姓名、兵种、编号、伤病、脚本、法阵、装备或宝石">
+      <input type="search" id="roster-search" placeholder="单位、指令、法术、装备…" aria-label="查找姓名、兵种、指令、目的省、编号、伤病、脚本、法阵、装备或宝石">
+      <select id="roster-order" aria-label="按本回合指令与目标省份筛选" hidden></select>
       <select id="roster-inventory" aria-label="按指挥官携带物品筛选">
         <option value="">携带不限</option>
         <option value="any">有随身物品</option>
@@ -624,6 +625,14 @@
       <button id="roster-all">全选<span>本省</span></button><button id="roster-formed">仅选编队</button><button id="roster-none">清空<span>本省</span></button>
       <button id="roster-idle" title="取消本省所有前五回合均为空、姿态为 None 的指挥官。保留士兵和脚本未知者。">取消无脚本</button>
       <button id="roster-density" aria-pressed="true" title="切换紧凑和详细布局">紧凑</button>
+    </div>
+    <div id="roster-order-actions" class="bar" hidden>
+      <strong id="roster-order-title"></strong>
+      <span id="roster-order-count" aria-live="polite"></span>
+      <button type="button" id="roster-order-add">选中整组</button>
+      <button type="button" id="roster-order-remove">取消整组</button>
+      <button type="button" id="roster-order-only" title="本省只保留匹配的指挥官及其部队">仅选此组</button>
+      <button type="button" id="roster-order-clear" aria-label="清除指令筛选" title="清除指令筛选">×</button>
     </div>
     <div class="roster-nav">
       <div id="roster-tabs" role="group" aria-label="按编队状态查看"></div>

@@ -615,6 +615,18 @@ dialog p:empty,#notes-hint:empty {display:none}
 .roster-tools button {min-width:max-content}
 #roster-all,#roster-none {gap:0}
 #roster-inventory {width:auto;max-width:100%;font-size:13px}
+#roster-order {width:clamp(150px,17vw,242px)}
+#roster-order:has(option:checked:not([value=""])) {color:var(--pale);border-color:var(--gold);background-color:#372e1c}
+#roster-order-actions {padding:5px 9px;gap:6px;margin-top:6px;border-inline-start:2px solid var(--tint);
+  background:linear-gradient(103deg,var(--wash),#0d100f83);font-size:13px}
+#roster-order-title {color:var(--tint);overflow-wrap:anywhere}
+#roster-order-count {margin-inline:5px auto;color:var(--paper);white-space:nowrap;font-variant-numeric:tabular-nums}
+#roster-order-actions button {min-height:28px;padding:3px 9px;font-size:12px}
+#roster-order-actions #roster-order-only {border-color:var(--gold);color:var(--pale)}
+#roster-order-actions #roster-order-clear {font-size:18px;line-height:1;border:0;background:none;box-shadow:none}
+#roster-list .roster-order-tag {min-height:21px;padding:1px 6px;box-shadow:none;border-color:var(--line);
+  background:#17161094;color:var(--gold);font-variant-numeric:tabular-nums}
+#roster-list .roster-order-tag:is(:hover,[aria-pressed=true]) {border-color:var(--tint);background:var(--wash);color:var(--tint)}
 #roster-inventory:has(option:checked:not([value=""])),#roster-density[aria-pressed=true] {color:var(--pale);border-color:var(--gold);background-color:#372e1c}
 #roster-search {flex:1 1 170px}
 #roster-idle {font-variant-numeric:tabular-nums;color:#f7c1a2}
@@ -705,6 +717,8 @@ dialog p:empty,#notes-hint:empty {display:none}
   .roster-tools button {flex:1;padding-inline:5px}
   #roster-search {flex-basis:60%}
   #roster-inventory {flex:1 0 30%}
+  #roster-order {flex:1 1 42%}
+  #roster-order-count {margin-left:0}
   #roster-tabs button {gap:1px 6px;flex-wrap:wrap}
   .roster-nav {flex-wrap:wrap}
   #roster-list .cx-script {flex-basis:100%}
@@ -727,6 +741,8 @@ dialog p:empty,#notes-hint:empty {display:none}
   .roster-circle b {font-size:16px}
   #roster-search {flex:1 1 56%}
   #roster-inventory {flex:1 0 38%;padding-left:6px}
+  #roster-order-actions {gap:4px}
+  #roster-order-actions #roster-order-clear {margin-left:auto}
   #roster-all span,#roster-none span {display:none}
   .roster-tools {gap:4px}
   .roster-tools button,#roster-tabs button,#roster-range button {font-size:12px;min-height:29px;padding:3px 4px}

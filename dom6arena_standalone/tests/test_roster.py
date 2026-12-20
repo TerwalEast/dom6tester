@@ -17,6 +17,36 @@ def commander(name, squad, spell=0):
 
 
 class RosterTests(unittest.TestCase):
+    def test_map_orders_only_from_current_saved_commander(self):
+        com = commander("Kel", 12)
+        # The default .trn fallback must not inherit an old strategic order.
+        raw = commander_io.com_record(3, "Kel", 17, [], com["tail"])
+        start = bytearray(raw)
+        start[-commander_io.COM_TAIL + commander_io.T_ORDER] = 32
+        for orders in (None, b"no matching commander"):
+            fallback = commander_io.source_com(orders, bytes(start), 17)
+            self.assertIsNotNone(fallback)
+            self.assertIsNone(deployment.turn_order(fallback, 203))
+        self.assertEqual(deployment.turn_order(commander_io.source_com(raw, bytes(start), 17), 203),
+                         {"code": 0})
+        self.assertEqual(deployment.turn_order(commander_io.source_com(bytes(start), raw, 17), 203),
+                         {"code": 32})
+        self.assertIsNone(deployment.turn_order(None, 203))
+
+    @patch.object(deployment.trn_parse, "province_max", return_value=450)
+    def test_only_movement_uses_the_shared_order_argument_as_destination(self, limit):
+        com = dict(commander("Kel", 12), from_orders=True)
+        for code, value, destination in [(1, 203, 203), (46, 261, 261), (2, 109, 109),
+                                         (2, 222, None), (2, 0, None), (1, -1, None), (46, 451, None),
+                                         (4, 203, None), (11, 187, None), (3, 203, None), (32, 12, None),
+                                         (255, 222, None)]:
+            with self.subTest(code=code, value=value):
+                com["tail"][commander_io.T_ORDER] = code
+                struct.pack_into("<i", com["tail"], commander_io.T_PROV, value)
+                result = deployment.turn_order(com, 222)
+                self.assertEqual(result["code"], code)
+                self.assertEqual(result.get("destination"), destination)
+
     def test_clear_only_known_blank_personal_orders(self):
         cases = [([-1]*5, 0), ([-1]*5, 5), ([0]+[-1]*4, 0), ([-1]*4+[1264], 0)]
         cases.extend(([action]*5, 0) for action in range(-6, -1))

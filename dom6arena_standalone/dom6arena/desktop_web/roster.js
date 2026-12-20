@@ -14,6 +14,71 @@ const stances = {0:"None", 1:"攻击", 2:"射击", 3:"飞行攻击", 4:"护卫�
   7:"撤退", 9:"射击并保持距离", 10:"留在后方", 11:"等待后射击", 13:"前进施法"};
 const targets = {1:"指挥官", 2:"弓箭手", 3:"骑兵", 4:"飞行单位", 5:"最近敌军", 7:"法师", 8:"巨兽", 9:"后排"};
 
+// Strategic orders in 6.40 .2h files are independent of combat scripts.
+// The same default order is displayed as Siege or Defend depending on the fort.
+const turnOrderNames = {
+  0:"防守 / 围城", 1:"移动", 2:"隐匿", 3:"巡逻", 4:"研究", 5:"提升魔法道系", 6:"传教", 7:"搜索魔法地点",
+  8:"猎血", 9:"施放仪式", 10:"成为先知", 11:"锻造", 12:"招募", 14:"召回神祇", 15:"驱散", 16:"治疗",
+  17:"召集盟友", 18:"建造实验室", 19:"建造神庙", 20:"建造堡垒", 21:"复生食尸鬼", 22:"复生行尸",
+  23:"复生战士", 24:"复生骑兵", 25:"复生扈从", 26:"复生巨龙", 27:"复生亡灵", 28:"复生战车",
+  29:"召唤苏帕亚", 30:"劫掠", 31:"强攻城堡", 32:"突围", 33:"献祭", 34:"煽动起义", 43:"传教",
+  44:"拆除堡垒", 45:"拆除实验室", 46:"移动后巡逻", 47:"攻击", 48:"暗杀", 49:"死亡竞技",
+  50:"进入地点", 51:"动员异教徒", 54:"召唤灵体", 55:"召唤暗影", 56:"召唤幽魂", 57:"召唤影兽",
+  58:"腐化", 60:"每月施放仪式", 61:"引诱", 62:"异端布道", 63:"陵墓仪式", 64:"拆除神庙",
+  65:"袭扰", 66:"放弃", 67:"渗透", 68:"潜行攻击", 69:"宣称王座", 70:"培育珍珠", 71:"每月锻造",
+  72:"诱惑", 73:"等待", 74:"隐匿等待", 75:"召唤怨灵", 76:"训练怪物", 77:"统一", 80:"收集尸体",
+  81:"制造瘟疫", 84:"补充坐骑", 85:"自动搜索", 86:"共鸣",
+  100:"事件 · 调查", 101:"事件 · 继续", 102:"事件 · 接受", 103:"事件 · 拒绝", 104:"事件 · 撤退",
+  105:"事件 · 攻击", 106:"事件 · 外交", 107:"事件 · 计谋", 108:"事件 · 魔法"
+};
+
+const turnOrderAliases = {
+  0:"Defend / Siege", 1:"Move", 2:"Hide", 3:"Patrol", 4:"Research", 6:"Preach", 8:"Blood Hunt",
+  11:"Forge", 30:"Pillage", 31:"Storm Castle", 32:"Break Siege", 46:"Move and Patrol", 47:"Attack",
+  48:"Assassinate", 65:"Raid", 68:"Sneak and Attack", 73:"Wait", 74:"Hide and Wait"
+};
+
+function turnOrderGroups(units, provinces = {}) {
+  const groups = new Map(), byLeader = new Map(), destinations = new Map();
+  const commanders = units.filter(u => u.commander);
+  if (!commanders.some(u => u.turn_order)) return {groups, byLeader};
+  for (const u of commanders) {
+    const {code, destination} = u.turn_order || {};
+    const name = code == null ? "指令未知" : code === 2 && destination ? "潜行" :
+      turnOrderNames[code] || "指令 #" + code;
+    const short = name + (destination ? " → " + destination : "");
+    const target = destination && provinces[destination]?.name;
+    const alias = code === 2 && destination ? "Sneak" : turnOrderAliases[code];
+    const key = (code ?? "unknown") + "/" + (destination || "");
+    if (!groups.has(key)) groups.set(key, {
+      key, short, alias, title:short + (target ? " " + target : ""), destination, leaders:new Set()
+    });
+    const group = groups.get(key);
+    group.leaders.add(u.id);
+    byLeader.set(u.id,group);
+    if (destination) {
+      if (!destinations.has(destination)) destinations.set(destination,new Set());
+      destinations.get(destination).add(group);
+    }
+  }
+  // Keep Move, Move and Patrol, and Sneak distinct, but allow one selection
+  // for all arrivals when multiple orders point at the same province.
+  for (const [destination,parts] of destinations) {
+    if (parts.size < 2) continue;
+    const key = "to/" + destination;
+    const title = "全部前往 → " + destination + " " + (provinces[destination]?.name || "");
+    groups.set(key, {key, title, destination, leaders:new Set([...parts].flatMap(g=>[...g.leaders]))});
+  }
+  return {groups, byLeader};
+}
+
+function turnOrderMatches(units, group, matches) {
+  const leaders = new Set(units.filter(u => u.commander && group.leaders.has(u.id) && matches(u)).map(u=>u.id));
+  // Secondary filters match commanders. Keep their complete .2h squads, even
+  // when a soldier is listed before the commander or the leader's id is zero.
+  return new Set(units.filter(u => leaders.has(u.commander ? u.id : u.leader)));
+}
+
 function rosterSelection(units, autoAttack, selection) {
   return new Set(selection ? selection.ids :
     units.filter(u => !autoAttack || u.formed || u.pretender).map(u => u.id));
@@ -92,7 +157,7 @@ async function openRoster(side, pick) {
     status.textContent = notices.join(" ");
     editor.hidden = false;
     OrderRefresh.save(pick, source);
-    editRoster(pick, source, autoAttack, !stale && pick.selection, extra, others.length);
+    editRoster(pick, source, autoAttack, !stale && pick.selection, extra, others.length, src.provinces);
   } catch (error) {
     if (!rosterDialog.open || version !== rosterVersion) return;
     status.hidden = false;
@@ -253,9 +318,23 @@ function personalOrders(u) {
   return el;
 }
 
-function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttack, selection, extra, otherCount) {
+function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttack, selection, extra, otherCount, provinces) {
   const list = id("roster-list"), search = id("roster-search"), tabs = id("roster-tabs");
   const inventory = id("roster-inventory");
+  const order = id("roster-order"), orderActions = id("roster-order-actions");
+  const {groups, byLeader:ordersByLeader} = turnOrderGroups(units, provinces);
+  order.hidden = pick.kind !== "own";
+  order.disabled = !groups.size;
+  order.replaceChildren(new Option(groups.size ? "本回合指令" : "无本回合指令", ""));
+  const orderedGroups = [...groups.values()].sort((a,b) =>
+    (a.destination ?? Infinity) - (b.destination ?? Infinity) || b.leaders.size - a.leaders.size);
+  for (const g of orderedGroups) order.add(new Option(g.title + " · " + g.leaders.size + " 将", g.key));
+  function filterOrder(value) {
+    order.value = value;
+    renderList(true);
+  }
+  order.onchange = () => filterOrder(order.value);
+  id("roster-order-clear").onclick = () => filterOrder("");
   const scout = pick.kind === "scout";
   const selected = rosterSelection(units, autoAttack, selection);
   const idle = units.filter(u => u.idle);
@@ -300,6 +379,8 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
   const label = u => (u.pretender ? "神祇 · " : "") + (u.uid == null ? "序 " + (u.id + 1) : "#" + u.uid);
   const index = new Map(units.map(u => [u, [
     u.name, u.unit, label(u), u.type, stateText(u), loadoutText(u, standard),
+    ordersByLeader.get(u.commander ? u.id : u.leader)?.title,
+    ordersByLeader.get(u.commander ? u.id : u.leader)?.alias,
     ...(u.commander ? [stanceText(u), u.idle ? "无脚本" : "", ...(u.orders || []).map(a=>actionNames[a])] : []),
     ...roleDetails(u).map(r=>r.label+" "+r.en+" "+r.origin)
   ].join(" ").toLowerCase()]));
@@ -441,12 +522,33 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
       const items = u.loadout.items.length > 0, gems = Object.keys(u.loadout.gems).length > 0;
       return filter==="items" ? items : filter==="gems" ? gems : items || gems;
     };
-    const filtering = !!(term || filter || onlyCircle);
+    const selectedOrder = groups.get(order.value);
+    const team = selectedOrder && turnOrderMatches(units, selectedOrder, matches);
+    const filtering = !!(term || filter || onlyCircle || team);
     results.button.hidden = !filtering || pages.length === 1;
     if (findPage && !results.button.hidden) current = results;
     if (current === results && results.button.hidden) current = pages[0];
-    for (const page of pages) page.matches = filtering ? page.rows.filter(matches) : page.rows;
+    const matchRow = team ? u => team.has(u) : matches;
+    for (const page of pages) page.matches = filtering ? page.rows.filter(matchRow) : page.rows;
     results.matches = pages.flatMap(page => page.matches);
+    orderActions.hidden = !team;
+    if (team) {
+      const rows = results.matches;
+      const leaders = rows.filter(u => u.commander), troops = rows.filter(u => !u.commander);
+      id("roster-order-title").textContent = selectedOrder.title;
+      const add = id("roster-order-add"), remove = id("roster-order-remove"), only = id("roster-order-only");
+      add.onclick = () => change(rows,true);
+      remove.onclick = () => change(rows,false);
+      only.onclick = () => { selected.clear(); change(rows,true); };
+      updates.push(() => {
+        const n = count(rows);
+        id("roster-order-count").textContent = "已选 " + count(leaders) + " / " + leaders.length +
+          " 将　" + count(troops) + " / " + troops.length + " 兵";
+        add.disabled = n === rows.length;
+        remove.disabled = !n;
+        only.disabled = !rows.length || (n === rows.length && selected.size === n);
+      });
+    }
     const matched = new Set(current.matches);
     for (const page of views) {
       page.button.classList.toggle("no-matches", !page.matches.length);
@@ -480,10 +582,20 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
         title.append(checkbox([u], name + " " + label(u)), Codex.unit(u.type, u.unit, name), element("small", label(u)));
         const head = element("div");
         head.className = "roster-person";
-        head.append(title, stateBadge(u));
+        head.append(title);
+        const strategic = ordersByLeader.get(u.id);
+        if (strategic) {
+          const badge = element("button", strategic.short);
+          badge.className = "roster-order-tag";
+          badge.title = [strategic.title, strategic.alias].filter(Boolean).join(" · ");
+          badge.setAttribute("aria-pressed", String(strategic === selectedOrder));
+          badge.onclick = () => filterOrder(strategic === selectedOrder ? "" : strategic.key);
+          head.append(badge);
+        }
+        head.append(stateBadge(u));
         appendRoles(head, u);
         head.append(KeyUnits.star(pick, key, [u]));
-        if (members.length && !filtering) head.append(toggleButton([u, ...members], "整队"));
+        if (members.length && (!filtering || team)) head.append(toggleButton([u, ...members], "整队"));
         row.append(head, personalOrders(u), loadoutStrip(u, itemNotes));
         group.append(row);
         troopGroups(group, members);
