@@ -64,9 +64,9 @@ function openResearch(nation) {
   id("research-cost").value=info.difficulty??"";
   const backup=id("turn-backup");
   backup.open=false;
-  backup.hidden=!info.backup && !info.backup_error;
-  backup.querySelector("summary").textContent=info.backup_error?"备份异常":info.backup?.created?"已自动备份":"本回合已备份";
-  backup.querySelector("div").textContent=info.backup_error||info.backup?.path||"";
+  backup.hidden=!info.backup && !info.backup_error && !info.turn_copy;
+  backup.querySelector("summary").textContent=info.turn_copy?"回合副本":info.backup_error?"备份异常":info.backup?.created?"已自动备份":"本回合已备份";
+  backup.querySelector("div").textContent=info.turn_copy?"此副本不自动备份":info.backup_error||info.backup?.path||"";
   researchDialog.style.setProperty("--nation-count", Math.min(18, info.participants.length));
   researchFocus = info.participants.includes(nation) ? nation : info.nation;
   const known = info.participants.filter(n=>info.research[n]?.levels).length;

@@ -6,12 +6,17 @@ from . import config, research, savecrc
 from .platform_paths import mod_roots
 
 
-def source_mods(raw, root, engine=None):
+def mod_index(root, engine=None):
     index = {}
     for folder in (*mod_roots(root, engine), config.RESOURCES_DIR / "mods"):
         if folder.is_dir():
             for path in sorted(folder.glob("*/*.dm")) + sorted(folder.glob("*.dm")):
                 index.setdefault(path.name, []).append(path)
+    return index
+
+
+def source_mods(raw, root, engine=None):
+    index = mod_index(root, engine)
     names, unknown = arena_mods.save_mod_names(raw, index)
     missing = [name for name in unknown if not arena_mods.arena_managed_mod(name)]
     if missing:

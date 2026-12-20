@@ -116,6 +116,13 @@ html:has(#codex-dialog[open]) {overflow:hidden}
 .cx-incarnation {display:flex;flex-wrap:wrap;gap:5px 16px;align-items:center;padding:6px 0;font:600 16px var(--roman),var(--display)}
 .cx-incarnation .cx-runes {font-size:15px}
 .cx-empty {padding:32px;color:var(--muted);text-align:center}
+.cx-unit-sprite {width:32px;height:32px;object-fit:contain;object-position:center bottom;image-rendering:pixelated;
+  vertical-align:middle;margin:-2px 7px -2px 0;filter:drop-shadow(0 2px 2px #000a);pointer-events:none}
+.roster-line label .cx-link:has(.cx-unit-sprite) {display:inline-flex;align-items:center;min-width:0}
+.roster-line .cx-unit-sprite {flex:none}
+.roster-leader .cx-unit-sprite {width:39px;height:39px}
+.compact .cx-unit-sprite,.roster-members .cx-unit-sprite,td .cx-unit-sprite {width:27px;height:27px}
+.compact .roster-leader .cx-unit-sprite {width:32px;height:32px}
 .cx-link {cursor:pointer;text-decoration:underline dotted #b38b538a;text-underline-offset:4px}
 .cx-link:is(:hover,:focus-visible),.cx-badges>.cx-link {color:#ffda8a;text-decoration-color:currentColor}
 #cx-tip {display:none;position:fixed;inset:auto;margin:0;padding:0;width:min(377px,94vw);max-height:92dvh;overflow:hidden;color:var(--paper);background:#131817;

@@ -488,8 +488,8 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
           if (!people.childElementCount) {
             for (const u of members) {
               const person = element("span"), text = element("label");
-              const detail = element("span", label(u));
-              detail.append(stateBadge(u));
+              const detail = element("span");
+              detail.append(Codex.unit(u.type, u.unit, label(u)), stateBadge(u));
               text.append(checkbox([u], name + " " + label(u)), detail);
               person.append(text, KeyUnits.star(pick, key, [u]));
               people.append(person);
@@ -573,13 +573,23 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
         row.className = "roster-line roster-leader";
         const name = u.name && u.name !== u.unit ? u.name + " · " + u.unit : u.unit;
         if (!includeLeader) {
-          row.append(element("small","隶属 " + name + " · " + label(u)));
+          const leader=element("small","隶属 ");
+          leader.append(Codex.unit(u.type,u.unit,name), " · " + label(u));
+          row.append(leader);
           group.append(row);
           troopGroups(group, members);
           list.append(group);
           continue;
         }
-        title.append(checkbox([u], name + " " + label(u)), Codex.unit(u.type, u.unit, name), element("small", label(u)));
+        const link = Codex.unit(u.type, u.unit, "");
+        const caption = element("span", u.unit);
+        caption.className = "roster-caption";
+        const identity = element("small");
+        if (u.name && u.name !== u.unit) identity.append(element("span", u.name));
+        identity.append(label(u));
+        caption.append(identity);
+        link.append(caption);
+        title.append(checkbox([u], name + " " + label(u)), link);
         const head = element("div");
         head.className = "roster-person";
         head.append(title);

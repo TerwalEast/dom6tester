@@ -11,7 +11,7 @@ from ..arena import arena_mods
 from .. import config, research
 from .. import battlefield, chronicle, desktop_map, lineage, tracking
 from .. import platforms, veterans
-from ..turn_sources import source_mods, checked_orders, selected_turns
+from ..turn_sources import mod_index, source_mods, checked_orders, selected_turns
 from ..portable_paths import basename
 from ..platform_paths import engine_file, mod_roots
 from .files import dump, emit, portable_settings
@@ -36,6 +36,36 @@ def stage_mods(raw, root, destination, engine=None):
         entries.append(f"{folder.name}/{path.name}")
     # An explicit nonempty list selects the installed snapshot even without source mods.
     return arena_mods.resolve_mods(entries)
+
+
+def stage_turn_mods(raw, root, destination, engine):
+    """Replay the saved mod list as-is, without adding or replacing arena mods."""
+    index = mod_index(root, engine)
+    names, missing = arena_mods.save_mod_names(raw, index)
+    if missing:
+        raise ValueError("找不到存档所需 Mod：" + ", ".join(missing))
+    roots = {*mod_roots(root, engine), config.RESOURCES_DIR / "mods"}
+    destination.mkdir()
+    copied = {}
+    for name in names:
+        folder = arena_mods.save_mod_folder(raw, name)
+        source = next((p for p in index[name] if ("" if p.parent in roots else p.parent.name) == folder),
+                      index[name][0])
+        target = destination / folder
+        if source.is_symlink():
+            raise ValueError(f"Mod 文件包含链接 {name}")
+        if folder and source.parent not in roots:
+            if folder in copied:
+                if source.parent != copied[folder]:
+                    raise ValueError(f"Mod 来自不同目录 {folder}")
+                continue
+            if any(p.is_symlink() for p in source.parent.rglob("*")):
+                raise ValueError(f"Mod 目录包含链接 {folder}")
+            shutil.copytree(source.parent, target, ignore=shutil.ignore_patterns(".*", "dom6ws.tmp", "dom6ws_pfid"))
+            copied[folder] = source.parent
+        else:
+            target.mkdir(exist_ok=True)
+            shutil.copy2(source, target / name)
 
 
 def stage_source(turn, target, picks=(), *, metadata=None):

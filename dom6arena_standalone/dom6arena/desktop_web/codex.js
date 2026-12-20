@@ -499,6 +499,27 @@ const Codex = (() => {
     a.tabIndex=0;
     return a;
   }
+  // Never substitute a different unit if a mod reused its type number.
+  function withUnitSprite(a,num,name) {
+    if (!num || !name) return a;
+    const draw=()=>{
+      const u=byId.unit.get(+num);
+      if (!u?.sprite || u.name !== name) return;
+      const img=node("img","cx-unit-sprite");
+      img.alt="";
+      img.loading="lazy";
+      img.decoding="async";
+      img.onerror=()=>img.remove();
+      img.src=pic(u);
+      a.prepend(img);
+    };
+    if (db) draw();
+    else load().then(draw).catch(()=>{});
+    return a;
+  }
+  function unit(num,name,text) {
+    return withUnitSprite(link("unit",num,name,text),num,name);
+  }
   function spell(n,name) {
     if (name && /^#\d+$/.test(name)) n=+name.slice(1);
     const label=name && !name.startsWith("#")?name:spellName(n);
@@ -631,5 +652,5 @@ const Codex = (() => {
     open(a.dataset);
   },true);
   load().catch(()=>{});
-  return {link,unit:(num,name,text)=>link("unit",num,name,text),unitPortrait,spell,orders,spellName,paths,elements,miniature};
+  return {link,unit,withUnitSprite,unitPortrait,spell,orders,spellName,paths,elements,miniature};
 })();

@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import config
+from ..portable_paths import filename
 from . import layout
 
 
@@ -100,6 +101,18 @@ def save_mod_names(raw: bytes,
                     names.append(name)
         pos = raw.find(_DM_TAIL, pos + 1)
     return names, unknown
+
+
+def save_mod_folder(raw: bytes, name: str) -> str:
+    """The string following each .dm identifies its exact local or Workshop directory."""
+    encoded = bytes(b ^ layout.XOR for b in name.encode("utf-8") + b"\0")
+    offset = raw.find(encoded)
+    start = offset + len(encoded)
+    end = raw.find(bytes([layout.XOR]), start, start + 256)
+    if offset < 0 or end < 0:
+        raise ValueError(f"缺少 Mod 目录记录 {name}")
+    folder = bytes(b ^ layout.XOR for b in raw[start:end]).decode("utf-8")
+    return "" if folder in ("", ".") else filename(folder)
 
 
 def arena_managed_mod(entry: str) -> bool:

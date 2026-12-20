@@ -326,7 +326,7 @@ function formationCommander(group, mark) {
     meta.append(jump);
   }
   const title = element("strong");
-  title.append(Codex.unit(u.type,u.unit,name));
+  title.append(Codex.link("unit",u.type,u.unit,name));
   const orders = element("div");
   orders.className = "formation-orders";
   orders.append(element("small","脚本"),personalOrders(u));

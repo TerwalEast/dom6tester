@@ -7,8 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dom6arena.arena import god_records, turn_picks
-from dom6arena.jobs import inspection, trial, staging
-from dom6arena import turn_sources
+from dom6arena.jobs import inspection, trial, staging, viewer
+from dom6arena import lineage, turn_archive, turn_sources
 from dom6arena import research, savecrc, trn_parse
 
 
@@ -252,7 +252,6 @@ class TurnArchiveTests(unittest.TestCase):
         self.path.write_bytes(turn(replay()))
 
     def collect(self, main=None):
-        from dom6arena import turn_archive
         return turn_archive.collect(self.path,inspection.inspect(self.path),self.output,main or self.main)
 
     def test_archive_is_per_turn_and_immutable_across_nation_views(self):
@@ -276,6 +275,120 @@ class TurnArchiveTests(unittest.TestCase):
         self.assertNotIn("spells",result["history"][0]["research"]["88"])
         self.path.write_bytes(turn(nation=6,number=38,game=b"Other"))
         self.assertFalse(self.collect()["history"])
+
+    def test_restore_full_turn_as_new_branch_and_skip_further_backups(self):
+        folder = self.path.parent
+        (folder / "aaa.trn").write_bytes(turn(game=b"Unrelated"))
+        (folder / "old.trn").write_bytes(turn(nation=12, number=36))
+        (folder / "mek.trn").write_bytes(turn(nation=6))
+        (folder / "atl.2h").write_bytes(b"original orders")
+        (folder / "game.map").write_bytes(b"terrain")
+        source = Path(self.collect()["backup"]["path"])
+        original = turn_archive.check_files(source)
+        entry, = turn_archive.catalog(self.output)["entries"]
+        self.assertEqual((entry["game"], entry["turn"]), ("Bananas", 37))
+        key = entry["id"]
+        views = turn_archive.detail(self.output, key)["views"]
+        self.assertEqual([v["nation"] for v in views], [88, 6])
+        report, = views[0]["reports"]
+        self.assertEqual((report["province"], report["attacker"]["nation"], report["defender"]["nation"]),
+                         (203, 6, 88))
+        self.assertFalse(views[1]["reports"])
+        result = turn_archive.copy_to_main(self.output, key, self.main, "Past")
+        restored = self.main / "Past"
+        self.assertEqual(result["path"], str(restored))
+        for path in source.iterdir():
+            self.assertEqual((restored / path.name).read_bytes(), path.read_bytes())
+        chain = lineage.from_save(restored, self.path.read_bytes())
+        self.assertEqual(chain[0]["id"], entry["campaign"])
+        self.assertEqual(chain[1]["from_turn"], 37)
+        for name in ("Bananas", "Past", "../Other"):
+            with self.assertRaises(ValueError):
+                turn_archive.copy_to_main(self.output, key, self.main, name)
+        restored.rename(self.main / "Renamed")
+        self.path = self.main / "Renamed" / "mek.trn"
+        for number in (37, 38):
+            self.path.write_bytes(turn(nation=6, number=number))
+            info = self.collect()
+            self.assertTrue(info["turn_copy"])
+            self.assertNotIn("backup", info)
+        self.assertEqual(turn_archive.check_files(source), original)
+        self.assertEqual(len(turn_archive.catalog(self.output)["entries"]), 1)
+        self.path.write_bytes(turn(nation=6, game=b"NewGame"))
+        self.assertTrue(self.collect()["backup"]["created"])
+
+    @patch.object(staging, "stage_turn_mods")
+    @patch.object(inspection, "map_assets", return_value=[])
+    def test_temporary_view_exposes_only_selected_observer(self, *_):
+        folder = self.path.parent
+        (folder / "mek.trn").write_bytes(turn(nation=6))
+        (folder / "mek.2h").write_bytes(turn(nation=6))
+        (folder / "ftherlnd").write_bytes(b"host")
+        source = Path(self.collect()["backup"]["path"])
+        key = turn_archive.catalog(self.output)["entries"][0]["id"]
+        private = self.main.parent / "viewer"
+        with self.assertRaises(ValueError):
+            viewer.prepare_turn_viewer(self.output, key, "../atl.trn", private, Path(sys.executable))
+        run, game = viewer.prepare_turn_viewer(self.output, key, "mek.trn", private, Path(sys.executable))
+        self.assertTrue(run.is_dir())
+        save = private / "savedgames" / game
+        self.assertEqual({p.name for p in save.iterdir()}, {"mek.trn", "lastnation", "mek.2h"})
+        self.assertEqual(int.from_bytes((save / "lastnation").read_bytes(), "little"), 6)
+        (save / "mek.2h").write_bytes(b"edited")
+        self.assertEqual((source / "mek.2h").read_bytes(), turn(nation=6))
+
+    def test_viewer_preserves_workshop_folder_and_prefers_exact_mod(self):
+        root = self.main.parent
+        local = root / "mods" / "Local"
+        workshop = root / "mods" / "3817922078"
+        local.mkdir(parents=True)
+        workshop.mkdir()
+        (local / "Campaign.dm").write_bytes(b"other")
+        (workshop / "Campaign.dm").write_bytes(b"workshop")
+        (workshop / "banner.png").write_bytes(b"art")
+        (local / "Other.dm").write_bytes(b"local")
+        (root / "mods" / "Patch.dm").write_bytes(b"root")
+        def record(name, folder):
+            return bytes(b ^ 79 for b in (name + ".dm\0" + folder + "\0").encode())
+        raw = record("Campaign", "3817922078") + record("Other", "Local") + record("Patch", ".")
+        dest = root / "viewer"
+        index = {"Campaign.dm": [local / "Campaign.dm", workshop / "Campaign.dm"],
+                 "Other.dm": [local / "Other.dm"], "Patch.dm": [root / "mods" / "Patch.dm"]}
+        with patch.object(staging, "mod_index", return_value=index):
+            staging.stage_turn_mods(raw, root, dest, None)
+            self.assertEqual((dest / "3817922078" / "Campaign.dm").read_bytes(), b"workshop")
+            self.assertEqual((dest / "3817922078" / "banner.png").read_bytes(), b"art")
+            self.assertTrue((dest / "Local" / "Other.dm").exists())
+            self.assertTrue((dest / "Patch.dm").exists())
+            self.assertFalse((dest / "Debug6_normal_research.dm").exists())
+            with self.assertRaises(ValueError):
+                staging.stage_turn_mods(record("Other", "../Elsewhere"), root, root / "invalid", None)
+            with self.assertRaisesRegex(ValueError, "Missing.dm"):
+                staging.stage_turn_mods(record("Missing", "."), root, root / "missing", None)
+
+    def test_playturn_before_mod_confirmation_is_not_ready(self):
+        log = "playturn: Bananas\ngot turn info from trn file\nConfirmGameInfoMods 1\n"
+        self.assertFalse(viewer.turn_loaded(log, "Bananas"))
+        log += "EnableGameInfoMods 1\nmodechange: mode 5, oldmode 4\n"
+        self.assertTrue(viewer.turn_loaded(log, "Bananas"))
+        self.assertFalse(viewer.turn_loaded(log, "Other"))
+
+    def test_corrupt_entries_and_links_cannot_be_restored(self):
+        source = Path(self.collect()["backup"]["path"])
+        key = turn_archive.catalog(self.output)["entries"][0]["id"]
+        with self.assertRaises(ValueError):
+            turn_archive.detail(self.output, "../" + key)
+        (source / "bad.map").symlink_to(self.path)
+        with self.assertRaisesRegex(ValueError, "链接"):
+            turn_archive.copy_to_main(self.output, key, self.main, "Unsafe")
+        self.assertFalse((self.main / "Unsafe").exists())
+        (source / "atl.trn").write_bytes(turn())
+        with self.assertRaisesRegex(ValueError, "校验"):
+            turn_archive.detail(self.output, key)
+        (source.parent / "snapshot.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(turn_archive.catalog(self.output)["skipped"], 1)
+        self.assertFalse(turn_archive.catalog(self.output)["entries"])
+        self.assertEqual(trn_parse.battle_reports(trn_parse.VCR_MAGIC, None), [])
 
     def test_custom_directory_and_symlinks_do_not_copy(self):
         self.assertNotIn("backup",self.collect(self.output))

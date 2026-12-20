@@ -2091,11 +2091,25 @@ function backupStatus(message, error = false) {
   id("backup-status").classList.toggle("error", error);
 }
 
-function suggestBackup(name, taken) {
+function nextBackupName(name, taken) {
   let suffix = 1;
   const base = name.replace(/_copy\d+$/, "").slice(0, 31);
   while (taken.has((base + "_copy" + suffix).toLowerCase())) suffix++;
-  id("backup-name").value = base + "_copy" + suffix;
+  return base + "_copy" + suffix;
+}
+
+function suggestBackup(name, taken) {
+  id("backup-name").value = nextBackupName(name, taken);
+}
+
+function registerMainCopy(result) {
+  mainGames.add(result.name.toLowerCase());
+  if (!paths.is_default || Object.hasOwn(games, result.name)) return;
+  games[result.name] = result.turns;
+  drawLibrary();
+  id("game").add(new Option(result.name, result.name));
+  id("opponent-game").add(new Option(result.name, result.name));
+  id("game").disabled = false;
 }
 
 let mainGames = new Set(), backupOrigin = null;
@@ -2215,14 +2229,7 @@ id("backup-form").addEventListener("submit", async event => {
     const result = await api("copy-prebattle", null, {
       output: archiveOutput, game, name, plan:entry.plan
     });
-    mainGames.add(result.name.toLowerCase());
-    if (paths.is_default) {
-      games[result.name] = result.turns;
-      drawLibrary();
-      id("game").add(new Option(result.name, result.name));
-      id("opponent-game").add(new Option(result.name, result.name));
-      id("game").disabled = false;
-    }
+    registerMainCopy(result);
     suggestBackup(result.name, mainGames);
     backupStatus("已创建 " + result.path);
     status("已备份至 " + result.path);

@@ -277,6 +277,10 @@ window.CombatReview = (() => {
           const b=node("button","review-name",s.mode==="links"?"#"+row.master+" → #"+row.slave:row.label);
           b.type="button";
           b.title=row.label;
+          const uid=row.uid ?? row.member ?? row.caster ??
+            (s.tab==="sources" && ["actor","victim"].includes(s.mode) ? +row.key : null);
+          const person=s.units.get(uid)?.row;
+          if (person) Codex.withUnitSprite(b,person.type_id,person.type);
           cell.append(b);
           if (s.tab==="sources" && row.kind) cell.append(node("small","review-kind",kinds[row.kind]));
           if (s.mode==="element" && row.estimated) cell.append(node("small","review-kind","含推定"));

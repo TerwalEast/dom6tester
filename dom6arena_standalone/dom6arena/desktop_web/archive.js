@@ -70,10 +70,13 @@ const openArchive = (() => {
 
   function controls() {
     id("compare-count").textContent = selected.size;
-    id("view-entry").setAttribute("aria-pressed", String(!comparing));
-    id("view-compare").setAttribute("aria-pressed", String(comparing));
+    const turns = !id("turn-library").hidden;
+    id("view-turns").disabled = busy;
+    id("view-turns").setAttribute("aria-pressed", String(turns));
+    id("view-entry").setAttribute("aria-pressed", String(!turns && !comparing));
+    id("view-compare").setAttribute("aria-pressed", String(!turns && comparing));
     id("clear-comparison").disabled = !selected.size;
-    id("archive-count").textContent = entries.length + " 卷";
+    id("archive-count").textContent = turns ? "" : entries.length + " 卷";
     const set = plans(), count = Number(id("series-count").value);
     const start = id("start-series");
     start.disabled = running || !set.length || set.some(e=>!e.can_run) || !Number.isInteger(count) || count<1 || count>500;
@@ -82,7 +85,7 @@ const openArchive = (() => {
     start.title = set.some(e=>!e.can_run) ? "缺少快照或 Mod，无法复测" : "使用保存时的回合、命令和 Mod，生成新的战斗存档";
     id("shelf-refresh").disabled = busy;
     id("close-archive").disabled = busy;
-    id("series-controls").hidden = busy;
+    id("series-controls").hidden = busy || turns;
     id("series-progress").hidden = id("stop-series").hidden = !busy;
   }
 
@@ -301,6 +304,7 @@ const openArchive = (() => {
       selected.clear();
       current = "";
     }
+    switchLibrary(false);
     output = folder;
     id("shelf-search").value = id("shelf-filter").value = "";
     if (!dialog.open) dialog.showModal();
@@ -891,8 +895,19 @@ const openArchive = (() => {
   id("shelf-locate").onclick=()=>locate(current);
   id("shelf-filter").onchange=shelf;
   id("shelf-refresh").onclick=guard(()=>reload(current));
-  id("view-compare").onclick=compare;
-  id("view-entry").onclick=guard(()=>current && show(current));
+  function switchLibrary(turns) {
+    id("turn-library").hidden = !turns;
+    id("trial-library").hidden = turns;
+    controls();
+    message("");
+  }
+  id("view-turns").onclick=guard(async()=>{
+    if (busy) return;
+    switchLibrary(true);
+    await TurnLibrary.open(output);
+  });
+  id("view-compare").onclick=()=>{switchLibrary(false);compare();};
+  id("view-entry").onclick=guard(()=>{switchLibrary(false);return current && show(current);});
   id("clear-comparison").onclick=guard(()=>{
     selected.clear();
     if (id("shelf-filter").value==="checked") id("shelf-filter").value="";

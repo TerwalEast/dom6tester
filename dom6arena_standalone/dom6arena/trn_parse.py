@@ -603,10 +603,10 @@ VCR_MAGIC = b'vcr_VCR'
 BCD_HEAD = b'BCD\x17\x19\x64'
 
 
-def battle_reports(raw: bytes, province: int) -> list[dict]:
-    """Every battle report at ``province``, in file order (= resolution order).
+def battle_reports(raw: bytes, province: int | None) -> list[dict]:
+    """Every report at ``province`` (None for all provinces), in resolution order.
 
-    Each entry: ``{'defender': nation, 'attacker': nation,
+    Each entry: ``{'province': province, 'defender': nation, 'attacker': nation,
     'cstlmode': int, 'seed': int,
     'start': {nation: {unit_type: count}},
     'end': {nation: {unit_type: count}}}`` with the armies as they were
@@ -617,14 +617,14 @@ def battle_reports(raw: bytes, province: int) -> list[dict]:
     pos = 0
     while True:
         v = raw.find(VCR_MAGIC, pos)
-        if v < 0:
+        if v < 0 or v + 43 > len(raw):
             break
         pos = v + 1
         ver, prov_field, nat_a, nat_b = struct.unpack_from('<IIII', raw, v + 7)
         # Follow-up VCR records belonging to the same battle sequence store 0
         # in the primary province field; +39 still carries the real province.
         prov = prov_field or struct.unpack_from('<I', raw, v + 39)[0]
-        if prov != province:
+        if province is not None and prov != province:
             continue
         cstl, seed = struct.unpack_from('<II', raw, v + 23)
         nxt = raw.find(VCR_MAGIC, v + 7)
@@ -680,7 +680,7 @@ def battle_reports(raw: bytes, province: int) -> list[dict]:
                 i += step
             else:
                 i += 1
-        out.append({'defender': nat_a, 'attacker': nat_b,
+        out.append({'province': prov, 'defender': nat_a, 'attacker': nat_b,
                     'cstlmode': cstl, 'seed': seed, 'start': start,
                     'start_commanders': start_cmdrs, 'end': end,
                     'end_commanders': end_cmdrs,

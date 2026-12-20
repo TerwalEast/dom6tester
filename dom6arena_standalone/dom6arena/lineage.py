@@ -68,29 +68,41 @@ def campaign(name, header, *, chain=None, fallback=""):
                  signature=signature, trial=trial)]
 
 
-def from_save(folder, raw):
+def _metadata(folder):
     meta = folder / METADATA
-    chain = None
     try:
         if not meta.is_symlink() and meta.is_file() and meta.stat().st_size <= 1024 * 1024:
             data = json.loads(meta.read_text(encoding="utf-8"))
             if isinstance(data, dict) and data.get("version") == 1:
-                chain = data.get("lineage")
+                return data
     except (OSError, ValueError, RecursionError):
         pass  # An absent or stale sidecar must never prevent use of a real save.
-    result = campaign(folder.name, raw, chain=chain, fallback=sha256(raw).hexdigest())
+    return {}
+
+
+def is_turn_copy(folder, raw):
+    data = _metadata(folder)
+    return data.get("turn_copy") is True and _valid(data.get("lineage"), *identity(raw))
+
+
+def from_save(folder, raw):
+    result = campaign(folder.name, raw, chain=_metadata(folder).get("lineage"), fallback=sha256(raw).hexdigest())
     result[-1]["name"] = folder.name
     return result
 
 
-def write_backup(staged, trial, origin):
+def write_backup(staged, trial, origin, *, snapshot_turn=None):
     # Export is staged atomically. The metadata never touches the original game.
-    signature, embedded = identity(header_of(next(staged.glob("*.trn"))))
+    first = staged / snapshot_turn if snapshot_turn else next(staged.glob("*.trn"))
+    signature, embedded = identity(header_of(first))
     if not signature or embedded != trial:
         raise ValueError("战前回合文件与测试局编号不符")
     child = dict(id=uuid4().hex, name=staged.name, signature=signature, trial=trial, from_turn=origin["turn"])
+    data = {"version": 1, "lineage": [*origin["lineage"], child]}
+    if snapshot_turn:
+        data["turn_copy"] = True
     with (staged / METADATA).open("x", encoding="utf-8") as f:
-        json.dump({"version": 1, "lineage": [*origin["lineage"], child]}, f, ensure_ascii=False, indent=2)
+        json.dump(data, f, ensure_ascii=False, indent=2)
 
 
 def index(entries):

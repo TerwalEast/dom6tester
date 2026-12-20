@@ -50,6 +50,7 @@ ASSETS = {
     "pretenders.js": ("pretenders.js", "text/javascript; charset=utf-8"),
     "pretenders.css": ("pretenders.css", "text/css; charset=utf-8"),
     "archive.css": ("archive.css", "text/css; charset=utf-8"),
+    "turn_library.js": ("turn_library.js", "text/javascript; charset=utf-8"),
     "archive.js": ("archive.js", "text/javascript; charset=utf-8"),
     "crosspaths.js": ("crosspaths.js", "text/javascript; charset=utf-8"),
     "crosspaths.css": ("crosspaths.css", "text/css; charset=utf-8"),
@@ -176,6 +177,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(chronicle.unit_losses(output, args["entry"][0]))
                 else:
                     self.reply(chronicle.describe(output, args["entry"][0], True))
+            elif action in ("turn-backups", "turn-backup"):
+                output = local_path(args["output"][0])
+                self.reply(turn_archive.catalog(output) if action == "turn-backups"
+                           else turn_archive.detail(output, args["snapshot"][0]))
             elif action == "prebattles":
                 output = local_path(args["output"][0])
                 self.reply(prebattle_list(output))
@@ -245,6 +250,14 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     lock.release()
                 self.reply(result)
+            elif action == "copy-turn":
+                self.reply(turn_archive.copy_to_main(local_path(data["output"]), data["snapshot"],
+                                                     default_save_root(), data["name"]))
+            elif action == "open-turn":
+                from .jobs.viewer import open_turn
+                open_turn(local_path(data["output"]), data["snapshot"], filename(data["turn"]),
+                          engine_file(data["engine"]))
+                self.reply({"ok": True})
             elif action == "turn-history":
                 path, info = self.server.turns[data["id"]]
                 output = local_path(data["output"])

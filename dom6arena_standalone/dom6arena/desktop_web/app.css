@@ -652,10 +652,13 @@ dialog p:empty,#notes-hint:empty {display:none}
 #roster-list input[type=checkbox] {width:15px;height:15px;flex:none;accent-color:var(--tint)}
 .roster-leader {background:linear-gradient(90deg,var(--wash),transparent);flex-wrap:wrap;row-gap:3px}
 .roster-person {display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;flex:1 1 100%;min-width:0}
-.roster-person label {flex:1 1 165px;gap:1px 8px}
-.roster-person label small {white-space:nowrap}
-.roster-person label span {font:600 16px/1.35 var(--roman),var(--display)}
-.roster-person label:has(:checked) span {color:var(--pale)}
+.roster-person label {flex:1 1 172px;gap:1px 8px}
+.roster-person .cx-link {min-width:0;text-decoration:none}
+.roster-caption {display:block;min-width:0;font:600 16px/1.2 var(--roman),var(--display)}
+.roster-caption small {display:flex;align-items:baseline;gap:7px;font:12px/1.4 system-ui;white-space:nowrap}
+.roster-caption small span {overflow:hidden;text-overflow:ellipsis}
+.roster-person label:has(:checked) .roster-caption {color:var(--pale)}
+.roster-person .cx-link:is(:hover,:focus-visible) .roster-caption {color:var(--gold)}
 .roster-line small {color:var(--muted);font-size:12px}
 .roster-troops label>small {white-space:nowrap}
 .roster-line .roster-role {display:inline-flex;align-items:center;gap:3px;color:var(--hue);margin-left:5px;vertical-align:middle}
@@ -696,9 +699,9 @@ dialog p:empty,#notes-hint:empty {display:none}
 .compact .roster-kit .cx-runes {gap:3px;font-size:14px}
 .compact .kit-empty {display:none}
 .compact .roster-kit .cx-runes:has(+.kit-empty) {padding:0;border:0}
-.compact .kit-item:has(img) {padding:1px;gap:1px}
-.compact .kit-item:has(img) b {display:inline;font-size:12px}
-.compact .kit-item:has(img) .kit-name,.compact .roster-arms {display:none}
+.kit-item:has(img) {padding:1px;gap:1px}
+.kit-item:has(img) b {display:inline;font-size:12px}
+.kit-item:has(img) .kit-name,.compact .roster-arms {display:none}
 .compact .kit-item .cx-mini {width:21px;height:21px}
 .compact .kit-gem {padding:1px 4px;font-size:12px;gap:3px}
 .compact .roster-team .roster-troops {margin-left:12px}

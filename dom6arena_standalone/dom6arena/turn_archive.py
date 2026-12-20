@@ -3,17 +3,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 import shutil
 import tempfile
 from threading import Lock
 
-from . import chronicle, lineage, research, savecrc
+from . import chronicle, gamedata, lineage, research, savecrc, trn_parse
 
 _LOCK = Lock()
 
 
-def _files(folder):
+def check_files(folder):
     result = {}
     for path in folder.rglob("*"):
         if path.is_symlink() or not (path.is_file() or path.is_dir()):
@@ -22,6 +23,18 @@ def _files(folder):
             stat = path.stat()
             result[path.relative_to(folder)] = (stat.st_size, stat.st_mtime_ns, stat.st_ino)
     return result
+
+
+def _copy_checked(turn, destination, digest):
+    """Copy a whole save and reject changes during the transfer before publishing."""
+    source = turn.parent
+    before = check_files(source)
+    shutil.copytree(source, destination, symlinks=True)
+    copied = check_files(destination)
+    if (before != check_files(source) or before.keys() != copied.keys()
+            or any(copied[p][0] != before[p][0] for p in before)
+            or hashlib.sha256((destination / turn.name).read_bytes()).hexdigest() != digest):
+        raise ValueError("复制期间存档发生变化，请重新打开")
 
 
 def _summary(profiles):
@@ -49,13 +62,7 @@ def _backup(turn, root, info, digest):
         root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=root, prefix=".copy-") as tmp:
             stage = Path(tmp) / "snapshot"
-            before = _files(folder)
-            shutil.copytree(folder, stage / folder.name, symlinks=True)
-            copied = _files(stage / folder.name)
-            if (before != _files(folder) or before.keys() != copied.keys()
-                    or any(copied[p][0] != before[p][0] for p in before)
-                    or hashlib.sha256((stage / folder.name / turn.name).read_bytes()).hexdigest() != digest):
-                raise ValueError("备份期间存档发生变化，请重新打开")
+            _copy_checked(turn, stage / folder.name, digest)
             (stage / "snapshot.json").write_text(json.dumps(
                 dict(turn=number, file=turn.name, sha256=digest, difficulty=info.get("difficulty"),
                      research=_summary(info.get("research", {}))), ensure_ascii=False), "utf-8")
@@ -93,7 +100,9 @@ def collect(turn, info, output, main):
     branch = lineage.from_save(turn.parent, raw)[-1]
     root = chronicle.checked(output, "turn_backups", branch["id"])
     result = dict(history=[])
-    if turn.parent.parent.resolve() == main.resolve() and not turn.parent.is_symlink() and not turn.is_symlink():
+    if lineage.is_turn_copy(turn.parent, raw):
+        result["turn_copy"] = True
+    elif turn.parent.parent.resolve() == main.resolve() and not turn.parent.is_symlink() and not turn.is_symlink():
         try:
             result["backup"] = _backup(turn, root, info, digest)
         except (OSError, ValueError, shutil.Error) as exc:
@@ -134,3 +143,100 @@ def collect(turn, info, output, main):
                 continue
     result["history"] = [found[n] for n in sorted(found, reverse=True)]
     return result
+
+
+def _snapshot(output, key):
+    """Resolve an opaque campaign/turn key inside turn_backups, including older snapshots."""
+    match = re.fullmatch(r"([a-f0-9]{32})-(\d{1,10})", key)
+    if not match:
+        raise ValueError("回合备份编号无效")
+    branch, number = match[1], int(match[2])
+    root = chronicle.checked(output, "turn_backups", branch, f"Turn_{number:04d}")
+    marker = chronicle.checked(root, "snapshot.json")
+    if not marker.is_file() or marker.stat().st_size > 2**20:
+        raise ValueError("回合备份索引无效")
+    meta = json.loads(marker.read_text("utf-8"))
+    if (not isinstance(meta, dict) or meta.get("turn") != number
+            or not isinstance(meta.get("file"), str) or not meta["file"].endswith(".trn")
+            or not isinstance(meta.get("sha256"), str)):
+        raise ValueError("回合备份与索引不符")
+    folders = [p for p in root.iterdir() if p.is_dir()]
+    if len(folders) != 1:
+        raise ValueError("无法确定备份存档文件夹")
+    folder = chronicle.checked(root, folders[0].name)
+    turn = chronicle.checked(folder, meta["file"])
+    header = lineage.header_of(turn)
+    nation = research.file_nation(header)
+    if int.from_bytes(header[14:18], "little") != number or not lineage.identity(header)[0]:
+        raise ValueError("存档回合与备份目录不符")
+    return folder, turn, meta, nation, marker.stat().st_mtime
+
+
+def catalog(output):
+    """Read only indices and headers until the user selects a turn."""
+    root = chronicle.checked(output, "turn_backups")
+    entries, skipped = [], 0
+    for branch in root.iterdir() if root.is_dir() else ():
+        if branch.is_symlink() or not lineage.TOKEN.fullmatch(branch.name) or not branch.is_dir():
+            continue
+        for path in branch.glob("Turn_*"):
+            try:
+                match = re.fullmatch(r"Turn_([0-9]{4,10})", path.name)
+                if not match or path.is_symlink():
+                    raise ValueError("无效备份目录")
+                key = f"{branch.name}-{int(match[1])}"
+                folder, _, meta, nation, stamp = _snapshot(output, key)
+                entries.append(dict(id=key, campaign=branch.name, game=folder.name,
+                                    turn=meta["turn"], time=stamp, nation=nation))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                skipped += 1
+    entries.sort(key=lambda entry: entry["time"], reverse=True)
+    return dict(entries=entries, skipped=skipped, path=str(root))
+
+
+def verified(output, key):
+    folder, turn, meta, _, _ = _snapshot(output, key)
+    raw = turn.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != meta["sha256"] or savecrc.fix(raw) != raw:
+        raise ValueError("备份的原回合文件校验失败")
+    return folder, turn, raw
+
+
+def detail(output, key):
+    folder, turn, raw = verified(output, key)
+    names = gamedata.nations()
+    views = []
+
+    def side(report, key):
+        n = report[key]
+        name = names[n].name if n in names else ("独立势力" if not n else str(n))
+        return dict(nation=n, name=name, before=sum(report["start"][n].values()),
+                    after=sum(report["end"][n].values()))
+
+    for path, data, nation in research.matching_turns(turn, raw):
+        reports = []
+        for report in trn_parse.battle_reports(data, None):
+            reports.append(dict(province=report["province"], attacker=side(report, "attacker"),
+                                defender=side(report, "defender")))
+        views.append(dict(file=path.name, nation=nation, name=names[nation].name if nation in names else str(nation),
+                          reports=reports))
+    return dict(path=str(folder), views=views)
+
+
+def copy_to_main(output, key, main, name):
+    from .desktop_backup import _EXPORT_LOCK, check_destination
+    folder, turn, raw = verified(output, key)
+    if main.resolve().is_relative_to(folder.resolve()):
+        raise ValueError("主存档目录不能放在备份内")
+    origin = dict(lineage=lineage.from_save(folder, raw), turn=int.from_bytes(raw[14:18], "little"))
+    with _EXPORT_LOCK:
+        destination = check_destination(main, name)
+        main.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=main, prefix=".dom6-export-") as tmp:
+            staged = Path(tmp) / name
+            _copy_checked(turn, staged, hashlib.sha256(raw).hexdigest())
+            (staged / lineage.METADATA).unlink(missing_ok=True)
+            lineage.write_backup(staged, lineage.identity(raw)[1], origin, snapshot_turn=turn.name)
+            check_destination(main, name)
+            staged.rename(destination)
+    return dict(name=name, path=str(destination), turns=sorted(p.name for p in destination.glob("*.trn")))

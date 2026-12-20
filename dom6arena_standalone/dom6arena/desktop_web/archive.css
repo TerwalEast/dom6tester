@@ -256,3 +256,46 @@ html:has(#archive-dialog[open]) {overflow:hidden}
   .campaign-name {font-size:14px}
 }
 @media(prefers-reduced-motion:reduce) {.tree-arrow {transition:none}}
+
+/* Campaign turn backups */
+#turn-library .shelf-search {grid-column:1/-1}
+#snapshot-shelf {overflow:auto;min-height:0;grid-column:1/-1;padding-right:4px;scrollbar-color:#745632 #151611}
+#snapshot-shelf details {margin-bottom:8px;background:#0c111095;border:1px solid #97744248;border-radius:3px}
+#snapshot-shelf summary {padding:7px 10px;cursor:pointer;font:600 16px var(--display);color:var(--pale);
+  overflow-wrap:anywhere;background:linear-gradient(95deg,#67492866,#3a291737)}
+#snapshot-shelf summary small {float:right;font:12px system-ui}
+#snapshot-shelf button {width:100%;min-height:36px;justify-content:space-between;color:var(--muted);
+  border:0;box-shadow:none;background:none;padding:6px 10px 6px 20px}
+#snapshot-shelf button:is(:hover,[aria-pressed=true]) {background:#63502940;color:var(--pale);box-shadow:inset 2px 0 var(--gold)}
+#snapshot-content {min-width:0;min-height:0;overflow:auto;padding:22px 26px;scrollbar-color:#745632 #151611}
+#snapshot-title {margin:5px 0;overflow-wrap:anywhere;display:block}
+#snapshot-page header>div,#snapshot-views {margin-right:auto;min-width:0}
+#snapshot-form,#snapshot-status {margin-bottom:12px;padding:10px 13px;background:#49361e50;
+  color:var(--pale);overflow-wrap:anywhere;border-inline-start:2px solid var(--gold)}
+#snapshot-status.error {color:var(--enemy-mark)}
+#snapshot-form {margin-block:12px}
+#snapshot-form .bar {margin-bottom:6px}
+#snapshot-form label {flex:1;display:flex;align-items:center;gap:9px;min-width:min(100%,250px)}
+#snapshot-name {flex:1}
+.snapshot-tools {border-block:1px solid var(--line);margin:16px 0;padding:8px 0}
+#snapshot-views {border:0;margin-block:0}
+#snapshot-views button {padding:4px 8px}
+#snapshot-page .map-flag {width:26px;height:26px;object-fit:contain}
+#snapshot-reports {overflow:auto}
+#snapshot-reports td:first-child {color:var(--gold)}
+#snapshot-reports td span {display:inline-flex;align-items:center;gap:7px;vertical-align:middle}
+#snapshot-reports td:nth-child(2) {color:var(--player-mark)}
+#snapshot-reports td:nth-child(4) {color:var(--enemy-mark)}
+#snapshot-reports p {padding:24px 0;color:var(--muted)}
+.snapshot-location {color:var(--muted);font-size:13px;margin-top:16px}
+.snapshot-location summary {cursor:pointer;color:var(--gold)}
+#snapshot-path {padding:8px 0;overflow-wrap:anywhere;user-select:all}
+@media(max-width:980px) {
+  #snapshot-shelf {height:clamp(110px,22vh,200px)}
+  #snapshot-content {padding:14px}
+}
+@media(max-width:680px) {
+  #archive-dialog .scholar-heading {flex-wrap:wrap}
+  #archive-views {flex-wrap:nowrap}
+  #snapshot-title {font-size:17px}
+}

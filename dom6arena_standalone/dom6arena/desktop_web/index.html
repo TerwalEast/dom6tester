@@ -22,6 +22,7 @@
   <script defer src="research_metrics.js"></script>
   <script defer src="research.js"></script>
   <link rel="stylesheet" href="archive.css">
+  <script defer src="turn_library.js"></script>
   <script defer src="archive.js"></script>
   <link rel="stylesheet" href="pretenders.css">
   <script defer src="pretenders.js"></script>
@@ -429,11 +430,12 @@
     <h2 id="archive-heading">战役档案</h2><small id="archive-count"></small>
     <div id="archive-views" class="bar">
       <button id="view-entry" aria-pressed="true">档案详情</button>
+      <button id="view-turns" aria-pressed="false">回合备份</button>
       <button id="view-compare" aria-pressed="false">方案对比 <span id="compare-count">0</span></button>
     </div>
     <button id="close-archive" aria-label="关闭战役档案"><svg class="icon" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
   </header>
-  <div class="archive-body">
+  <div class="archive-body" id="trial-library">
     <aside class="shelf">
       <div class="bar shelf-search"><input id="shelf-search" type="search" placeholder="搜索战役、国家、标签…" aria-label="搜索档案">
         <button id="shelf-refresh" title="刷新档案" aria-label="刷新档案"><svg class="icon"><use href="#refresh"/></svg></button>
@@ -453,6 +455,39 @@
     </aside>
     <section id="archive-page" aria-label="档案内容" tabindex="-1"></section>
   </div>
+  <section id="turn-library" class="archive-body" aria-label="回合备份" hidden>
+    <aside class="shelf">
+      <div class="bar shelf-search">
+        <input id="snapshot-query" type="search" placeholder="查找战役、回合…" aria-label="搜索回合备份">
+        <button id="snapshot-reload" title="刷新备份" aria-label="刷新备份"><svg class="icon"><use href="#refresh"/></svg></button>
+      </div>
+      <div id="snapshot-shelf"></div>
+    </aside>
+    <div id="snapshot-content">
+      <p id="snapshot-status" role="status"></p>
+      <section id="snapshot-page" hidden>
+        <header class="bar">
+          <div><small id="snapshot-date"></small><h2 id="snapshot-title"></h2></div>
+          <button id="snapshot-copy">复制到主存档</button>
+        </header>
+        <form id="snapshot-form" hidden>
+          <div class="bar">
+            <label>副本名 <input id="snapshot-name" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}" maxlength="40" autocomplete="off"></label>
+            <button type="submit" class="gilded">创建副本</button>
+            <button id="snapshot-cancel" type="button">取消</button>
+          </div>
+          <small id="snapshot-target"></small>
+          <small>副本不会自动备份。</small>
+        </form>
+        <div class="bar snapshot-tools">
+          <div class="bar volume-tabs" id="snapshot-views" role="group" aria-label="国家视角"></div>
+          <button type="button" id="snapshot-open" class="gilded">在游戏中临时打开</button>
+        </div>
+        <div id="snapshot-reports"></div>
+        <details class="snapshot-location"><summary>备份位置</summary><div id="snapshot-path"></div></details>
+      </section>
+    </div>
+  </section>
   <div class="archive-footer">
     <div id="archive-status" role="status"></div>
     <progress id="series-progress" hidden></progress>
