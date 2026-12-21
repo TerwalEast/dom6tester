@@ -576,13 +576,13 @@
   </header>
   <div class="research-controls">
     <div id="research-view" role="group" aria-label="科研表格">
-      <button type="button" value="levels">学派等级</button><button type="button" value="remaining">升级尚需</button><button type="button" value="delta">期间新增</button>
+      <button type="button" value="levels">学派等级</button><button type="button" value="remaining">升级尚需</button><button type="button" value="delta">期间新增</button><button type="button" value="queue">研究队列</button>
     </div>
     <label>对比基准<select id="research-base"></select></label>
     <label>科研难度<select id="research-cost"></select></label>
   </div>
   <div class="scholar-body">
-    <section class="research-world" aria-label="全球七系科研等级">
+    <section class="research-world" aria-label="各国科研对比">
       <div class="scholar-tools">
         <label><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
           <input id="research-search" type="search" placeholder="搜索国家或编号" aria-label="搜索国家或编号" autocomplete="off">
@@ -591,7 +591,7 @@
       </div>
       <div id="research-scroll" tabindex="0" aria-label="国家列表">
         <table id="research-table">
-          <caption class="sr-only">各国已完成的学派等级，可按列排序，选择一行查看该国科研</caption>
+          <caption class="sr-only">各国科研与研究队列，选择一行查看该国详情</caption>
           <thead><tr id="research-columns"></tr></thead>
           <tbody id="research-rows"></tbody>
         </table>
@@ -609,6 +609,7 @@
         <img id="research-flag" alt="" hidden>
         <div><small id="research-number"></small><h3 id="research-country"></h3><span id="research-source"></span></div>
       </div>
+      <div id="research-queue"></div>
       <div id="research-figures"></div>
       <div class="school-guide"><span>学派</span><span>等级</span><span>当前进度</span><span>尚需</span><span>新增</span></div>
       <div id="research-bars"></div>

@@ -16,23 +16,24 @@ ATLANTIS = (6, 4, 5, 5, 4, 4, 0)
 MEKONE = (5, 5, 3, 6, 3, 2, 0)
 
 
-def record(nation, levels):
+def record(nation, levels, queue=()):
     spells = struct.pack("<I3H", nation, 244, 245, 65535)
-    return spells + struct.pack("<8H72xBBH", *levels, 0, 2, 1, 65535)
+    slots = list(queue) + [-1] * (20 - len(queue))
+    return spells + struct.pack("<8H32x20hBBH", *levels, 0, *slots, 2, 1, 65535)
 
 
-def replay(levels=MEKONE, *, version=4, truncated=False):
+def replay(levels=MEKONE, *, queue=(), version=4, truncated=False):
     header = trn_parse.VCR_MAGIC + struct.pack("<4I", version, 203, 88, 6)
     table = b"".join(record(n, (0,) * 7) for n in range(5))
-    table += record(6, levels) + record(70, (1,) * 7) + record(88, ATLANTIS)
+    table += record(6, levels, queue) + record(70, (1,) * 7) + record(88, ATLANTIS)
     tail = b"" if truncated else research.VECTOR_END
     return header + research.VECTOR_END + table + tail + trn_parse.BCD_HEAD
 
 
-def turn(*replays, nation=88, levels=ATLANTIS, number=37, game=b"Bananas"):
+def turn(*replays, nation=88, levels=ATLANTIS, number=37, game=b"Bananas", queue=()):
     header = research.TURN_MAGIC + struct.pack("<4x5I8x", 641, number, 1, 123, nation)
     name = bytes(x ^ 79 for x in game + b"\0")
-    data = header + name + record(nation, levels) + research.VECTOR_END
+    data = header + name + record(nation, levels, queue) + research.VECTOR_END
     return savecrc.fix(data + b"".join(replays) + b"\0\0")
 
 
@@ -41,6 +42,56 @@ class ResearchSources(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "mid_atlantis.trn"
+
+    def test_school_zero_and_terminator_in_private_and_replay_queues(self):
+        raw = turn(replay(queue=(2, 4, 4, 0, 0, -1, 6)), queue=(0, 4, 0))
+        profiles = research.available_turn_levels(self.path, raw)
+        self.assertEqual(profiles[88]["queue"], ("conj", "enc", "conj"))
+        self.assertEqual(profiles[6]["queue"], ("evo", "enc", "enc", "conj", "conj"))
+        self.assertEqual(profiles[6]["queue_source"], "replay")
+        self.assertEqual(profiles[70]["queue"], ())
+
+    def test_queue_disagreement_does_not_hide_progress(self):
+        raw = turn(replay(queue=(2,)), replay(queue=(4,)))
+        profiles, conflicts = research.turn_profiles(self.path, raw)
+        self.assertFalse(conflicts)
+        self.assertTrue(profiles[6]["queue_conflict"])
+        self.assertIsNone(profiles[6]["queue"])
+        self.assertEqual(profiles[6]["levels"]["evo"], 3)
+        self.assertEqual(profiles[6]["points"]["evo"], 0)
+
+    def test_full_invalid_and_empty_queues_are_distinct(self):
+        def read(queue):
+            return research.find_turn_research(turn(queue=queue)).queue
+        self.assertEqual(read((-1,) + (0,) * 19), ())
+        self.assertEqual(len(read((0, 1, 2, 3, 4, 5, 6) * 2 + (6,) * 6)), 20)
+        for queue in ((-2,), (7,), (0,) * 20, (0, 1, 0, 0, 0)):
+            self.assertIsNone(read(queue))
+
+    def test_orders_must_match_nation_turn_and_unique_research_vector(self):
+        raw = turn(replay(queue=(4,)), queue=(4,))
+        self.path.write_bytes(raw)
+        def orders(queue, **kwargs):
+            data = turn(queue=queue, **kwargs)
+            rec = research.find_turn_research(data)
+            return data[:18] + bytes(4) + data[22:rec.start] + data[rec.start+4:-2]
+
+        def read(data):
+            self.path.with_suffix(".2h").write_bytes(savecrc.fix(data + bytes(2)))
+            return research.available_turn_levels(self.path, raw)[88]
+
+        updated = orders((1, 0, 0, 4, 4))
+        profile = read(updated)
+        self.assertEqual(profile["queue_source"], "orders")
+        self.assertEqual(profile["queue"], ("alt", "conj", "conj", "enc", "enc"))
+        self.assertEqual(profile["turn_queue"], ("enc",))
+        self.assertEqual(read(orders(()))["queue"], ())
+        for bad in (orders((1,), number=36), orders((1,), nation=6), orders((1,), levels=MEKONE),
+                    orders((9,)), updated + updated, updated[:-6], raw[:-2]):
+            with self.subTest(size=len(bad)):
+                original = read(bad)
+                self.assertEqual(original["queue_source"], "turn")
+                self.assertEqual(original["queue"], ("enc",))
 
     def test_replay_includes_noncombatants_and_zero_levels(self):
         raw = turn(replay(), replay())

@@ -27,7 +27,7 @@
 /* Seven-school register */
 html:has(#research-dialog[open]) {overflow:hidden}
 #research-dialog {--brass:#917147;--dim:#b7ad97;--rule:#a58c553b;
-  --row:clamp(26px,calc((min(94dvh,930px) - 254px) / max(10,var(--nation-count)) - 1px),40px);
+  --row:clamp(26px,calc((min(94dvh,930px) - 287px) / max(10,var(--nation-count)) - 1px),40px);
   width:min(1370px,97vw);max-height:94dvh;padding:0;border:1px solid #bf985b;overflow:hidden;
   background:radial-gradient(ellipse at 0 0,#65452642,transparent 44%),linear-gradient(130deg,#181c19,#101514 72%,#1c1c16);
   box-shadow:0 30px 94px #000b,0 0 0 3px #121411,inset 0 0 0 4px #101211,inset 0 0 0 5px #a6814845;
@@ -189,4 +189,40 @@ html:has(#research-dialog[open]) {overflow:hidden}
  #research-view button {padding:4px 9px}
  .research-controls {padding-inline:12px}
  #turn-backup div {position:fixed;right:4vw}
+}
+
+/* Research plans share the register's flags and school seals. */
+#research-queue {padding:9px 17px 11px;border-bottom:1px solid var(--rule);background:#10161166}
+#research-queue>div:first-child {display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}
+#research-queue strong {font:600 14px var(--display);color:var(--paper);letter-spacing:.08em}
+#research-queue :is(small,summary),.queue-path small {color:var(--dim);font:400 12px/1.4 var(--display)}
+#research-queue summary {cursor:pointer;margin:7px 0 3px;color:var(--gold)}
+.queue-path {display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;white-space:normal}
+.queue-path b {display:inline-flex;align-items:center;gap:5px;color:#cbd8ce;white-space:nowrap;font:500 14px/1.5 var(--display)}
+.queue-path b+b::before {content:"›";color:#998660;margin:0 5px 0 10px;font:18px/1 var(--roman)}
+.queue-path .icon {width:16px;height:16px;color:#8eb5a6}
+.queue-path .queue-next {color:#ffdb91;font-weight:600}
+.queue-next .icon {color:var(--gold)}
+#research-table[data-mode=queue] th[data-key=next] {width:16%}
+#research-table[data-mode=queue] th[data-key=needed] {width:13%}
+#research-table[data-mode=queue] th[data-key=origin] {width:13%}
+#research-table[data-mode=queue] th:is([data-key=later],[data-key=origin]) {font-size:12px;font-weight:500}
+#research-table[data-mode=queue] :is(th[data-key=later],td:nth-child(4)) {padding:4px 8px 4px 16px;text-align:left}
+#research-table[data-mode=queue] td:nth-child(2) {background:#c49a5010}
+#research-table[data-mode=queue] td:nth-child(2) .queue-path {justify-content:center}
+#research-table[data-mode=queue] td:nth-child(3) {font-size:15px;color:#d1c5a8}
+#research-table[data-mode=queue] td:last-child {color:#b1bcaf;font:400 12px var(--display)}
+#research-table[data-mode=queue] .queue-path b {font-size:13px}
+@media(max-width:730px) {
+  #research-table[data-mode=queue] {min-width:0;width:100%}
+  #research-table[data-mode=queue] :is(th,td):nth-child(n+4) {display:none}
+  #research-table[data-mode=queue] th:first-child {width:42%}
+  #research-table[data-mode=queue] th[data-key=next] {width:32%}
+  #research-table[data-mode=queue] th[data-key=needed] {width:26%}
+  #research-table[data-mode=queue] th:not(:first-child) i {right:50%;bottom:5px}
+  #research-queue {padding-inline:10px}
+}
+@media(max-width:480px) {
+  #research-view {width:100%}
+  #research-view button {padding-inline:3px;flex:auto;font-size:12px}
 }

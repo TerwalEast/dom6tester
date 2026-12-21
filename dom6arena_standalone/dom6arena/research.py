@@ -24,6 +24,8 @@ SCHOOLS = (
     "enchantment", "thaumaturgy", "blood",
 )
 ALIASES = dict(zip(("conj", "alt", "evo", "cons", "enc", "thau", "blood"), SCHOOLS))
+QUEUE = struct.Struct("<20h")
+QUEUE_OFFSET = 48  # Eight u16 levels and eight i32 progress counters.
 TURN_MAGIC = b"\x01\x02\x04DOM"
 SPELL_LIST_END = b"\xff\xff"
 VECTOR_END = b"\xff\xff\xff\xff"
@@ -53,6 +55,58 @@ class ResearchRecord:
     levels: tuple[int, ...]
     spells: tuple[int, ...]
     points: tuple[int, ...]
+    queue: tuple[str, ...] | None
+
+
+def _read_queue(raw, offset, levels):
+    """Format 641 uses one school ID per level. Slots after -1 are unused."""
+    targets = list(levels)
+    schools = tuple(ALIASES)
+    queue = []
+    for school in QUEUE.unpack_from(raw, offset):
+        if school == -1:
+            break
+        if not 0 <= school < len(schools) or targets[school] >= 9:
+            return None
+        targets[school] += 1
+        queue.append(schools[school])
+    return tuple(queue)
+
+
+def _orders_queue(source, raw, record):
+    """Read only an unambiguous copy of this turn's national research vector."""
+    from .turn_sources import paired_orders
+
+    try:
+        orders, _ = paired_orders(source, raw)
+    except OSError:
+        return None
+    if not orders or orders[18:22] != bytes(4):
+        return None
+    start = record.levels_start + QUEUE_OFFSET
+    prefix = raw[record.start + 4:start]
+    suffix = raw[start + QUEUE.size:record.end] + VECTOR_END
+    pos = orders.find(prefix)
+    if pos < 0 or orders.find(prefix, pos + 1) >= 0:
+        return None
+    offset = pos + len(prefix)
+    if not orders.startswith(suffix, offset + QUEUE.size):
+        return None
+    return _read_queue(orders, offset, record.levels)
+
+
+def _turn_profile(source, data, record):
+    queue = _orders_queue(source, data, record)
+    profile = {"source": "turn", "file": source.name,
+               "spells": list(record.spells),
+               "points": dict(zip(ALIASES, record.points)),
+               "levels": dict(zip(ALIASES, record.levels)),
+               "queue": record.queue, "queue_source": "turn"}
+    if queue is not None:
+        profile.update(queue=queue, queue_source="orders")
+        if queue != record.queue and record.queue is not None:
+            profile["turn_queue"] = record.queue
+    return profile
 
 
 def normalize_levels(values: dict[str, int]) -> dict[str, int]:
@@ -123,7 +177,8 @@ def _read_record(raw: bytes, start: int, limit: int) -> ResearchRecord | None:
     if count > 1000 or end + 4 > limit:
         return None
     points = struct.unpack_from("<7i", raw, cursor + 16)
-    return ResearchRecord(start, cursor, end, levels[:7], tuple(spells), points)
+    queue = _read_queue(raw, cursor + QUEUE_OFFSET, levels[:7])
+    return ResearchRecord(start, cursor, end, levels[:7], tuple(spells), points, queue)
 
 
 def find_turn_research(raw: bytes) -> ResearchRecord:
@@ -146,7 +201,7 @@ def find_turn_research(raw: bytes) -> ResearchRecord:
     return candidates[0]
 
 
-def _replay_table(raw: bytes, pos: int, limit: int) -> dict[int, tuple[tuple[int, ...], tuple[int, ...]]]:
+def _replay_table(raw: bytes, pos: int, limit: int):
     """A v4 replay carries a single ordered table, including special nations 0–4."""
     levels = {}
     previous = -1
@@ -160,7 +215,7 @@ def _replay_table(raw: bytes, pos: int, limit: int) -> dict[int, tuple[tuple[int
         if record is None:
             break
         if nation >= 5:
-            levels[nation] = (record.levels, record.points)
+            levels[nation] = (record.levels, record.points, record.queue)
         pos, previous = record.end, nation
     return {}
 
@@ -219,10 +274,8 @@ def turn_profiles(turn: Path, raw: bytes) -> tuple[dict[int, dict], set[int]]:
             record = find_turn_research(data)
         except (OSError, ValueError):
             continue
-        profiles.setdefault(nation, {"source": "turn", "file": source.name,
-                                     "spells": list(record.spells),
-                                     "points": dict(zip(ALIASES, record.points)),
-                                     "levels": dict(zip(ALIASES, record.levels))})
+        if nation not in profiles:
+            profiles[nation] = _turn_profile(source, data, record)
         for table in _replay_snapshots(data, nation):
             for other, values in table.items():
                 snapshots.setdefault(other, {}).setdefault(values, source.name)
@@ -232,10 +285,13 @@ def turn_profiles(turn: Path, raw: bytes) -> tuple[dict[int, dict], set[int]]:
         if nation in profiles:
             continue
         if len({v[0] for v in variants}) == 1:
-            (levels, points), filename = next(iter(variants.items()))
+            (levels, points, queue), filename = next(iter(variants.items()))
             certain = {key: points[i] for i, key in enumerate(ALIASES)
-                       if all(pts[i] == points[i] for _, pts in variants)}
+                       if all(pts[i] == points[i] for _, pts, _ in variants)}
+            disputed = any(q != queue for _, _, q in variants)
             profiles[nation] = {"source": "replay", "file": filename,
+                                "queue": None if disputed else queue,
+                                "queue_source": "replay", "queue_conflict": disputed,
                                 "points": certain,
                                 "levels": dict(zip(ALIASES, levels))}
         else:

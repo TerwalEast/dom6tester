@@ -22,6 +22,57 @@ const researchDialog = id("research-dialog");
 const schoolKeys = Object.keys(schools);
 const researchOrder = {key: "nation", descending: false};
 let researchRows = [], schoolStats = {};
+const queueOrder = {key:"nation",descending:false};
+const currentResearchOrder = () => researchMode==="queue" ? queueOrder : researchOrder;
+
+function queueRecord(profile, details) {
+  const groups=ResearchMetrics.queueGroups(profile?.levels,profile?.queue,true);
+  const key=groups?.[0]?.key;
+  const source=({turn:"回合存档",replay:"战报快照",orders:"本地 .2h"})[profile?.queue_source];
+  const status=profile?.queue_conflict?"快照不一致":!groups?"未记录":!key?"队列为空":"";
+  return {groups,status,source:groups?source:"—",
+    original:ResearchMetrics.queueGroups(profile?.levels,profile?.turn_queue),
+    next:key?schoolKeys.indexOf(key)*10+groups[0].start:null,
+    needed:key?details[key].remaining:null};
+}
+
+function queueLabel({key,start,end}) {
+  return schools[key]+" "+start+(start===end?"":"–"+end);
+}
+
+function queuePath(groups, fallback, highlight=false) {
+  const path=element("div");
+  path.className="queue-path";
+  if (!groups?.length) path.append(element("small",fallback));
+  else for (const [i,group] of groups.entries()) {
+    const step=element("b",queueLabel(group));
+    if (highlight && !i) step.className="queue-next";
+    step.prepend(researchIcon(group.key));
+    path.append(step);
+  }
+  return path;
+}
+
+function showQueue(row) {
+  const {groups,status,source,original}=row.plan, panel=id("research-queue");
+  const header=element("div");
+  header.append(element("strong","研究队列"),element("small",source));
+  panel.replaceChildren(header,queuePath(groups,status,true));
+  if (original) {
+    const prior=element("details");
+    prior.append(element("summary","查看回合初队列"),queuePath(original,"队列为空"));
+    panel.append(prior);
+  }
+}
+
+function appendQueueCells(tr, row) {
+  const {groups,status,source,needed}=row.plan;
+  const next=element("td"), later=element("td"), origin=element("td",source);
+  next.append(queuePath(groups?.slice(0,1),status,true));
+  later.append(queuePath(groups?.slice(1),"—"));
+  origin.title=source==="本地 .2h"?row.file.replace(/\.trn$/i,".2h"):row.file??"";
+  tr.append(next,element("td",rp(needed)),later,origin);
+}
 
 function researchIcon(key) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -44,7 +95,7 @@ function researchRecord(nation) {
   const costs=choice===""?null:info.research_costs.slice(+choice,+choice+9);
   const incompatible=researchBase?.difficulty!=null && info.difficulty!=null && researchBase.difficulty!==info.difficulty;
   const comparison=ResearchMetrics.compare(profile,incompatible?null:researchBase?.research[nation],schoolKeys,costs,info.turn-researchBase?.turn);
-  return {nation,name,source,file:profile?.file,sum,...levels,...comparison};
+  return {nation,name,source,file:profile?.file,sum,plan:queueRecord(profile,comparison.details),...levels,...comparison};
 }
 
 function researchStats(rows, key) {
@@ -109,6 +160,7 @@ function refreshResearch() {
   schoolStats=Object.fromEntries(schoolKeys.map(k=>[k,researchStats(researchRows,k)]));
   id("research-table").dataset.mode=researchMode;
   id("research-key").textContent=({levels:"金色标记该系最高等级　·　细线表示本级进度",
+    queue:"金色为下一目标　·　尚需点数按该学派当前进度计算",
     remaining:"距下一级尚需的科研点数　·　横线表示未知",
     delta:"各学派列为区间增量　·　末列为七系合计的每回合均值"})[researchMode];
   makeResearchColumns();
@@ -116,6 +168,7 @@ function refreshResearch() {
   chooseResearch(researchFocus);
 }
 function researchValue(row,key) {
+  if (researchMode==="queue" && key!=="nation") return row.plan[key];
   if (key==="nation" || researchMode==="levels" && key!=="speed") return row[key];
   if (key==="sum") return row.total;
   if (key==="speed") return row.speed;
@@ -123,16 +176,24 @@ function researchValue(row,key) {
 }
 function makeResearchColumns() {
   id("research-columns").replaceChildren();
-  for (const [key, text] of Object.entries({nation:"国家", ...schools, sum:researchMode==="levels"?"等级和":"总投入", speed:"点 / 回合"})) {
+  const order=currentResearchOrder();
+  const columns=researchMode==="queue" ? {nation:"国家",next:"下一目标",needed:"尚需点数",later:"后续研究",origin:"队列来源"} :
+    {nation:"国家", ...schools, sum:researchMode==="levels"?"等级和":"总投入", speed:"点 / 回合"};
+  for (const [key, text] of Object.entries(columns)) {
     const th = element("th"), button = element("button");
     th.scope = "col";
     th.dataset.key = key;
+    if (key==="later" || key==="origin") {
+      th.textContent=text;
+      id("research-columns").append(th);
+      continue;
+    }
     if (schools[key]) button.append(researchIcon(key));
     button.append(text, element("i"));
     button.title = key==="speed"?"对比期间平均科研点数":text;
     button.onclick = () => {
-      researchOrder.descending = researchOrder.key === key ? !researchOrder.descending : key !== "nation";
-      researchOrder.key = key;
+      order.descending = order.key === key ? !order.descending : !["nation","next","needed"].includes(key);
+      order.key = key;
       drawResearchRows(false);
     };
     th.append(button);
@@ -141,7 +202,7 @@ function makeResearchColumns() {
 }
 
 function drawResearchRows(locate) {
-  const {key, descending} = researchOrder;
+  const {key, descending} = currentResearchOrder();
   for (const th of id("research-columns").children) {
     if (th.dataset.key === key) th.setAttribute("aria-sort", descending ? "descending" : "ascending");
     else th.removeAttribute("aria-sort");
@@ -164,9 +225,15 @@ function drawResearchRows(locate) {
     const flag = nationFlag(row.nation);
     button.append(flag ? flag.cloneNode() : element("i"), element("span", row.name), element("small", row.nation));
     button.setAttribute("aria-label", "查看 " + row.name + " " + row.nation + " 的科研");
-    button.title = row.name + " · " + row.source;
+    button.title = row.name + " · " + row.source + "\n研究队列 · " +
+      (row.plan.status || row.plan.groups.map(queueLabel).join(" → "));
     th.append(button);
     tr.append(th);
+    if (researchMode==="queue") {
+      appendQueueCells(tr,row);
+      rows.append(tr);
+      continue;
+    }
     for (const k of schoolKeys) {
       const level=row[k], p=row.details[k], value=researchValue(row,k),td=element("td");
       const cell=element("span",researchMode==="remaining"&&level===9?"满":rp(value));
@@ -215,6 +282,7 @@ function chooseResearch(nation) {
   id("research-country").textContent = row.name;
   id("research-source").textContent = row.source;
   id("research-source").title = row.file ?? row.source;
+  showQueue(row);
   const bars = id("research-bars");
   const figures=id("research-figures");
   figures.replaceChildren();

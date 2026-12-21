@@ -22,6 +22,17 @@ const ResearchMetrics = (() => {
     }
     return {details,total,gain,speed:gain==null?null:gain/interval};
   }
-  return {compare};
+  // Each occurrence advances its school, even after intervening schools.
+  function queueGroups(levels, queue, splitFirst=false) {
+    if (!Array.isArray(queue)) return null;
+    const targets={...levels}, groups=[];
+    for (const [index,key] of queue.entries()) {
+      const level=++targets[key], last=groups[groups.length-1];
+      if (last?.key===key && !(splitFirst && index===1)) last.end=level;
+      else groups.push({key,start:level,end:level});
+    }
+    return groups;
+  }
+  return {compare,queueGroups};
 })();
 if (typeof module!=="undefined") module.exports=ResearchMetrics;

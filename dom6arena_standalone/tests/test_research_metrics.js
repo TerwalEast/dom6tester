@@ -1,7 +1,7 @@
 "use strict";
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const {compare}=require("../dom6arena/desktop_web/research_metrics.js");
+const {compare,queueGroups}=require("../dom6arena/desktop_web/research_metrics.js");
 const standard=[50,100,200,400,700,1300,2400,4400,8100];
 const subject=(enc,points)=>({levels:{enc},points:{enc:points}});
 test("accumulated points include completed levels and elapsed turns",()=>{
@@ -20,4 +20,15 @@ test("zero, missing, regressed and legendary research are distinct",()=>{
   assert.equal(compare(old,null,["enc"],standard,0).gain,null);
   assert.equal(compare(old,old,["enc"],null,1).total,null);
   assert.equal(compare(old,old,["enc","alt"],standard,1).speed,null);
+});
+test("queues split the next level and advance interleaved schools independently",()=>{
+  const levels={enc:3,conj:5};
+  assert.deepEqual(queueGroups(levels,["enc","enc","enc","conj","conj","enc"],true),[
+    {key:"enc",start:4,end:4},{key:"enc",start:5,end:6},
+    {key:"conj",start:6,end:7},{key:"enc",start:7,end:7}
+  ]);
+  assert.deepEqual(queueGroups(levels,["enc","enc"]),[{key:"enc",start:4,end:5}]);
+  assert.deepEqual(levels,{enc:3,conj:5});
+  assert.deepEqual(queueGroups(levels,[]),[]);
+  assert.equal(queueGroups(levels,null),null);
 });
