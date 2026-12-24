@@ -136,7 +136,8 @@ class CommanderTransfer:
 
             # The god occupies a dedicated slot, so it never enters cmdr_queue.
             if src_god_rec is not None and player_report_god is None:
-                leader = commander_io.source_com(self.player.orders, self.player.turn, src_god_rec['uid'])
+                leader = commander_io.source_com(self.player.orders, self.player.turn,
+                                                 src_god_rec['uid'], god_name=src_name)
                 if leader and leader['squads']:
                     self.player.god_slots = commander_io.restore_god_squads(self.raw, self.base, self.stride, leader,
                                                             stamped, self.arena_uid, taken, max_squad)
@@ -229,15 +230,10 @@ class CommanderTransfer:
                 # Priority for the god's own com record: the battle report's VCR
                 # record (battle-time equipment, gems, paths and script), else the
                 # .2h, else the .trn.
-                god_com = (self.player.god
-                           or (commander_io.trn_commander(self.player.orders, god_uid) if god_uid else None))
+                god_com = self.player.god
                 if god_com is None and god_uid:
-                    # The .2h only lists commanders with orders; a sleeping
-                    # pretender has no record there at all.  Without the fallback
-                    # the arena .2h got an all-zero tail, and the client draws the
-                    # pretender's paths, items, gems and battle script from it --
-                    # the copy showed a blank god.  The .trn record carries them.
-                    god_com = commander_io.trn_commander(self.player.turn, god_uid)
+                    god_com = commander_io.source_com(self.player.orders, self.player.turn,
+                                                      god_uid, god_name=src_name)
                 gt = bytearray(god_com['tail']) if god_com else bytearray(commander_io.COM_TAIL)
                 if struct.unpack_from('<I', gt, commander_io.T_PROV)[0]:
                     struct.pack_into('<I', gt, commander_io.T_PROV, self.player.province)
@@ -730,7 +726,8 @@ class CommanderTransfer:
                 src_god = struct.unpack_from(
                     '<I', self.player.turn, god_slot + len(god_records.enc(src_name)) + 1)[0]
         src_com = (self.player.god
-                   or (commander_io.source_com(self.player.orders, self.player.turn, src_god)
+                   or (commander_io.source_com(self.player.orders, self.player.turn,
+                                               src_god, god_name=src_name)
                        if src_god is not None else None))
         p_god_uid = (self.player.used[0] - self.base) // self.stride + 1
         found = army_writer.find_com(bytes(self.raw), self.base, self.stride, self.count, p_god_uid)

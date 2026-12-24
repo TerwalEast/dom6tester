@@ -17,7 +17,7 @@ const openGods = (() => {
     "无梦","静步","真视","模糊","隐匿","威仪","移位","惊惧","幸运",
     "旺盛生命","血肉之力","强韧血脉","魔化之血","血涌","血契","亵渎武器","鲜血复仇","吸血武器","警觉","英雄气概"
   ];
-  const orb=Object.fromEntries([...document.querySelectorAll("#wheel .orb")].map(o=>[o.dataset.path,o]));
+  const orb=Object.fromEntries([...document.querySelectorAll("#constellations .path-star")].map(o=>[o.dataset.path,o]));
   const nationName=n=>info.nations[n] || "国家 "+n;
   const total=d=>(d.blessings||[]).reduce((n,b)=>n+b.count,0);
   const el=(tag,cls,text)=>{

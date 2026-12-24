@@ -79,7 +79,7 @@ def _com_name_start(raw: bytes, pos: int) -> int | None:
     return None
 
 
-def trn_commander(raw: bytes, uid: int) -> dict | None:
+def trn_commander(raw: bytes, uid: int, *, god_name: str = '') -> dict | None:
     """The com record of unit ``uid`` in a .trn, or None if it has none.
 
     Only commanders (and pretenders) carry such a record; an accidental
@@ -87,9 +87,18 @@ def trn_commander(raw: bytes, uid: int) -> dict | None:
     (printable, second letter lowercase) and the squad-slot check.
     """
     pat = b'\x4f' + struct.pack('<I', uid)
+    # User-named pretenders may be all caps, a single letter, etc. When
+    # both the design name and unit ID are known we can match them exactly
+    # without relaxing the heuristics for soldiers or stale text records.
+    encoded = god_records.enc(god_name) if god_name else b''
     pos = raw.find(pat)
     while pos >= 0:
-        name_start = _com_name_start(raw, pos)
+        start = pos - len(encoded)
+        if (encoded and start >= 4 and raw[start:pos] == encoded
+                and struct.unpack_from('<I', raw, start - 4)[0] < 100_000):
+            name_start = start
+        else:
+            name_start = _com_name_start(raw, pos)
         if name_start is not None:
             # latin-1 keeps one char per byte, so enc() writes the name back
             # unchanged.  Commander names are not plain ASCII: saves with
@@ -138,7 +147,7 @@ def restore_spell_scripts(buf: bytearray, scripts: dict[int, bytes]) -> int:
     return restored
 
 
-def checked_trn_com(trn_raw: bytes, uid: int) -> dict | None:
+def checked_trn_com(trn_raw: bytes, uid: int, *, god_name: str = '') -> dict | None:
     """``trn_commander`` with the stale-text guard.
 
     A .trn also holds stale text/index blocks whose bytes pass the loose
@@ -150,7 +159,7 @@ def checked_trn_com(trn_raw: bytes, uid: int) -> dict | None:
     the host reports as "gc2" (gettrndta: bad unr).  Every lookup therefore
     runs through :func:`com_tail_ok`, which rejects such a body.
     """
-    com = trn_commander(trn_raw, uid)
+    com = trn_commander(trn_raw, uid, god_name=god_name)
     if com is None:
         return None
     if not com_tail_ok(com.get('tail') or b''):
@@ -160,8 +169,8 @@ def checked_trn_com(trn_raw: bytes, uid: int) -> dict | None:
     return com
 
 
-def source_com(h2_raw: bytes | None, trn_raw: bytes, uid: int
-                ) -> dict | None:
+def source_com(h2_raw: bytes | None, trn_raw: bytes, uid: int, *,
+               god_name: str = '') -> dict | None:
     """A source commander's com record, orders file first.
 
     ``.2h`` holds the player's current state (items, carried gems, magic
@@ -172,7 +181,7 @@ def source_com(h2_raw: bytes | None, trn_raw: bytes, uid: int
     falls back to its own .trn record by uid; that is the same unit (the
     lookup is uid-keyed), not one of the stale-name false positives above.
     """
-    com = trn_commander(h2_raw, uid) if h2_raw else None
+    com = trn_commander(h2_raw, uid, god_name=god_name) if h2_raw else None
     if com is not None and com_tail_ok(com.get('tail') or b''):
         # Only a current .2h can establish this turn's strategic order.
         return dict(com, from_orders=True)
@@ -181,7 +190,7 @@ def source_com(h2_raw: bytes | None, trn_raw: bytes, uid: int
     # .trn hit for this very uid is the same unit, not a false positive:
     # without it the commander is copied with no name/equipment at all
     # (that is how "Meliath the Fortune Teller" went missing).
-    return checked_trn_com(trn_raw, uid)
+    return checked_trn_com(trn_raw, uid, god_name=god_name)
 
 
 VANILLA_ITEM_MAX = 529   # data/item.trs in a stock Dominions 6 install

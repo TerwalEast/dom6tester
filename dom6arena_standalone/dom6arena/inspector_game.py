@@ -107,12 +107,11 @@ def png_chunk(tag, body):
     return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
 
 
-def sprite_png(data, sprite_id):
-    """Decode one TCSF RGB565 frame from the player's installed monster.trs."""
+def sprite_groups(data):
+    """Frame boundaries in a TCSF file, plus the end of its directory."""
     if data[:4] != b"TCSF":
         raise ValueError("非预期的精灵图格式")
     count, = struct.unpack_from(">H", data, 4)
-    group, index = divmod(sprite_id, 1000)
     pos = 12 + count*12
     groups = [0]
     while pos+4 <= len(data):
@@ -125,6 +124,14 @@ def sprite_png(data, sprite_id):
         groups.append(start)
         pos = data.index(0, pos, pos+128)+1
     groups.append(count)
+    return groups, pos
+
+
+def sprite_rgba(data, sprite_id, *, crop=True):
+    """Decode a local RGB565 sprite, including transparent skips and shadows."""
+    groups, pos = sprite_groups(data)
+    count = groups[-1]
+    group, index = divmod(sprite_id, 1000)
     if not 0 <= group < len(groups)-1 or groups[group]+index >= groups[group+1]:
         raise ValueError("图组内没有这个编号")
     idx = groups[group]+index
@@ -152,13 +159,25 @@ def sprite_png(data, sprite_id):
                             bytes(((color>>11)*255//31, ((color>>5)&63)*255//63, (color&31)*255//31, 255)))
     if not pixels or at != len(frame):
         raise ValueError("精灵图记录不完整")
-    xs, ys = zip(*pixels)
-    w, h = max(xs)-min(xs)+1, max(ys)-min(ys)+1
-    rows = bytearray(h*(1+w*4))
-    left, top = min(xs), min(ys)
+    if crop:
+        xs, ys = zip(*pixels)
+        left, top = min(xs), min(ys)
+        w, h = max(xs)-left+1, max(ys)-top+1
+    else:
+        # Map decorations use the original bottom-centre pivot and padding.
+        left = top = 0
+        w, h = width, height
+    rgba = bytearray(h*w*4)
     for (x,y), color in pixels.items():
-        p = (y-top)*(1+w*4)+1+4*(x-left)
-        rows[p:p+4] = color
+        p = ((y-top)*w+x-left)*4
+        rgba[p:p+4] = color
+    return w, h, bytes(rgba)
+
+
+def sprite_png(data, sprite_id):
+    """Encode a sprite from the player's installed monster.trs."""
+    w, h, rgba = sprite_rgba(data, sprite_id)
+    rows = b"".join(b"\0" + rgba[i:i+w*4] for i in range(0, len(rgba), w*4))
     return (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", w,h,8,6,0,0,0)) +
             png_chunk(b"IDAT", zlib.compress(rows)) + png_chunk(b"IEND", b""))
 

@@ -8,7 +8,7 @@ function endpoint(action, args = null) {
   return url.href;
 }
 
-async function api(action, args = null, body = null) {
+async function api(action, args = null, body = null, onProgress = null) {
   const response = await fetch(endpoint(action, args), body === null ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   });
@@ -16,7 +16,62 @@ async function api(action, args = null, body = null) {
     const error = await response.json().catch(() => ({}));
     throw new Error(error.error || "本地服务请求失败 " + response.status);
   }
-  return action === "plane" ? response.arrayBuffer() : response.json();
+  if (action === "plane") return readPlanePayload(response, onProgress);
+  if (action === "map-units" || action === "map-flags") return response.arrayBuffer();
+  return response.json();
+}
+
+// The length-prefixed header contains every province centre. It can be
+// projected while the two little-endian raster layers are in flight.
+async function readPlanePayload(response, onProgress) {
+  const total = Number(response.headers.get("Content-Length"));
+  const stream = onProgress && total > 0 && response.body?.getReader;
+  const bytes = stream ? new Uint8Array(total) : new Uint8Array(await response.arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  let header, start;
+  function decode(end) {
+    if (!header && end >= 4) {
+      start = 4 + view.getUint32(0, true);
+      if (start > bytes.length) throw new Error("地图头部数据不完整");
+      if (end < start) return;
+      header = JSON.parse(new TextDecoder().decode(bytes.subarray(4, start)));
+      const {width, height, anchors} = header;
+      const stride = header.heights === true ? 4 : 2;
+      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+          !Array.isArray(anchors) || bytes.length - start !== width * height * stride) {
+        throw new Error("地图像素数据不完整");
+      }
+    }
+    if (header) onProgress?.(header, (end - start) / (bytes.length - start));
+  }
+  if (stream) {
+    const reader = response.body.getReader();
+    let received = 0;
+    try {
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        if (received + value.length > total) throw new Error("地图数据长度不符");
+        bytes.set(value, received);
+        received += value.length;
+        decode(received);
+      }
+    } catch (error) {
+      await reader.cancel().catch(() => {});
+      throw error;
+    } finally {
+      reader.releaseLock();
+    }
+    if (received !== total) throw new Error("地图像素数据不完整");
+  } else decode(bytes.length);
+  if (!header) throw new Error("地图头部数据不完整");
+  const pixels = new Uint16Array(header.width * header.height);
+  for (let i = 0; i < pixels.length; i++) pixels[i] = view.getUint16(start + i * 2, true);
+  if (header.heights !== true) return {...header, pixels};
+  const heights = new Int16Array(pixels.length);
+  start += pixels.byteLength;
+  for (let i = 0; i < heights.length; i++) heights[i] = view.getInt16(start + i * 2, true);
+  return {...header, pixels, heights};
 }
 
 class TestTask {

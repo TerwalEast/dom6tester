@@ -1,4 +1,4 @@
-"""Validate a native capture against both replays and publish the portable journal."""
+"""Validate a native capture against the participating players' replays and publish the portable journal."""
 from __future__ import annotations
 
 from contextlib import suppress
@@ -18,7 +18,7 @@ def check_host(log, result, attacker, defender):
         raise ValueError("无法将详细日志唯一对应到本场战斗")
     views = [tuple(map(int, fields)) for fields in battlelog.REPLAY_CREATED.findall(log)]
     expected = [(side, result["province"], defender, attacker, result["seed"])
-                for side in (attacker, defender)]
+                for side in battlelog.player_views(attacker, defender)]
     if sorted(views) != sorted(expected):
         raise ValueError("详细日志与回放的种子、胜方或省份不一致")
 

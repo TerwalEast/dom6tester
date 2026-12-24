@@ -65,6 +65,7 @@ class Job:
         self.events = []
         self.lock = Lock()
         self.directory = None
+        self.batch_output = Path(output).resolve() if action in ("run", "series") else None
         self.done = self.cancelled = False
         data = json.dumps(request, ensure_ascii=False)
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False, encoding="utf-8") as handle:
@@ -103,6 +104,11 @@ class Job:
                 self.path.unlink(missing_ok=True)
             except OSError as error:
                 print(f"无法清理临时请求 {error}", file=sys.stderr)
+            if self.cancelled and self.batch_output and self.directory:
+                # The scheduler and all its children have stopped by now.
+                # A terminated process cannot write its own cancellation.
+                from .jobs.progress import record_cancellation
+                record_cancellation(self.batch_output, self.directory)
             with self.lock:
                 self.events.append({"exit": code, "cancelled": self.cancelled})
                 self.done = True

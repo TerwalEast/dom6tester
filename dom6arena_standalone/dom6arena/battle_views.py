@@ -3,7 +3,7 @@ from functools import lru_cache
 import gzip
 import json
 
-from . import chronicle, combat_analysis, combat_journal
+from . import battle_trace, chronicle, combat_analysis, combat_journal
 
 
 @lru_cache(maxsize=4)
@@ -54,7 +54,16 @@ def battle_view(directory, game, action, *, unit=None, offset=0):
         for row in detail["participants"]:
             metadata = {key: value for key, value in row.items() if key != "events"}
             participants.append({**metadata, "event_count": len(row["events"])})
-        return {**detail, "participants": participants}
+        result = {**detail, "participants": participants}
+        if detail.get("log_matched") and logs.is_file():
+            # Limit to the original participant events, even in a log with
+            # several engagements. Do not rewrite old archives.
+            indices = {line - 1 for unit in detail["participants"] if unit["starting"]
+                       for line, _, kind in unit["events"] if kind in ("effect", "retreat", "death")}
+            lines = read_battle_log(logs)
+            result["departures"] = battle_trace.archived(
+                (lines[i] for i in sorted(indices) if 0 <= i < len(lines)), participants, detail["losses"])
+        return result
 
     index, offset = int(unit), int(offset)
     if not 0 <= index < len(detail["participants"]) or offset < 0:

@@ -39,9 +39,9 @@ def validate(settings):
 
 
 # After the province id and two XOR-79 strings (current and original names,
-# different for capitals), land owner +34 and dominion owner +38 are u16.
-# +44 is province defence. The scale bytes start at +45, the local population
-# type is a u16 at +51, and candles are at +53.
+# different for capitals), land, fort and dominion owners at +34/36/38 are u16.
+# +43 is the completed fort type, +44 is province defence. Scales start at
+# +45, the local population type is a u16 at +51, and candles are at +53.
 def _records(raw, province, spans, replay=None):
     key = struct.pack("<I", province)
     start, end = (0, len(raw)) if replay is None else (replay + 60, replay + 64)
@@ -140,11 +140,16 @@ def _terrain_offset(raw, body, anchor):
     return None
 
 
-def _terrain(raw, body, anchor):
+def _terrain_mask(raw, body, anchor):
     offset = _terrain_offset(raw, body, anchor)
     if offset is not None:
-        return desktop_map.terrain_key(struct.unpack_from("<Q", raw, offset)[0])
+        return struct.unpack_from("<Q", raw, offset)[0]
     return None
+
+
+def _terrain(raw, body, anchor):
+    mask = _terrain_mask(raw, body, anchor)
+    return None if mask is None else desktop_map.terrain_key(mask)
 
 
 def current_land(raw, province, spans, anchor=None):
@@ -153,10 +158,25 @@ def current_land(raw, province, spans, anchor=None):
     for body, name, _ in _records(raw, province, spans):
         decoded = bytes(value ^ 79 for value in name).decode("latin1")
         owner = struct.unpack_from("<H", raw, body + 34)[0]
+        mask = _terrain_mask(raw, body, anchor)
+        if mask is not None and mask & desktop_map.UNKNOWN:
+            # An explicit fog record can retain hints such as Sea. A name
+            # that failed to decode must not restore the original terrain.
+            return {"hidden": True, "owner": None, "field": None, "terrain": None}
         if decoded.isprintable() and (owner in (0, 65535) or owner in gamedata.nations()):
             record = {"name": decoded, "owner": owner if owner not in (0, 65535) else None,
-                      "field": _source(raw, body), "terrain": _terrain(raw, body, anchor)}
-            if record["terrain"] or anchor is None:
+                      "field": _source(raw, body), "terrain": None}
+            if mask is not None:
+                record.update(terrain=desktop_map.terrain_key(mask), terrain_bits=hex(mask))
+                # Only the observer's live province record can place a fort.
+                # Do not infer one from PD, a capital name or a battle replay.
+                fort = raw[body + 43]
+                if fort in desktop_map.FORTS and not (mask | anchor.mask) & desktop_map.CAVE_WALL:
+                    frame, label = desktop_map.FORTS[fort]
+                    holder, = struct.unpack_from("<H", raw, body + 36)
+                    record["fort"] = dict(id=fort, frame=frame, name=label,
+                                          owner=holder if holder and holder in gamedata.nations() else None)
+            if mask is not None or anchor is None:
                 return record
             if fallback is None:
                 fallback = record

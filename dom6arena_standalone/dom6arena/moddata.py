@@ -232,9 +232,7 @@ def _apply_nation(data: ModData, nation: int, cmd: str, rest: str) -> None:
             data.heroes.setdefault(nation, set()).add(value)
 
 
-def _parse_file(lines: list[str], data: ModData, work: dict[int, dict],
-                new_seen: set[int]) -> None:
-    state: tuple[str, int] | None = None
+def _commands(lines):
     in_string = False
     for raw in lines:
         if in_string:
@@ -250,7 +248,39 @@ def _parse_file(lines: list[str], data: ModData, work: dict[int, dict],
         match = re.match(r'#([A-Za-z0-9_]+)\s*(.*)', line)
         if not match:
             continue
-        cmd, rest = match.group(1).lower(), match.group(2)
+        yield match.group(1).lower(), match.group(2)
+
+
+def flag_colors(paths) -> dict[int, dict]:
+    """Read only the saved campaign's colour overrides, without applying mods."""
+    result = {}
+    for path in paths:
+        try:
+            text = Path(path).read_text(encoding='latin1')
+        except OSError:
+            continue
+        if not re.search(r'#(?:secondary)?color\b', text, re.I):
+            continue
+        nation = None
+        for cmd, rest in _commands(text.splitlines()):
+            if cmd in ('selectnation', 'newnation'):
+                nation = _first_int(rest)
+            elif cmd == 'end' or cmd.startswith(('select', 'new')):
+                nation = None
+            elif nation is not None and cmd in ('color', 'secondarycolor'):
+                try:
+                    rgb = tuple(float(part) for part in rest.split()[:3])
+                except ValueError:
+                    continue
+                if len(rgb) == 3 and all(0 <= c <= 1 for c in rgb):
+                    result.setdefault(nation, {})[cmd] = tuple(int(c*255) for c in rgb)
+    return result
+
+
+def _parse_file(lines: list[str], data: ModData, work: dict[int, dict],
+                new_seen: set[int]) -> None:
+    state: tuple[str, int] | None = None
+    for cmd, rest in _commands(lines):
         if cmd in ('newitem', 'selectitem'):
             item = _first_int(rest)
             state = ('item', item) if item is not None else None

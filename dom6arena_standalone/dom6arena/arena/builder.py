@@ -27,7 +27,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     # The save's own mods define monster ids the CSV export does not know and
     # rework vanilla ones.  Overlay them before any .trn/.2h byte is read: an
     # unknown id desynchronises the battle report's unit block.
-    moddata.apply(mods, arena_mods.installed_mods())
+    item_names = moddata.apply(mods, arena_mods.installed_mods())
     # Province ids are bounded by the source map, not by a guess: a 300
     # province cut hides every unit of a big map (sanguosha.map, 841
     # provinces, army at 556) while no bound at all lets the byte-step scan
@@ -202,18 +202,32 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     print(f'enemy army: {len(enemy_comp)} units')
 
     # ---- create the arena -----------------------------------------------
-    map_setup.ensure_arena(game, era, player_nat, enemy_nation, mods,
+    # Independents own units and land, but cannot occupy a human player
+    # slot. With --conqall a single player wins on the setup turn. Keep a
+    # second land nation at its capital, away from both armies. The battle
+    # province, the source records and the reported side remain nation 0.
+    slot_nation = enemy_nation
+    battlefield = arena.get('battlefield')
+    if enemy_nation.id == 0:
+        reserve = enemy_cfg.get('reserve_province')
+        if not battlefield or not reserve or reserve in (
+                player_cfg['target_province'], enemy_cfg['target_province']):
+            raise ValueError("独立势力测试需要单独的场外省份")
+        slot_nation = gamedata.nations()[50 if own_nation != 50 else 60]
+        battlefield = dict(battlefield, owners={**battlefield['owners'], reserve: slot_nation.id})
+        print(f'  independents: nation {slot_nation.id} stays in reserve province {reserve}')
+    map_setup.ensure_arena(game, era, player_nat, slot_nation, mods,
                   map_name=map_name,
                   player_start=int(player_cfg.get('start_province') or 1),
                   enemy_start=int(enemy_cfg.get('start_province') or 5),
-                  indepstr=indepstr, battlefield=arena.get('battlefield'))
+                  indepstr=indepstr, battlefield=battlefield)
 
     save = config.save_dir(game)
     ft = save / 'ftherlnd'
     raw = bytearray(ft.read_bytes())
 
     # ---- transplant the player's pretender; give the enemy its bless -----
-    enemy_rec = god_records.design_for_or_none(enemy_raw, enemy_nation.id)
+    enemy_rec = god_records.design_for_or_none(enemy_raw, enemy_nation.id) if enemy_nation.id else None
     if enemy_rec and not all(v < god_records.BLESS_COUNT for v in enemy_rec['vals']):
         # Some saves store an extra array before the pretender name, which the
         # record walk cannot tell apart from the bless array; such a record
@@ -335,7 +349,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     enemy_god_paths: tuple[int, ...] | None = None
     enemy_pretender_id: int | None = None
     # Prefer a battle snapshot with loadout over a scout sighting or a named design.
-    enemy_report_god = next(
+    enemy_report_god = None if enemy_nation.id == 0 else next(
         (d for d in enemy_report_records
          if d and d.get('pretender', d['type'] in gamedata.pretender_chassis())), None)
     enemy_god_com: dict | None = None
@@ -354,7 +368,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     if enemy_report_god is not None:
         enemy_pretender_id = enemy_report_god['type']
         enemy_god_com = enemy_report_god.get('com')
-    elif enemy_scout_god:
+    elif enemy_nation.id and enemy_scout_god:
         reported_god = int(enemy_scout_god['id'])
         enemy_pretender_id = reported_god
     elif enemy_save_god is not None:
@@ -459,7 +473,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     keep_offs = {o for o in army_writer.keep_offsets(bytes(raw), base, stride, count,
                                           layout.DEBUG_TYPES)
                  if struct.unpack_from('<H', raw, o + 64)[0]
-                 in (own_nation, enemy_nation.id)}
+                 in (own_nation, slot_nation.id)}
     if keep_offs:
         kept = sorted({struct.unpack_from('<H', raw, o + 32)[0]
                        for o in keep_offs})
@@ -551,7 +565,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     # so the engine never flags them.
     if len(enemy_specs) <= len(src_specs):
         e_god, e_used, e_left = army_writer.write_nation_army(
-            raw, base, stride, count, enemy_nation.id, enemy_specs,
+            raw, base, stride, count, slot_nation.id, enemy_specs,
             enemy_prov, god_type=enemy_god_type, protected=[own_nation],
             skip=keep_offs)
         e_slots = e_used[1:]
@@ -562,7 +576,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
             struct.pack_into('<HH', raw, off + 36, player_prov, player_prov)
         p_god, p_used, p_left = army_writer.write_nation_army(
             raw, base, stride, count, own_nation, src_specs,
-            player_prov, god_type=god_type, protected=[enemy_nation.id],
+            player_prov, god_type=god_type, protected=[slot_nation.id],
             skip=keep_offs)
         p_slots = p_used[1:]
         army_writer.apply_master_chain(raw, p_slots, src_specs)
@@ -573,7 +587,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     else:
         p_god, p_used, p_left = army_writer.write_nation_army(
             raw, base, stride, count, own_nation, src_specs,
-            player_prov, god_type=god_type, protected=[enemy_nation.id],
+            player_prov, god_type=god_type, protected=[slot_nation.id],
             skip=keep_offs)
         p_slots = p_used[1:]
         army_writer.apply_master_chain(raw, p_slots, src_specs)
@@ -582,7 +596,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
             struct.pack_into('<H', raw, off + 32, 0)
             struct.pack_into('<HH', raw, off + 36, enemy_prov, enemy_prov)
         e_god, e_used, e_left = army_writer.write_nation_army(
-            raw, base, stride, count, enemy_nation.id, enemy_specs,
+            raw, base, stride, count, slot_nation.id, enemy_specs,
             enemy_prov, god_type=enemy_god_type, protected=[own_nation],
             skip=keep_offs)
         e_slots = e_used[1:]
@@ -603,13 +617,13 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
               f'(uid {src_god_rec["uid"]})')
 
     if enemy_report_god and enemy_report_god.get('current'):
-        army_writer.copy_god_record(raw, e_god, enemy_raw, enemy_report_god, enemy_prov, enemy_nation.id)
+        army_writer.copy_god_record(raw, e_god, enemy_raw, enemy_report_god, enemy_prov, slot_nation.id)
 
     # Every independent garrison the game created is removed, not just those
     # in the two battle provinces: the arena must always have independent
     # strength 0 (the creation-time --indepstr is only a table size lever).
     neutral = army_writer.clear_independents(raw, base, stride, count,
-                                  {own_nation, enemy_nation.id})
+                                  {own_nation, slot_nation.id})
     if neutral:
         print(f'  cleared {len(neutral)} independent unit(s); '
               f'independent strength stays 0')
@@ -696,7 +710,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
         player=Side(player_nat, player_prov, src_raw, h2_raw, p_used, src_specs,
                     player_report_records, player_report_expected_cmdrs, player_extra_cmdrs,
                     player_extra_start, player_god_com),
-        enemy=Side(enemy_nation, enemy_prov, enemy_raw, enemy_h2_raw, e_used, enemy_specs,
+        enemy=Side(slot_nation, enemy_prov, enemy_raw, enemy_h2_raw, e_used, enemy_specs,
                    enemy_report_records, enemy_expected_cmdrs, enemy_extra_cmdrs,
                    enemy_extra_start, enemy_god_com),
         enemy_god_index=enemy_god_index,
@@ -710,6 +724,18 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     transfer.player_reports(player_report_start, player_report_entries)
     transfer.player_pretender(src_god_uid, src_name)
     transfer.commit()
+
+    # The writer allocates slots and commander links using the two real
+    # nations. Only after clearing generated garrisons can we restore the
+    # selected army to independent ownership. Keep its exact IDs for replay
+    # validation, since nation 0 does not get its own turn file.
+    independents = {}
+    if enemy_nation.id == 0:
+        for off in e_slots:
+            struct.pack_into('<H', raw, off + 64, 0)
+            uid = (off - base) // stride + 1
+            independents[uid] = struct.unpack_from('<H', raw, off + 32)[0]
+        struct.pack_into('<HH', raw, e_god + 36, reserve, reserve)
 
     # Track chosen units by their final arena IDs. Other provinces on the same
     # side continue to use the automatic deployment rule, including on retries.
@@ -746,7 +772,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     ft.write_bytes(bytes(raw))
 
     # The host regenerates national turns, losing some blesses and spell orders.
-    patch = TurnPatch.snapshot(save, designs, {own_nation: god_type, enemy_nation.id: enemy_god_type}, raw)
+    patch = TurnPatch.snapshot(save, designs, {own_nation: god_type, slot_nation.id: enemy_god_type}, raw)
     patch.apply()
 
     # Defer applying injuries until the setup turn has finished. An additional
@@ -782,10 +808,13 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
                 tracked[side][ref] = uid
 
     return {
+        'standby_nation': slot_nation.id if enemy_nation.id == 0 else None,
+        'independents': independents,
         'tracked': tracked,
         'personal': personal,
         'game': game,
         'mods': mods,
+        'item_names': item_names,
         'player_nation': own_nation,
         'enemy_nation': enemy_nation.id,
         'player_province': player_prov,
@@ -797,13 +826,13 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
         },
         'placeholder_gods': {
             own_nation: (p_god - base) // stride + 1 if not p_real else None,
-            enemy_nation.id: (e_god - base) // stride + 1 if not e_real else None,
+            enemy_nation.id: (e_god - base) // stride + 1 if enemy_nation.id and not e_real else None,
         },
         'patch': patch,
     }
 
 
-def prepare(cfg: dict, attempts: int = 30) -> dict:
+def prepare(cfg: dict, attempts: int = 30, *, progress=None) -> dict:
     """Build and host the arena, recreating it on a retryable failure.
 
     Two failure modes are fixed by recreation: the engine's game creation
@@ -819,12 +848,23 @@ def prepare(cfg: dict, attempts: int = 30) -> dict:
     armies fit.  That value is a pure size lever: every independent garrison
     is deleted afterwards, so the arena's independent strength is always 0.
     """
+    # The builder sources its primary pretender from a national turn.
+    # Normalize the two columns internally, preserving user-facing sides.
+    swapped = int(cfg['player']['nation']) == 0
+    if swapped:
+        cfg = dict(cfg, player=cfg['enemy'], enemy=cfg['player'])
     profiles = cfg.get("research_levels", {})
+    if swapped:
+        profiles = {('enemy' if k == 'player' else 'player'): v for k, v in profiles.items()}
+    if int(cfg['enemy']['nation']) == 0 and 'enemy' in profiles:
+        raise ValueError("独立势力没有国家科研，请清空自定义科研")
     turn_picks.apply_side_picks(cfg)
     tries = attempts
     indepstr = 0
     last_count = -1
     for attempt in range(1, tries + 1):
+        if progress:
+            progress("正在创建测试局" if attempt == 1 else f"正在重建测试局 · 第 {attempt}/{tries} 次")
         try:
             result = build(cfg, indepstr=indepstr)
         except layout.ArenaCapacityError as exc:
@@ -843,6 +883,8 @@ def prepare(cfg: dict, attempts: int = 30) -> dict:
                     f'indepstr {layout.MAX_INDEPSTR} — copy fewer provinces or '
                     f'fewer units', exc.count, exc.required) from None
             print(f'  {exc}')
+            if progress:
+                progress(f"单位表不足 · 需要 {exc.required} 格，已有 {exc.count} 格")
             indepstr = nxt
             print(f'  recreating the arena and retrying '
                   f'(attempt {attempt}/{tries}, indepstr {indepstr})')
@@ -854,12 +896,14 @@ def prepare(cfg: dict, attempts: int = 30) -> dict:
             # post-host patch below restores the original spell orders.
             expected_research = research.set_levels(
                 save, {result[f'{side}_nation']: levels for side, levels in profiles.items()})
+        if progress:
+            progress("正在结算准备回合")
         log, over = runner.host_turn(result['game'], timeout=180.0,
                                       mods=result['mods'])
         print('game_over:', over)
         for line in log.splitlines():
             s = line.strip()
-            if any(k in s for k in ('has god', 'hostack', 'put turn data',
+            if any(k in s for k in ('has god', 'hostack', 'put turn data', 'Game Victory:',
                                     'Error', 'error', 'Något gick fel',
                                     'unit2com inconsistency')):
                 print(' ', s[:160])
@@ -881,6 +925,10 @@ def prepare(cfg: dict, attempts: int = 30) -> dict:
                 f'{result["game"]}: the host rejected inconsistent '
                 'commander/unit links ("unit2com inconsistency"); check the '
                 'configured nations and copied reports; not retrying')
+        if over or 'Game Victory:' in log or 'hostack 3' in log:
+            victory = next((s.strip() for s in log.splitlines() if 'Game Victory:' in s),
+                           'hostack 3' if 'hostack 3' in log else 'Game Over!')
+            raise RuntimeError(f'准备回合已提前结束，战斗尚未开始（{victory[:160]}），请检查参战国家和起始省份')
         if 'hostack 1' in log:
             # The host rebuilt the designs from its own state and dropped part
             # of a copied bless; write the source design back into ftherlnd and
@@ -891,8 +939,20 @@ def prepare(cfg: dict, attempts: int = 30) -> dict:
                 if any(actual_research[nation] != levels
                        for nation, levels in expected_research.items()):
                     raise RuntimeError('the preparation turn changed the requested research levels')
+            if swapped:
+                for suffix in ('nation', 'province'):
+                    a, b = 'player_' + suffix, 'enemy_' + suffix
+                    result[a], result[b] = result[b], result[a]
+                tracked = result['tracked']
+                result['tracked'] = {'player': tracked['enemy'], 'enemy': tracked['player']}
+                result['personal'] = {
+                    uid: ('enemy' if side == 'player' else 'player', *data)
+                    for uid, (side, *data) in result['personal'].items()}
             return result
+        status = next((s.strip() for s in log.splitlines() if 'hostack ' in s), '无 hostack')
         if attempt < tries:
+            if progress:
+                progress(f"准备回合未推进 · {status[:90]}")
             print(f'  host did not advance (attempt {attempt}/{tries}); '
                   f'recreating the arena and retrying')
-    raise RuntimeError(f'{result["game"]}: host failed {tries} times')
+    raise RuntimeError(f'准备回合在 {tries} 次建局后仍未推进（{status[:90]}）')

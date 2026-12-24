@@ -15,16 +15,18 @@ HELP = TARGET.with_name("codex-help.js")
 COLS, ROWS, CELL = 20, 24, 64
 
 
-def frame(data, index):
+def frame(data, index, *, max_size=CELL):
     # TCSF v4 uses pixel offsets within a frame, unlike v3 monster sprites.
     signature, count, version = struct.unpack_from(">4sHH", data)
     if (signature, version) != (b"TCSF", 4) or not 0 <= index < count:
         raise ValueError("未知的状态图标格式或编号")
     header = 12 + 12*index
     w, h, start = struct.unpack_from(">BB6xI", data, header)
-    if not (0 < w <= CELL and 0 < h <= CELL):
+    if not (0 < w <= max_size and 0 < h <= max_size):
         raise ValueError(f"状态图标 #{index} 尺寸已变化")
     end = struct.unpack_from(">I", data, header+20)[0] if index+1<count else len(data)
+    if not 12 + count*12 <= start <= end-4 or end > len(data):
+        raise ValueError(f"图标 #{index} 数据范围异常")
     alpha, runs = struct.unpack_from(">HH", data, start)
     if alpha not in (0, 1):
         raise ValueError(f"图标 #{index} 透明度格式异常")

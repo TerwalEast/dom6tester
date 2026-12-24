@@ -25,7 +25,7 @@ def desktop_settings(preferred):
     capture = provider is not None
     return dict(root=str(default_save_root()), engine=default_engine(), output=str(default_output()),
                 preferred=preferred, native_picker=picker, is_default=True,
-                capabilities=dict(picker=picker, combat_capture=capture,
+                capabilities=dict(picker=picker, combat_capture=capture, lldb_check=sys.platform == "darwin",
                                   replay_capture=callable(getattr(provider, "replay_command", None)),
                                   auto_replay=callable(getattr(provider, "auto_replay_command", None)),
                                   capture_hint=host.capture_hint if capture else ""))

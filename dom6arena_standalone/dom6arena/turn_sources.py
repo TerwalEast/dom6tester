@@ -15,13 +15,41 @@ def mod_index(root, engine=None):
     return index
 
 
-def source_mods(raw, root, engine=None):
+def _recorded_mods(raw, root, engine):
     index = mod_index(root, engine)
     names, unknown = arena_mods.save_mod_names(raw, index)
     missing = [name for name in unknown if not arena_mods.arena_managed_mod(name)]
     if missing:
         raise ValueError("找不到存档所需 Mod：" + ", ".join(missing))
-    return [index[name][0] for name in names if not arena_mods.arena_managed_mod(name)]
+    return {name: index[name] for name in names}
+
+
+def _arena_sources(mods):
+    return [paths[0] for name, paths in mods.items() if not arena_mods.arena_managed_mod(name)]
+
+
+def source_mods(raw, root, engine=None):
+    return _arena_sources(_recorded_mods(raw, root, engine))
+
+
+def inspection_mods(raw, root, engine=None):
+    """The displayed flags follow the original mod order, including OneAge.
+
+    Match the recorded folder against installed copies only. Never use a path
+    from a turn file to open a file. Keep the arena's mod choices unchanged.
+    """
+    mods = _recorded_mods(raw, root, engine)
+    roots = {*mod_roots(root, engine), config.RESOURCES_DIR / "mods"}
+    art = []
+    for name, paths in mods.items():
+        try:
+            folder = arena_mods.save_mod_folder(raw, name)
+        except ValueError:
+            art.append(paths[0])
+        else:
+            art.append(next((p for p in paths if ("" if p.parent in roots else p.parent.name) == folder),
+                            paths[0]))
+    return _arena_sources(mods), art
 
 
 def selected_turns(turn, raw, picks):

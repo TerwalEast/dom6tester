@@ -9,10 +9,11 @@ import time
 
 from ..arena import army_writer, battle_reports, builder, commander_io, god_records, map_setup
 from .. import battlelog, config, research, runner, savecrc, scenario, trn_parse
-from .. import battle_details, battlefield, desktop_map, recruitment_cost, tracking
+from .. import battle_costs, battle_details, battlefield, desktop_map, tracking
 from .. import combat_journal, platforms, prebattle_orders, veterans
 from ..platform_paths import engine_file
 from .files import dump, load
+from .progress import TrialProgress
 
 
 EMPTY = 0xFFFFFFFF
@@ -172,10 +173,20 @@ def deploy(save, nation, origin, destination, placeholder, manual=(), pretender=
     active = {squad for uid in leaders for squad in units[uid][2][4] if squad != EMPTY}
     troops = {uid for uid, (_, squad, commander) in units.items() if not commander and squad in active}
     moved = leaders | troops | chosen
-    # Move any mounts linked to selected riders, including report-only mounts.
-    if chosen:
-        moved.update(uid for uid, (offset, _, _) in units.items()
-                     if struct.unpack_from("<i", raw, offset + 81)[0] in chosen)
+    # The host gives mounts and extra crew (e.g. elephant spearmen) their
+    # own records without squad numbers. Follow every deployed rider, including
+    # formed troops and commanders, regardless of record order or selection mode.
+    dependents = {}
+    for uid, (offset, _, _) in units.items():
+        master, = struct.unpack_from("<i", raw, offset + 81)
+        if master > 0:
+            dependents.setdefault(master, []).append(uid)
+    pending = list(moved)
+    while pending:
+        for uid in dependents.get(pending.pop(), ()):
+            if uid not in moved:
+                moved.add(uid)
+                pending.append(uid)
     if not moved:
         raise ValueError("进攻方没有编队可出战")
     if not leaders:
@@ -191,9 +202,10 @@ def deploy(save, nation, origin, destination, placeholder, manual=(), pretender=
 
 
 def read_result(save, log, attacker, defender, province, moved, leader_count, detail_path=None, *,
-                request=None, terrain=None, targets=None):
+                request=None, terrain=None, targets=None, item_names=None, independents=None):
     winner = battlelog.outcome(log, attacker, defender, province)
-    reports = []
+    reports = {}
+    post = {}
     replay = None
     for turn in sorted(save.glob("*.trn")):
         raw = turn.read_bytes()
@@ -202,42 +214,65 @@ def read_result(save, log, attacker, defender, province, moved, leader_count, de
         for report in trn_parse.battle_reports(raw, province):
             if (report["attacker"], report["defender"]) != (attacker, defender):
                 continue
+            view = research.file_nation(raw)
+            if view in reports:
+                raise ValueError(f"国家 {view} 的回放中存在重复战报")
             snapshots = battle_reports.scan_vcr_snapshots(raw, report["vcr"], report["bcd"], attacker)
             actual = {uid for uid, unit in snapshots.items() if unit["province"] == province}
             if actual != moved or sum(report["start_commanders"][attacker].values()) != leader_count:
                 raise ValueError("回放的进攻名单与编队不一致")
+            if 0 in (attacker, defender):
+                neutral = (snapshots if attacker == 0 else
+                           battle_reports.scan_vcr_snapshots(raw, report["vcr"], report["bcd"], 0))
+                roster = {uid: unit["type"] for uid, unit in neutral.items() if unit["province"] == province}
+                expected = ({uid: kind for uid, kind in (independents or {}).items() if uid in moved}
+                            if attacker == 0 else independents)
+                if not expected or roster != expected:
+                    raise ValueError(f"独立势力参战名单不符，预期 {len(expected or {})}，回放 {len(roster)}")
             if request is not None:
                 report["conditions"] = battlefield.at_battle(
                     raw, report["vcr"], province, defender, request["player"]["nation"],
                     request["enemy"]["nation"], request.get("conditions", {}), terrain=terrain)
-            reports.append(report)
+            reports[view] = report
+            post[view] = battle_costs.current_army(raw)
             if replay is None:
                 replay = raw
-    if len(reports) != 2 or any(reports[0][key] != reports[1][key]
-                               for key in ("seed", "start", "end", "start_commanders", "end_commanders")):
-        raise ValueError("双方回放数据不一致")
-    if reports[0].get("conditions") != reports[1].get("conditions"):
+    if not battlelog.matching_reports(reports, attacker, defender):
+        raise ValueError("参战国家的回放缺失或数据不一致")
+    report = next(iter(reports.values()))
+    if any(r.get("conditions") != report.get("conditions") for r in reports.values()):
         raise ValueError("双方回放中的开战省防、人口类型、神域或天平不一致")
-    report = reports[0]
+    if 0 in (attacker, defender):
+        # A later counterattack can occur in the same province. Match the
+        # unique battle by seed and winner, then require its exact VCR views.
+        expected = {"province": province, "seed": report["seed"], "winner": winner}
+        block = combat_journal.replay_block(log, expected)
+        combat_journal.check_host(block.text, expected, attacker, defender)
+    opening = battle_costs.starting_army(replay, report)
+    analysis = (battle_details.analyze(replay, report, log, province, targets=targets)
+                if detail_path is not None else {})
+    retreats = battle_costs.retreat_deaths(analysis)
     sides = {}
     losses = {}
+    costs = {}
     for nation in (attacker, defender):
+        cost = battle_costs.account(report, nation, opening, post.get(nation),
+                                    retreats=retreats, item_names=item_names)
+        rows = cost.pop("rows")
+        costs[nation] = cost
         totals = {}
-        for key, table in (("units", ""), ("commanders", "_commanders")):
-            start, end = (sum(report[f"{phase}{table}"][nation].values()) for phase in ("start", "end"))
-            totals[f"starting_{key}"] = start
-            totals[f"lost_{key}"] = start - end
-        rows = recruitment_cost.casualties(report, nation)
-        totals["gold_loss"] = sum(row["gold_loss"] or 0 for row in rows)
-        totals["unpriced_losses"] = sum(row["lost"] for row in rows if row["lost"] > 0 and row["unit_gold"] is None)
+        for key, group in (("units", rows), ("commanders", [r for r in rows if r["commander"]])):
+            totals[f"starting_{key}"] = sum(r["before"] for r in group)
+            totals[f"lost_{key}"] = sum(r["lost"] for r in group)
+        totals["gold_loss"] = cost["gold"]
+        totals["unpriced_losses"] = cost["unpriced"]
         sides[nation] = totals
         losses[nation] = rows
     extra = {}
     if detail_path is not None:
-        analysis = battle_details.analyze(replay, report, log, province, targets=targets)
         if targets is not None:
             extra["tracking"] = tracking.after(save, targets, analysis, province)
-        battle_details.write(detail_path, {"losses": losses, **analysis})
+        battle_details.write(detail_path, {"losses": losses, "costs": costs, **analysis})
     return {"seed": report["seed"], "winner": winner, "province": province, "sides": sides,
             "conditions": report.get("conditions"), **extra}
 
@@ -262,7 +297,9 @@ def worker(job, attempt):
 
 def _build_trial(request, name, work, run, settings):
     values = arena_parameters(request, name, run.data / "savedgames" / "Source", request["mods"])
-    prepared = builder.prepare(values)
+    progress = TrialProgress(work)
+    prepared = builder.prepare(values, progress=progress)
+    progress("正在核对参战名单、地形和科研")
     save = config.save_dir(name)
     finish_rosters(save, request, prepared, values)
     field = values["arena"]["battlefield"]
@@ -281,9 +318,14 @@ def _build_trial(request, name, work, run, settings):
     result = {"game": name, "research": levels, "mode": request["mode"], "conditions": conditions,
               "player": prepared["player_nation"], "enemy": prepared["enemy_nation"],
               "turn": struct.unpack_from("<I", (save / "ftherlnd").read_bytes(), 14)[0]}
+    if prepared.get("standby_nation"):
+        progress(f"独立势力 {len(prepared['independents'])} 个单位 · 国家 {prepared['standby_nation']} 留在场外")
+        result["standby_nation"] = prepared["standby_nation"]
+        result["research"] = {n: v for n, v in levels.items() if n != prepared["standby_nation"]}
     if request["mode"] == "prebattle":
         # Snapshot only after all roster and province edits. Automatic hosting
         # instead deploys directly in ftherlnd and must not reload idle orders.
+        progress("正在生成战前命令文件")
         prebattle_orders.ensure_prebattle(save, result)
     else:
         side = request["attacker"]
@@ -294,20 +336,27 @@ def _build_trial(request, name, work, run, settings):
                                            prepared["manual_units"][attacker], prepared["present_gods"][attacker])
         targets = tracking.before(save, prepared) if request.get("tracks") else None
         capture = platforms.require_capture() if request.get("capture") is True else None
+        progress(f"正在结算战斗 · {attacker} 进攻 {defender} · 省份 {province} · 出战 {len(moved)}")
         started = time.perf_counter()
         log, _ = runner.host_turn(name, mods=prepared["mods"], capture=capture)
         result["host_seconds"] = round(time.perf_counter() - started, 3)
-        if "hostack 1" not in log or research.read_levels(save) != levels:
-            raise ValueError("战斗结算失败或科研发生变化")
+        if "hostack 1" not in log:
+            status = next((s.strip() for s in log.splitlines()
+                           if "Game Victory:" in s or "hostack " in s), "无 hostack")
+            raise ValueError(f"战斗结算失败（{status[:120]}）")
+        if research.read_levels(save) != levels:
+            raise ValueError("战斗结算后科研等级发生变化")
         hosted_turn = struct.unpack_from("<I", (save / "ftherlnd").read_bytes(), 14)[0]
         if hosted_turn != result["turn"] + 1:
             raise ValueError("自动战斗没有推进到下一回合")
+        progress("正在校验引擎日志和独立势力名单" if 0 in (attacker, defender) else "正在校验双方回放")
         result.update(read_result(save, log, attacker, defender, province, moved, leader_count,
-                                  work / "battle.json.gz", request=request, terrain=terrain, targets=targets))
+                                  work / "battle.json.gz", request=request, terrain=terrain, targets=targets,
+                                  item_names=prepared.get("item_names"), independents=prepared.get("independents")))
         result.update(turn=hosted_turn, held=held)
         if capture is not None:
             result["combat"] = combat_journal.finish(
                 capture, run.cwd, work / "combat.json.gz", log, result, attacker, defender)
         (work / "host.log.gz").write_bytes(gzip.compress(log.encode(), compresslevel=5))
-    (save / "lastnation").write_bytes(struct.pack("<I", prepared["player_nation"]))
+    (save / "lastnation").write_bytes(struct.pack("<I", prepared["player_nation"] or prepared["enemy_nation"]))
     dump(work / "result.json", result)

@@ -26,10 +26,50 @@ class TerrainTests(unittest.TestCase):
         self.xy = struct.pack("<HH", 140, 101)
         self.anchor = desktop_map.TerrainAnchor(self.xy, scenario.MOUNTAINS)
 
-    def record(self, active, extra=0):
-        record = province()[:-120] + province()[-120:-38]
-        return (record + bytes(extra) + struct.pack("<QQ", active, self.anchor.mask | scenario.NOSTART)
+    def record(self, active, extra=0, *, number=5, fort=0, holder=88):
+        record = bytearray(province(number))
+        struct.pack_into("<H", record, len(record)-120+36, holder)
+        record[-120+43] = fort
+        return (bytes(record[:-38]) + bytes(extra) + struct.pack("<QQ", active, self.anchor.mask | scenario.NOSTART)
                 + self.xy + bytes(100))
+
+    def test_fort_types_share_four_map_frames_and_keep_their_own_holder(self):
+        frames = {14: (1, 5, 11, 15, 20, 26, 27, 28), 15: (2, 6, 10, 12, 16, 21),
+                  16: (3, 7, 9, 13, 17, 22, 24, 29, 30, 31), 17: (4, 8, 14, 18, 19, 23, 25)}
+        for frame, kinds in frames.items():
+            for kind in kinds:
+                with self.subTest(kind=kind):
+                    data = self.record(scenario.CAVE, 18, fort=kind, holder=12)
+                    record = inspection.land_info(data, [5], {5: self.anchor})["5"]
+                    self.assertEqual(record["owner"], 88)
+                    self.assertEqual(record["field"]["pd"], 12)
+                    fort = record["fort"]
+                    self.assertEqual((fort["id"], fort["frame"], fort["owner"]), (kind, frame, 12))
+                    self.assertTrue(fort["name"])
+        for unknown in (0, 65535):
+            record = battlefield.current_land(self.record(0, fort=3, holder=unknown), 5, (), self.anchor)
+            self.assertIsNone(record["fort"]["owner"])
+
+    def test_forts_require_visible_current_land_and_a_confirmed_map_position(self):
+        past = replay(self.record(0, fort=4))
+        current = self.record(0, fort=1)
+        self.assertEqual(inspection.land_info(past + current, [5], {5: self.anchor})["5"]["fort"]["id"], 1)
+        self.assertNotIn("fort", inspection.land_info(current, [5])["5"])
+        for raw in (self.record(0), self.record(0, fort=255),
+                    self.record(desktop_map.UNKNOWN | scenario.SEA, fort=2),
+                    self.record(desktop_map.CAVE_WALL, fort=3)):
+            self.assertNotIn("fort", inspection.land_info(past + raw, [5], {5: self.anchor})["5"])
+        self.anchor = desktop_map.TerrainAnchor(self.xy, desktop_map.CAVE_WALL)
+        self.assertNotIn("fort", battlefield.current_land(self.record(0, fort=2), 5, (), self.anchor))
+
+    def test_province_79_ignores_false_header_at_a_name_terminator(self):
+        # A string terminator followed by three zeroes also looks like ID 79.
+        # Both apparent headers are within the coordinate search window.
+        false_header = province(79, owner=70, name=b"\x01")
+        data = false_header + self.record(scenario.MOUNTAINS, number=79, fort=16)
+        record = inspection.land_info(data, [79], {79: self.anchor})["79"]
+        self.assertEqual(record["owner"], 88)
+        self.assertEqual(record["fort"]["name"], "巨人堡垒")
 
     def test_replay_and_current_masks_are_separate(self):
         forest = self.record(scenario.FOREST | scenario.MOUNTAINS | scenario.SMALL_PROVINCE, 18)
@@ -56,6 +96,23 @@ class TerrainTests(unittest.TestCase):
             anchors = desktop_map.terrain_anchors(image, text, 271)
             self.assertEqual(anchors[271], self.anchor)
             self.assertEqual(anchors[272].mask, scenario.CAVE)
+
+    def test_fog_is_neither_plains_nor_a_battlefield(self):
+        for mask in (desktop_map.UNKNOWN, desktop_map.UNKNOWN | scenario.SEA):
+            raw = self.record(mask)
+            record = inspection.land_info(raw, [5], {5: self.anchor})["5"]
+            self.assertTrue(record["hidden"])
+            self.assertIsNone(record["terrain"])
+            self.assertIsNone(record["owner"])
+            self.assertIsNone(record["field"])
+            self.assertEqual(desktop_map.terrain_types(mask), ["unknown"])
+            self.assertIsNone(desktop_map.terrain_key(mask))
+            broken_name = raw[:4] + bytes([1 ^ 79]) + raw[5:]
+            self.assertTrue(inspection.land_info(broken_name, [5], {5: self.anchor})["5"]["hidden"])
+        raw = self.record(0)
+        self.assertEqual(inspection.land_info(raw, [5], {5: self.anchor})["5"]["terrain"], "plains")
+        with self.assertRaises(ValueError):
+            desktop_map.battle_mask("unknown")
 
     def test_preserve_combinations_and_reject_unrelated_flags(self):
         for key, mask in (("plains", 0), ("plains+freshwater", 8), ("deep", 2052),

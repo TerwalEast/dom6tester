@@ -8,6 +8,7 @@ import os
 import signal
 import subprocess
 import time
+import tempfile
 from pathlib import Path
 import sys
 
@@ -34,6 +35,57 @@ def verify(engine):
         raise ValueError("详细战斗日志只支持已验证的 Mac 版 6.40，请关闭采集或切换游戏程序")
 
 
+def _check_launch(folder):
+    """Run our own tiny executable. Neither the game nor a save is launched."""
+    binary, log = folder / "probe", folder / "debugserver.log"
+    run = dict(cwd=folder, text=True, capture_output=True, timeout=20, errors="replace")
+    code = '#include <stdio.h>\nint main(void) { puts("dom6-probe-ok"); return 0; }\n'
+    build = subprocess.run(["/usr/bin/cc", "-x", "c", "-o", str(binary), "-"], input=code, **run)
+    if build.returncode:
+        return "compiler", "无法编译自检程序，请检查 Xcode 命令行工具"
+    normal = subprocess.run([str(binary)], **run)
+    if normal.returncode or normal.stdout.strip() != "dom6-probe-ok":
+        return "execution", "普通启动测试程序失败，尚未测试调试权限"
+    env = dict(os.environ, LLDB_DEBUGSERVER_LOG_FILE=str(log), LLDB_DEBUGSERVER_LOG_FLAGS="0xffffffff")
+    test = subprocess.run([str(DEBUGGER), "--no-lldbinit", "-b",
+                           "-o", "settings set target.disable-aslr false",
+                           "-o", "process launch --stop-at-entry", "-o", "continue", "--", str(binary)],
+                          env=env, **run)
+    if not test.returncode and "dom6-probe-ok" in test.stdout:
+        return "passed", "LLDB 已成功调试独立测试程序"
+    evidence = test.stderr + test.stdout
+    if log.is_file():
+        evidence += log.read_text(errors="replace")
+    if any("task_for_pid" in line and "failed" in line for line in evidence.splitlines()):
+        return "task_port", ("普通启动成功，debugserver 无法取得测试进程的调试端口（task_for_pid 失败）。"
+                             "请在 Mac 的终端中启动 tester 复查，若仍失败，请检查系统的开发者工具授权")
+    return "launch", "普通启动成功，LLDB 启动调试失败，未确认具体原因"
+
+
+def diagnose(engine):
+    from ..platform_paths import engine_file
+    if not available():
+        return dict(ok=False, stage="tools", message="未找到 macOS LLDB，请检查 Xcode 命令行工具。")
+    compatible = False
+    if engine:
+        try:
+            verify(engine_file(engine))
+            compatible, build = True, "游戏版本校验通过"
+        except (ValueError, OSError) as error:
+            build = str(error)
+    else:
+        build = "未选择游戏程序，跳过版本校验"
+    try:
+        with tempfile.TemporaryDirectory(prefix="dom6-lldb-check-") as folder:
+            stage, message = _check_launch(Path(folder))
+    except subprocess.TimeoutExpired:
+        stage, message = "timeout", "LLDB 自检超时，请检查是否有系统授权提示"
+    except OSError as error:
+        stage, message = "tools", f"无法运行自检工具（{error.strerror}）"
+    return dict(ok=compatible and stage == "passed", stage=stage, compatible=compatible,
+                message=f"{message}。{build}。")
+
+
 def host_command(args):
     verify(args[0])
     if len(args) < 3 or args[1] != "-g" or "--nosteam" not in args:
@@ -46,8 +98,8 @@ def replay_command(engine, game):
     return _viewer(engine, game)
 
 
-def auto_replay_command(engine, game, nation, seed):
-    return _viewer(engine, game, (int(nation), int(seed)))
+def auto_replay_command(engine, game, nation, seed, *, input_fd=None):
+    return _viewer(engine, game, (int(nation), int(seed), input_fd))
 
 
 def _viewer(engine, game, controls=None):
@@ -94,9 +146,10 @@ def _launch(args, *, viewer=False, controls=None):
                   "-o", "script combat_probe.viewer_pid(lldb.debugger.GetSelectedTarget())"]
         if controls:
             module = json.dumps(str(PROBE.with_name("replay_controls.py")), ensure_ascii=False)
-            nation, seed = controls
+            nation, seed, input_fd = controls
+            extra = "" if input_fd is None else f", input_fd={int(input_fd)}"
             launch += ["-o", "command script import " + module,
-                       "-o", f"script replay_controls.arm(lldb.debugger.GetSelectedTarget(), {nation}, {seed})"]
+                       "-o", f"script replay_controls.arm(lldb.debugger.GetSelectedTarget(), {nation}, {seed}{extra})"]
         launch += ["-o", "continue"]
     return [str(DEBUGGER), "--no-lldbinit", "-b",
             "-O", "settings set target.preload-symbols false",

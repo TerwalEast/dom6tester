@@ -11,7 +11,7 @@ from .jobs.files import emit, load
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("inspect", "preview", "run", "worker", "open", "plan", "series", "recapture"))
+    parser.add_argument("action", choices=("inspect", "turn-trace", "preview", "run", "worker", "open", "plan", "series", "recapture"))
     parser.add_argument("path", type=Path)
     parser.add_argument("other", nargs="?")
     parser.add_argument("--engine", type=Path)
@@ -21,22 +21,36 @@ def main():
         with contextlib.redirect_stdout(sys.stderr):
             result = inspect(args.path, args.engine)
         emit(**result)
+    elif args.action == "turn-trace":
+        from .jobs.turn_trace import run
+        install_worker_cleanup()
+        with contextlib.redirect_stdout(sys.stderr):
+            result = run(args.path, json.load(sys.stdin), args.engine)
+        emit(**result)
     elif args.action == "preview":
         from .deployment import preview
         with contextlib.redirect_stdout(sys.stderr):
             result = preview(args.path, json.load(sys.stdin), args.engine)
         emit(**result)
-    elif args.action == "run":
-        from .jobs.batch import run
-        run(args.path, Path(args.other).resolve())
+    elif args.action in ("run", "series"):
+        from .jobs.batch import run, series
+        from .jobs.progress import BatchFailed, brief
+        try:
+            output = Path(args.other).resolve()
+            if args.action == "run":
+                run(args.path, output)
+            else:
+                series(json.loads(load(args.path)), output)
+        except BatchFailed:
+            sys.exit(1)  # The scheduler sent the diagnostic before stopping.
+        except (ValueError, OSError, RuntimeError, KeyError) as exc:
+            emit(error=brief(exc), message=f"无法启动测试 · {brief(exc)}", failed=True)
+            sys.exit(1)
     elif args.action == "plan":
         from .jobs.batch import save_plan
         with contextlib.redirect_stdout(sys.stderr):
             result = save_plan(json.load(sys.stdin), args.path)
         emit(**result)
-    elif args.action == "series":
-        from .jobs.batch import series
-        series(json.loads(load(args.path)), Path(args.other).resolve())
     elif args.action == "recapture":
         from .jobs.recapture import recapture
         install_worker_cleanup()

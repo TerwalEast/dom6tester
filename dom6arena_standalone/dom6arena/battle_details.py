@@ -108,10 +108,13 @@ def explicit_ref(line):
     return None, None
 
 
-def cause_at(lines, index, first_line, name, unit_type, aftermath):
+def cause_at(lines, index, first_line, name, unit_type, aftermath, uid):
     if index:
         prior = lines[index - 1].strip()
-        if aftermath and prior.startswith("killing fleeing mindless unit: " + name + " (unr "):
+        # Soldiers can die immediately after a failed retreat destination.
+        # Match the ID as well as the type since dozens may share a name.
+        if aftermath and (prior.startswith(f"killing fleeing mindless unit: {name} (unr {uid},")
+                          or (prior.startswith(f"flee: unit {name} (unr {uid},") and ", dest " in prior)):
             return combat.Cause("retreat_loss", None, first_line + index - 1, prior, "explicit")
         if not aftermath and (damage := DAMAGE.match(prior)) and damage[3] == name and int(damage[2]) > 0:
             if damage[1] in ESTIMATED_HIT:
@@ -180,9 +183,11 @@ def analyze(raw, report, log, province, *, targets=None):
                 continue
             unit = participants.identify(uid, name, hp)
             link(unit, index, kind if kind != "death" or hp <= 0 else "effect")
+            if place == -9 and hp > 0 and line.startswith(("expirebattleenches ", "broken unit: ")):
+                participants.rows[unit]["escaped"] = True
             if kind == "death" and hp <= 0:
                 row = participants.rows[unit]
-                source = cause_at(lines, index, first, name, row["type"], aftermath)
+                source = cause_at(lines, index, first, name, row["type"], aftermath, uid)
                 if reason := re.search(r"\) died from (.+)$", line[ref.end():]):
                     source = combat.Cause("explicit", reason[1], first + index, line, "explicit")
                 if row["death"] is None or source.cause == "explicit":

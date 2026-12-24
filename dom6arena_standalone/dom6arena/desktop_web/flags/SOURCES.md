@@ -1,5 +1,5 @@
 # 国家旗帜
 
-这些 PNG 是从 Illwinter Game Design 的 Dominions 6 官方手册第 241–242 页国家索引中导出的原版小旗帜。文件名使用 Dom6Tester 自带国家数据库中的国家编号。 [Illwinter 官方手册](https://www.illwinter.com/dom6/dom6manual.pdf#page=241)
+战役地图优先读取所选游戏目录中的 `data/flag.trs` 和游戏程序里的国家配色。测试机将旗杆、旗面、镶边和各国徽饰组合后显示，按当前回合的模组加载顺序应用 `#color` 和 `#secondarycolor`。这些素材在本机内存中处理，不写入存档。
 
-该索引有 102 面旗帜。晚期 Machaka、Žemaitija 和 Oceania 未列在该版索引中，这些国家在地图上仍使用归属色。
+此目录的 102 面 PNG 来自 Illwinter Game Design 的 [Dominions 6 官方手册第 241–242 页国家索引](https://www.illwinter.com/dom6/dom6manual.pdf#page=241)，文件名使用 Dom6Tester 国家数据库中的编号。地图无法读取本机旗帜时使用这些手册图标。手册没有对应图标时使用带国家编号的替代旗。晚期 Žemaitija 的旗帜可从支持该国的本机游戏读取。

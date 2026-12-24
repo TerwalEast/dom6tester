@@ -203,11 +203,14 @@ def preview(turn, query, engine=None):
                     commands[path] = (orders, army_sources.order_squads(orders), digest)
                 orders, current_squads, digest = commands[path]
                 god = army_sources.current_god(raw, nation)
+                design = god_records.design_for_or_none(raw, nation) if god else None
                 for r in army_sources.own_candidates(raw, province, nation):
                     states.append(veterans.read(raw, r["pos"] + 4))
                     identities.append((r["type"], r["uid"]))
                     squad = current_squads.get(r["uid"], struct.unpack_from("<I", raw, r["pos"] + 32)[0])
-                    records.append((r["type"], commander_io.source_com(orders, raw, r["uid"]), squad))
+                    name = design["god"] if design and god == r["uid"] else ""
+                    com = commander_io.source_com(orders, raw, r["uid"], god_name=name)
+                    records.append((r["type"], com, squad))
             elif pick["kind"] == "battle":
                 entry = {**pick, "timing": pick["phase"]}
                 entry.pop("selection", None)
@@ -240,7 +243,8 @@ def preview(turn, query, engine=None):
                 chassis = gamedata.pretenders().get(nation, set())
                 gods = {i for i, (kind, _) in enumerate(identities) if kind in chassis}
             if gods:
-                design = god_records.design_for_or_none(raw, nation)
+                if pick["kind"] != "own":
+                    design = god_records.design_for_or_none(raw, nation)
                 for i in gods:
                     kind, com, squad = records[i]
                     if com and design and design["god"]:

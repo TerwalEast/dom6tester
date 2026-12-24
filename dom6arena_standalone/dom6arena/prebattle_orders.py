@@ -122,7 +122,9 @@ def ensure_prebattle(folder: Path, row: dict):
     world = (folder / "ftherlnd").read_bytes()
     if len(world) < 38 or _u32(world, 14) != row["turn"]:
         raise ValueError("原档回合已经改变，请选择另一份战前存档")
-    needed = {row["player"], row["enemy"]}
+    needed = {row["player"], row["enemy"]} - {0}
+    if row.get("standby_nation"):
+        needed.add(row["standby_nation"])
     pending = {}
     for path in sorted(folder.glob("*.trn")):
         target = path.with_suffix(".2h")

@@ -52,7 +52,10 @@ window.CombatReview = (() => {
         u.label+=" · 推";
       }
     }
-    for (const d of data.deaths) unit(d.uid).death = d;
+    for (const d of data.deaths) {
+      const u = unit(d.uid);
+      if (u.row?.outcome !== "逃跑") u.death = d;
+    }
     for (const e of data.events) {
       if (s.reused.has(e.a)) e.a = -1;
       if (s.reused.has(e.b)) e.b = -1;

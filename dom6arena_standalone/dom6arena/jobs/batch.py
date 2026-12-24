@@ -15,6 +15,7 @@ from .. import platforms
 from ..desktop_jobs import run_worker
 from .files import dump, emit, load, manifest, portable_settings
 from .staging import stage_request
+from .progress import batch_log, brief, read_stages
 
 
 def publish(job, row, compress=False):
@@ -72,6 +73,7 @@ def series(payload, output):
         battlefield.validate(settings.get("conditions", {}))
     series_id = None
     for i, (parent, request, hashes, source) in enumerate(plans, 1):
+        started = time.monotonic()
         job = Path(tempfile.mkdtemp(prefix="Arena" + time.strftime("%y%m%d") + "_", dir=output))
         series_id = series_id or job.name
         notes = chronicle.notes_for(parent)
@@ -92,17 +94,31 @@ def series(payload, output):
             shutil.copytree(parent / name, job / name)
         dump(job / "request.json", portable_settings(req))
         chronicle.write_notes(job, {"title": label, "tags": notes["tags"], "notes": notes["notes"]})
-        trials(job, req, hashes, source)
+        trials(job, req, hashes, source, started=started)
 
 
 def run(request_path, output):
+    started = time.monotonic()
     req = json.loads(load(request_path))
     job, hashes, source = stage_request(req, output)
-    trials(job, req, hashes, source)
+    trials(job, req, hashes, source, started=started)
 
 
-def trials(job, req, digests, source):
-    count = 1 if req["mode"] == "prebattle" else int(req["count"])
+def trials(job, req, digests, source, *, started=None):
+    started = time.monotonic() if started is None else started
+    with batch_log(job, started) as report:
+        count = 1 if req["mode"] == "prebattle" else int(req["count"])
+        report(f"存档快照已就绪 · 耗时 {time.monotonic() - started:.2f} 秒",
+               detail=f"{job.name} · {source} · 第 {req.get('source_turn', '?')} 回合 · {req['turn_name']}")
+        attacker = req["attacker"]
+        defender = "enemy" if attacker == "player" else "player"
+        mods = ", ".join(Path(m).name for m in req.get("mods", ())) or "无"
+        report(f"正在准备 {count} 场 · 并行 {min(4, count)} 场",
+               detail=f"{req[attacker]['nation']} 进攻 {req[defender]['nation']} · {req['terrain']} · Mod {mods}")
+        _schedule(job, req, digests, source, count, report)
+
+
+def _schedule(job, req, digests, source, count, report):
     rows = []
     failures = []
     seeds = set()
@@ -113,9 +129,16 @@ def trials(job, req, digests, source):
         with path.open("wb") as handle:
             status = run_worker(job, number, handle)
         if status:
-            raise RuntimeError("\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-9:]) or f"测试进程退出 {status}")
+            # Only the last exception line belongs in the live UI. Preserve
+            # the full traceback, including chained causes, in attempt-N.log.
+            with path.open("rb") as handle:
+                handle.seek(max(0, path.stat().st_size - 8192))
+                tail = handle.read().decode("utf-8", errors="replace").strip()
+            raise RuntimeError(brief(tail) if tail else f"测试进程退出 {status}")
         return json.loads(load(job / "work" / f"{job.name}_{number:03d}" / "result.json"))
 
+    stages = {}
+    last_update = time.monotonic()
     limit = min(4, count)
     with ThreadPoolExecutor(max_workers=limit) as pool:
         pending = {}
@@ -124,7 +147,17 @@ def trials(job, req, digests, source):
             while len(pending) < min(limit, count - len(rows)):
                 attempt += 1
                 pending[pool.submit(trial, attempt)] = attempt
-            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            done, _ = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
+            for number in pending.values():
+                offset, lines = read_stages(job, number, stages.get(number, 0))
+                stages[number] = offset
+                for line in lines:
+                    report(f"试跑 {number} · {line}")
+                    last_update = time.monotonic()
+            if not done and time.monotonic() - last_update >= 10:
+                active = "、".join(map(str, pending.values()))
+                report(f"正在等待试跑 {active} · 已通过 {len(rows)} / {count} 场")
+                last_update = time.monotonic()
             for work in done:
                 number = pending.pop(work)
                 try:
@@ -138,14 +171,18 @@ def trials(job, req, digests, source):
                         signature = composition
                         seeds.add(row["seed"])
                 except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
-                    failures.append({"attempt": number, "error": str(error)})
-                    emit(message=f"试跑 {number} 校验失败，准备补跑", error=str(error))
-                    reason = str(error)
+                    reason = "测试进程超过 300 秒" if isinstance(error, subprocess.TimeoutExpired) else brief(error)
+                    failures.append({"attempt": number, "error": reason})
+                    # The builder handles its own recoverable host failures.
+                    # Do not repeat an exhausted setup or an early victory.
                     retryable = any(marker in reason for marker in
-                                    ("unit2com inconsistency", "was not reached by the com chain",
-                                     "种子重复", "起始阵容", "host failed", "名单与编队"))
-                    if not retryable or len(failures) >= 12:
-                        raise RuntimeError(f"生成失败，详见 {job}：\n{error}") from error
+                                    ("was not reached by the com chain", "种子重复", "起始阵容", "名单与编队"))
+                    detail = f"试跑 {number} 失败 · {reason} · attempt-{number:03d}.log"
+                    if not retryable:
+                        raise RuntimeError(detail) from error
+                    if len(failures) >= 12:
+                        raise RuntimeError(f"已达到补跑上限 · {detail}") from error
+                    report(f"准备补跑（{len(failures)}/12）· {detail}", retry=True)
                     continue
                 publish(job, row, req["mode"] == "auto" and req.get("compress") is True)
                 row["attempt"] = number
@@ -167,5 +204,10 @@ def trials(job, req, digests, source):
                     }
                 dump(job / "batch_results.json",
                      manifest(req, digests, {source: ordered}, summary=summary, failures=failures))
-                emit(message=f"已通过 {len(rows)} / {count} 场", result=row, summary=summary)
-    emit(message="已完成", done=True, job=str(job))
+                detail = f"试跑 {number}"
+                if "seed" in row:
+                    sizes = [row["sides"][str(row[key])]["starting_units"] for key in ("player", "enemy")]
+                    detail += (f" · 种子 {row['seed']} · 我方 {sizes[0]} / 敌方 {sizes[1]}"
+                               f" · 胜方 {row['winner']} · 结算 {row.get('host_seconds', '?')} 秒")
+                report(f"已通过 {len(rows)} / {count} 场", detail=detail, result=row, summary=summary)
+    report(f"已完成 {len(rows)} 场 · 补跑 {len(failures)} 次", done=True, job=str(job))

@@ -195,6 +195,35 @@ class RosterTests(unittest.TestCase):
         self.assertEqual(roster.with_mounts(specs, {42}), [specs[0], specs[2]])
         self.assertEqual(roster.with_mounts(specs, {17}), [specs[1]])
 
+    def test_auto_deploy_moves_all_riders_mounts_and_passengers(self):
+        # An elephant carries several units without squad numbers. Linked units
+        # can precede their rider in the table. A reserve rider must stay put.
+        raw = bytearray(5000)
+        links = {1: 6, 2: 4, 3: 4, 5: 4, 6: 4, 8: 7, 10: 9}
+        for uid in range(1, 11):
+            pos = (uid - 1) * 173
+            struct.pack_into("<I", raw, pos + 28, 30 if uid == 4 else trial.EMPTY)
+            struct.pack_into("<HH", raw, pos + 36, 4, 4)
+            struct.pack_into("<H", raw, pos + 64, 88)
+            struct.pack_into("<i", raw, pos + 81, links.get(uid, -2))
+
+        def find_com(data, base, stride, count, uid):
+            if uid == 9:
+                return uid, 0, 2000, "", [30], b""
+
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(god_records, "ftherlnd_unit_table", return_value=(0, 173, 10)), \
+                patch.object(army_writer, "find_com", side_effect=find_com):
+            save = Path(folder)
+            world = save / "ftherlnd"
+            world.write_bytes(raw)
+            moved, leaders, held = trial.deploy(save, 88, 4, 3, None)
+            self.assertEqual((moved, leaders, held), ({1, 2, 3, 4, 5, 6, 9, 10}, 1, 2))
+            deployed = world.read_bytes()
+            for uid in range(1, 11):
+                self.assertEqual(struct.unpack_from("<HH", deployed, (uid - 1) * 173 + 36),
+                                 (3 if uid in moved else 4, 4))
+
     def test_manual_reinforcements_do_not_enable_other_unassigned_units(self):
         # One default squad, a manually chosen mage and rider with its mount,
         # an unchosen standalone commander, a loose troop, and a placeholder.

@@ -345,6 +345,12 @@ const openArchive = (() => {
     }
     const actions=node("div","bar volume-actions");
     actions.append(button("编辑档案",()=>edit(item)));
+    if (item.run_log) {
+      const log = element("a", "下载运行日志");
+      log.href = endpoint("batch-log", {output,entry:item.id});
+      log.download = item.id + "-batch.log";
+      actions.append(log);
+    }
     if (item.kind==="prebattle") {
       const preview=openGame(item,item.rows[0]);
       if (!preview.disabled) {
@@ -850,6 +856,7 @@ const openArchive = (() => {
     const groups=[], data={output,entries:set.map(e=>e.id),count,engine,compress:id("pack-replays").checked,
       capture:capabilities.combat_capture && id("capture-series").checked};
     const progress=id("series-progress");
+    const log=new RunLog(id("export-series-log"));
     let complete=0, error="", failed=false;
     busy=running=true;
     cancelRequested=false;
@@ -858,23 +865,30 @@ const openArchive = (() => {
     progress.value=0;
     controls();
     try {
+      log.record({message:"正在校验所有方案的存档快照…"});
       message("正在校验所有方案的存档快照…");
       seriesTask=await TestTask.start("series",data);
       id("stop-series").disabled=false;
       for await (const events of seriesTask.updates()) {
         for (const event of events) {
+          log.record(event);
           if (event.group) groups.push(event.entry);
           if (event.result) progress.value=++complete;
           if (event.error || event.line) error=event.error || event.line;
           if (event.exit) failed=true;
         }
-        message("第 "+Math.max(1,groups.length)+" / "+set.length+" 组　已完成 "+complete+" / "+progress.max+" 场");
+        const stage=events.at(-1)?.message;
+        if (events.length) message("第 "+Math.max(1,groups.length)+" / "+set.length+" 组　已完成 "+complete+" / "+progress.max+" 场"+(stage ? " · "+stage : ""));
       }
       id("shelf-filter").value=id("shelf-search").value="";
       await reload(groups.at(-1),groups);
       message(cancelRequested ? "已停止，保留 "+complete+" 场" :
         failed ? error || "结算失败，请检查配置" : "已完成 "+set.length+" 组，共 "+complete+" 场",failed && !cancelRequested);
+    } catch(e) {
+      if (!log.finished) log.record({error:e.message,failed:true});
+      throw e;
     } finally {
+      log.stop();
       seriesTask=null;
       busy=running=false;
       controls();

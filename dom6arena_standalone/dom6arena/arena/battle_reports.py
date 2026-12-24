@@ -648,13 +648,13 @@ def scan_vcr_snapshots(raw: bytes, vcr_start: int, bcd_start: int,
     """
     out: dict[int, dict] = {}
     seg = raw[vcr_start:bcd_start]
-    if len(seg) < 173:
-        return out
-    pos = 0
-    while pos + 173 <= len(seg):
+    offsets = trn_parse.replay_unit_offsets(seg, 0, len(seg))
+    if offsets is None:
+        # Older or partial reports can lack the packed-vector marker.
+        offsets = range(len(seg) - trn_parse.TRN_STRIDE + 1)
+    for pos in offsets:
         uid = struct.unpack_from('<I', seg, pos)[0]
         if not (1 <= uid < 10_000_000):
-            pos += 1
             continue
         sq = struct.unpack_from('<I', seg, pos + 28)[0]
         typ = struct.unpack_from('<H', seg, pos + 32)[0]
@@ -668,7 +668,6 @@ def scan_vcr_snapshots(raw: bytes, vcr_start: int, bcd_start: int,
                         'hp': struct.unpack_from('<H', seg, pos + 34)[0],
                         'master': struct.unpack_from('<i', seg, pos + 81)[0],
                         'rider': 1 if (seg[pos + 25] & 0x80) else 0}
-        pos += 1
     return out
 
 

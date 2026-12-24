@@ -103,6 +103,8 @@ def after(save, targets, analysis, province):
         state = outcome(row, raw, table, province)
         data = dict(id=row["id"], uid=row["uid"], type_id=row["type_id"],
                     type=row.get("type"), name=row["name"], state=state)
+        if row.get("escaped"):
+            data["escaped"] = True
         if state in ("dead", "lost"):
             data["gold"] = recruitment_cost.gold_price(row["type_id"], row["commander"])[0]
             if state == "dead":

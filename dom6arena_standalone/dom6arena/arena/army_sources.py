@@ -169,6 +169,13 @@ def _estimate_scout_counts(entries: list[list], total: int | None) -> None:
         budget -= entry[1]
 
 
+def estimated_scout_units(report: trn_parse.ScoutReport) -> list[list]:
+    """Estimate just the named types, preserving the report's original counts."""
+    entries = [list(pair) for pair in report.units]
+    _estimate_scout_counts(entries, report.total)
+    return entries
+
+
 def _visible_enemy_units(raw: bytes, province: int,
                          nation: int | None) -> tuple[list[dict], int]:
     """Enemy units standing in ``province``, read from our own .trn.
@@ -272,9 +279,7 @@ def scout_candidates(raw, province, nation):
     visible, _ = _visible_enemy_units(raw, province, nation)
     if visible and (report.total is None or len(visible) >= report.total * 0.9):
         return [(s['type'], s['src_uid']) for s in visible if s['master'] <= 0]
-    entries = [list(pair) for pair in report.units]
-    if entries:
-        _estimate_scout_counts(entries, report.total)
+    entries = estimated_scout_units(report)
     return [(kind, None) for kind, count in entries for _ in range(count)]
 
 
@@ -390,6 +395,7 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
                if p.get('kind') == 'own'}
     if current:
         god_uid = current_god(raw, enemy_nation)
+        design = god_records.design_for_or_none(raw, enemy_nation) if god_uid else None
         squads = order_squads(orders)
     manual_picks = {p['province']: p for p in enemy_cfg['picks'] or []
                     if p.get('selection') is not None}
@@ -443,7 +449,9 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
                 if report_records is not None:
                     report_records.append(dict(row, comp_index=len(army), current=True,
                                                pretender=uid == god_uid, report_squad=squads.get(uid),
-                                               com=commander_io.source_com(orders, raw, uid)))
+                                               com=commander_io.source_com(
+                                                   orders, raw, uid,
+                                                   god_name=design['god'] if design and uid == god_uid else '')))
                 army.append(spec)
             continue
         scout_raw = enemy_cfg.get('_scout_raw', raw)

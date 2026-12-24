@@ -227,6 +227,7 @@ def describe(output, entry, with_rows=False):
         item[side] = {"nation": spec["nation"], "research": spec.get("research", {}), "actual": actual,
                       "picks": spec["picks"], "inherit": spec.get("inherit")}
     if with_rows:
+        item["run_log"] = not plan and checked(job, "batch.log").is_file()
         for row in rows:
             name = row["game"]
             row["packed"] = compressed_replay(job, name).is_file()

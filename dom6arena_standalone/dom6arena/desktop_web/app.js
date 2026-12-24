@@ -3,8 +3,7 @@
 const id = name => document.getElementById(name);
 const canvas = id("map");
 const context = canvas.getContext("2d");
-const image = document.createElement("canvas");
-const imageContext = image.getContext("2d");
+const paletteContext = document.createElement("canvas").getContext("2d");
 const schools = { conj: "召唤", alt: "变化", evo: "塑能", cons: "构造", enc: "附魔", thau: "奇术", blood: "血系" };
 const countryPalette = ["#bb5843","#54799d","#cc9849","#3a8982","#896593","#b76e39",
   "#8c994a","#b07a94","#5768a3","#a6486a","#83723b","#6babb9","#996350","#aa679f",
@@ -27,6 +26,7 @@ let flagNations = new Set();
 const flagImages = new Map();
 let turnLoad = 0, planeLoad = 0;
 let view = { x: 0, y: 0, scale: 1 };
+let projection = null;
 let pointer = null;
 let activeBattle = null, eventOffset = 0, timelineLoad = 0;
 const pathKeys = ["root", "engine", "output"];
@@ -46,7 +46,8 @@ function status(text) {
   id("status").textContent = text;
 }
 
-function showEmpty(text) {
+function showEmpty(text, caption = "", busy = false) {
+  NightSky.reset(caption,busy);
   id("empty").textContent = text;
   id("empty").hidden = false;
 }
@@ -466,14 +467,15 @@ function zoomAt(x, y, factor) {
 for (const [key,factor] of [["zoom-in",1.35],["zoom-out",1/1.35]]) {
   on(id(key),"click",() => zoomAt(canvas.clientWidth/2,canvas.clientHeight/2,factor));
 }
-function markProvince() {
+function markProvince(diameter,shift=0) {
   const ring = id("focus-ring");
   const anchor = plane && province != null && plane.anchors[province-plane.first];
   if (!anchor) delete ring.dataset.index;
   ring.hidden = !anchor;
   if (!anchor) return;
-  ring.style.left = view.x + (anchor[0]+.5)*view.scale + "px";
-  ring.style.top = view.y + (anchor[1]+.5)*view.scale + "px";
+  ring.style.setProperty("--diameter",diameter+"px");
+  ring.style.left = projection.x(anchor[0]) + "px";
+  ring.style.top = projection.y(anchor[1]) + shift + "px";
   if (ring.dataset.index !== String(province)) {
     ring.dataset.index = province;
     animateIn(ring, [{scale:2.4,opacity:0,rotate:"-55deg"},{scale:1,opacity:1,rotate:"0deg"}],440);
@@ -484,13 +486,6 @@ const reportsObserver = new IntersectionObserver(([entry]) => {
   document.body.classList.toggle("reviewing",entry.isIntersecting);
 },{rootMargin:"-70px 0px -38% 0px"});
 reportsObserver.observe(id("reports"));
-for (let i=0;i<36;i++) {
-  const mote = element("i");
-  mote.style.left = 5+Math.random()*90+"%";
-  mote.style.animationDelay = -10*Math.random()+"s";
-  mote.style.animationDuration = 5+Math.random()*5+"s";
-  id("embers").append(mote);
-}
 
 for (const [side, label] of [["player", "我方"], ["enemy", "敌方"]]) {
   const field = id("army").content.firstElementChild.cloneNode(true);
@@ -519,7 +514,7 @@ for (const [side, label] of [["player", "我方"], ["enemy", "敌方"]]) {
     state: [...field.querySelectorAll("[data-state]")],
     god: field.querySelector(".god-link"),
     compare: field.querySelector(".research-compare"),
-    restore: field.querySelector(".restore-research"), edits: new Map() };
+    allSix: field.querySelector(".all-six"), restore: field.querySelector(".restore-research"), edits: new Map() };
   armies[side] = panel;
   on(nation, "change", () => {
     fillResearch(panel);
@@ -540,7 +535,7 @@ for (const [side, label] of [["player", "我方"], ["enemy", "敌方"]]) {
     panel.edits.delete(nation.value);
     fillResearch(panel);
   });
-  on(field.querySelector(".all-six"), "click", () => {
+  on(panel.allSix, "click", () => {
     for (const input of Object.values(inputs)) input.value = 6;
     syncResearch(panel);
   });
@@ -558,8 +553,11 @@ function fillResearch(panel) {
   const flag = panel.nation.closest("fieldset").querySelector(".army-flag");
   flag.hidden = !info || !flagNations.has(Number(panel.nation.value));
   if (!flag.hidden) flag.src = "flags/" + Number(panel.nation.value) + ".png";
-  const values = panel.edits.get(panel.nation.value) ?? info?.research?.[panel.nation.value]?.levels;
+  const neutral = panel.nation.value === "0";
+  panel.allSix.disabled = neutral;
+  const values = neutral ? null : panel.edits.get(panel.nation.value) ?? info?.research?.[panel.nation.value]?.levels;
   for (const [school, input] of Object.entries(panel.inputs)) {
+    input.disabled = neutral;
     input.value = values?.[school] ?? "";
   }
   syncResearch(panel);
@@ -568,7 +566,7 @@ function fillResearch(panel) {
 function syncResearch(panel) {
   const info = sideInfo(panel.side);
   const nation = panel.nation.value;
-  const profile = info?.research?.[nation];
+  const profile = nation === "0" ? null : info?.research?.[nation];
   const origin = profile?.source === "replay" ? "战斗回放" : "国家存档";
   const values = {};
   let changed = 0;
@@ -588,12 +586,15 @@ function syncResearch(panel) {
   panel.restore.title = profile ? `恢复${origin}中的七系等级` : "清空本方科研设置";
   panel.source.classList.toggle("edited", changed > 0);
   panel.source.title = profile ? `${profile.file} · 第 ${info.turn} 回合 · ${origin}` : "";
-  panel.source.textContent = profile ?
+  panel.source.textContent = nation === "0" ? "独立势力无科研" : profile ?
     `${origin} · ${changed ? "已改 " + changed + " 项" : "第 " + info.turn + " 回合"}` :
     changed ? "手动设置" : nation ? "无记录" : "";
 }
 
-function clearMap(message) {
+function clearMap(message, caption = "") {
+  ++planeLoad;
+  MapLayers.cancel();
+  pointer = null;
   id("open-research").disabled = true;
   id("open-gods").disabled = true;
   researchFocus = null;
@@ -608,7 +609,7 @@ function clearMap(message) {
   id("map-key").hidden = true;
   id("force-key").hidden = true;
   render();
-  showEmpty(message);
+  showEmpty(message,caption,!!caption);
 }
 
 // Keep live save names and archived turn IDs in separate namespaces. A slash
@@ -752,7 +753,8 @@ async function readTurn() {
   info = primary = null;
   selections.player = [];
   if (!opponent) selections.enemy = [];
-  clearMap(game && turn ? "正在读取省份地图…" : "选择战役");
+  if (game && turn) clearMap("正在读取回合文件…",game + " · 正在读取回合");
+  else clearMap("选择战役");
   refreshArmies();
   if (!game || !turn) {
     window.scrollTo({top:0,behavior:"instant"});
@@ -780,8 +782,8 @@ async function readTurn() {
     refreshArmies();
     options(id("planes"), info.planes.map((p, index) => [index, p.title]));
     if (info.map_error) {
-      showEmpty(info.map_error);
-      status("仅科研数据可用");
+      showEmpty(info.map_error,sourceLabel(info));
+      status(info.battle_costs?.length ? "地图不可用，可查看科研和回合战损" : "地图不可用，可查看科研");
       return;
     }
     id("planes").disabled = false;
@@ -789,7 +791,7 @@ async function readTurn() {
     if (request === turnLoad && primary === info) status(sourceLabel(info) + " · " + nationLabel(info.nation));
   } catch (error) {
     if (request === turnLoad) {
-      showEmpty(error.message);
+      showEmpty(error.message,game);
       status(error.message);
     }
   }
@@ -827,7 +829,7 @@ async function switchMap(side) {
   ownerColors = countryColors(info.provinces);
   options(id("planes"), info.planes.map((p, index) => [index, p.title]));
   id("planes").value = info.mapView?.plane ?? "0";
-  if (info.map_error) return showEmpty(info.map_error);
+  if (info.map_error) return showEmpty(info.map_error,sourceLabel(info));
   id("planes").disabled = false;
   await readPlane(info.mapView);
   if (target === info) status(sourceLabel(info) + " · " + nationLabel(info.nation));
@@ -887,46 +889,67 @@ on(id("enemy-map"), "click", () => switchMap("enemy"));
 async function readPlane(saved) {
   if (!info) return;
   const request = ++planeLoad, turn = info.id;
+  MapLayers.cancel();
+  pointer = null;
   plane = null;
   province = null;
+  id("province-id").disabled = id("locate").disabled = true;
+  id("province-id").value = "";
+  id("province-id").setCustomValidity("");
   id("map-key").hidden = true;
   id("force-key").hidden = true;
   id("map-view").disabled = true;
   id("fit").disabled = true;
   render();
   refreshProvince();
-  showEmpty("正在绘制地图…");
-  const bytes = await api("plane", { id: turn, index: id("planes").value });
-  if (request !== planeLoad || info?.id !== turn) return;
-  const length = new DataView(bytes).getUint32(0, true);
-  const metadata = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, length)));
-  const source = new DataView(bytes, 4 + length);
-  const pixels = new Uint16Array(metadata.width * metadata.height);
-  if (source.byteLength !== pixels.length * 2) throw new Error("地图像素数据不完整");
-  for (let i = 0; i < pixels.length; i++) pixels[i] = source.getUint16(i * 2, true);
-  plane = { ...metadata, pixels };
-  plane.flags = flagAnchors(plane);
+  const index = id("planes").value;
+  const title = sourceLabel(info) + " · " + info.planes[index].title;
+  showEmpty("正在绘制地图…",title,true);
+  const current = () => request === planeLoad && info?.id === turn;
+  let loaded;
+  try {
+    loaded = await api("plane",{id:turn,index},null,(header,progress)=>{
+      if (current()) NightSky.receive(header,progress);
+    });
+    if (!current()) return;
+    id("empty").textContent = "正在绘制地形与山川…";
+    await Promise.all([MapLayers.prepare(loaded,turn,info.provinces),
+      MapArmies.prepare(loaded,info,index), MapFlags.prepare(loaded,info,index,ownerColors,nationFlag)]);
+  } catch (error) {
+    if (!current()) return;
+    showEmpty(error.message,title);
+    throw error;
+  }
+  if (!current()) return;
+  plane = loaded;
+  const {textures,sprites,missing,fallback} = plane.materials;
+  if (plane.missingArmies) missing.push("部分兵模，已用人数代替");
+  if (plane.flagIcons.size>plane.nativeFlags) {
+    missing.push([...plane.flagIcons.values()].some(f=>f.numbered) ? "部分旗帜，已用编号旗代替" : "部分旗帜，已用手册旗帜代替");
+  }
+  const note = id("map-note");
+  const mode = !textures ? "简图" : (!sprites || missing.length) ? "部分素材缺失" : "";
+  const fortCount = plane.forts.size ? " · 城堡 " + plane.forts.size : "";
+  note.textContent = "已探索 " + plane.known + "\u00a0/\u00a0" + plane.total + fortCount + (mode ? " · " + mode : "");
+  note.title = fallback ? "浏览器未能完成地形绘制，已改用简图" :
+    textures ? "已载入本机游戏的 " + textures + " 张纹理、" + sprites + " 帧装饰、" + plane.fortIcons.size + " 种城堡、" + plane.unitFrames + " 种兵模和 " + plane.nativeFlags + " 面国旗" +
+      (missing.length ? "。缺少 " + missing.join("、") : "") : "未能加载地图素材，请检查游戏程序路径";
+  note.classList.toggle("partial",!!mode);
   id("empty").hidden = true;
   id("fit").disabled = false;
   id("province-id").disabled = id("locate").disabled = false;
   id("map-view").disabled = false;
-  if (saved?.province && plane.anchors[saved.province - plane.first]) {
+  if (saved?.province && MapLayers.selectable(plane.anchors[saved.province - plane.first])) {
     province = saved.province;
     id("province-id").value = province;
   }
   refreshProvince();
   refreshLegend();
-  paintPlane();
   if (saved) {
     view = {x:saved.x + canvas.clientWidth/2, y:saved.y + canvas.clientHeight/2, scale:saved.scale};
     render();
   } else fit();
-  animateIn(canvas,[{opacity:.15,filter:"sepia(1)"},{opacity:1,filter:"sepia(0)"}],650);
-}
-
-function rgb(color) {
-  const value = parseInt(color.slice(1), 16);
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  NightSky.reveal(plane,view,title);
 }
 
 function countryColors(provinces) {
@@ -940,8 +963,8 @@ function countryColors(provinces) {
       do {
         const hue = Math.round(index * 137.508) % 360;
         const lightness = [44, 56, 68, 78][index % 4];
-        imageContext.fillStyle = `hsl(${hue}, 49%, ${lightness}%)`;
-        color = imageContext.fillStyle;
+        paletteContext.fillStyle = `hsl(${hue}, 49%, ${lightness}%)`;
+        color = paletteContext.fillStyle;
         index++;
       } while (used.has(color));
       used.add(color);
@@ -964,50 +987,38 @@ function nationFlag(nation) {
     const icon = new Image();
     icon.className = "map-flag";
     icon.alt = "";
-    icon.addEventListener("load", render, { once: true });
     icon.src = `flags/${nation}.png`;
     flagImages.set(nation, icon);
   }
   return flagImages.get(nation);
 }
 
-function flagAnchors(map) {
-  const territories = new Map();
-  for (const [index, anchor] of map.anchors.entries()) {
-    const owner = ownerAt(map.first + index);
-    if (!flagNations.has(owner) || anchor[2][0] === "wall") continue;
-    if (!territories.has(owner)) territories.set(owner, []);
-    territories.get(owner).push(anchor);
-  }
-  return [...territories].sort((a, b) => b[1].length - a[1].length).map(([owner, anchors]) => {
-    const center = anchors.reduce(([x, y], [ax, ay]) => [x + ax, y + ay], [0, 0])
-      .map(sum => sum / anchors.length);
-    const distance = ([x, y]) => (x - center[0]) ** 2 + (y - center[1]) ** 2;
-    const closest = anchors.reduce((best, anchor) => distance(anchor) < distance(best) ? anchor : best);
-    return [owner, closest];
-  });
-}
 
 function refreshLegend() {
   const legend = id("map-legend");
   legend.replaceChildren();
   const terrainOnPlane = new Set(plane.anchors.map(([, , types]) => types[0]));
+  const hiddenCaves = terrainOnPlane.has("wall") && terrainOnPlane.has("unknown");
+  if (hiddenCaves) terrainOnPlane.delete("unknown");
   let entries;
   if (paintByOwner()) {
     const owners = new Set();
-    for (const [index, [, , types]] of plane.anchors.entries()) {
-      if (types[0] !== "wall") owners.add(ownerAt(plane.first + index));
+    for (const [index, anchor] of plane.anchors.entries()) {
+      if (MapLayers.selectable(anchor)) owners.add(ownerAt(plane.first + index));
     }
     entries = [...ownerColors].filter(([owner]) => owners.has(owner))
       .map(([owner, color]) => [nationLabel(owner), color, owner]);
     if ([...owners].some(owner => !owner)) entries.push(unknownOwner);
-    if (terrainOnPlane.has("wall")) entries.push(plane.terrain.wall);
+    for (const kind of ["unknown","wall"]) {
+      if (terrainOnPlane.has(kind)) entries.push([...plane.terrain[kind],null,kind]);
+    }
   } else {
     entries = Object.entries(plane.terrain).filter(([kind]) => terrainOnPlane.has(kind))
-      .map(([, entry]) => entry);
+      .map(([kind,entry]) => [...entry,null,kind]);
   }
-  for (const [label, color, owner] of entries) {
-    const item = element("li"), swatch = element("span");
+  for (const [label, color, owner, kind] of entries) {
+    const sample = plane.legend[kind];
+    const item = element("li"), swatch = element(sample ? "canvas" : "span");
     const target = info.participants.includes(owner) ? element("button") : item;
     if (target !== item) {
       target.className = "legend-research";
@@ -1017,11 +1028,16 @@ function refreshLegend() {
       item.append(target);
     }
     swatch.className = "map-swatch";
-    swatch.style.backgroundColor = color;
+    if (sample) {
+      swatch.width = sample.width;
+      swatch.height = sample.height;
+      swatch.setAttribute("aria-hidden","true");
+      swatch.getContext("2d").putImageData(new ImageData(sample.rgba,sample.width,sample.height),0,0);
+    } else swatch.style.backgroundColor = color;
     target.append(swatch);
-    const flag = nationFlag(owner);
+    const flag = MapFlags.icon(plane,owner);
     if (flag) target.append(flag);
-    target.append(label);
+    target.append(hiddenCaves && kind==="wall" ? "岩壁或未探索" : label);
     legend.append(item);
   }
   id("map-key").hidden = false;
@@ -1039,115 +1055,6 @@ function selectedProvinces() {
   return selected;
 }
 
-// A repeatable grain at several scales gives the flat ownership mask a paper surface.
-// Generate one tile per application, then composite it only when the map changes.
-let atlasTile;
-function grain() {
-  if (atlasTile) return atlasTile;
-  const tile = document.createElement("canvas");
-  tile.width = tile.height = 512;
-  const ctx = tile.getContext("2d");
-  let seed = 719;
-  for (const size of [16,32,64,128,256,512]) {
-    const layer = document.createElement("canvas");
-    layer.width = layer.height = size;
-    const brush = layer.getContext("2d");
-    const patch = brush.createImageData(size,size);
-    for (let i=0;i<patch.data.length;i+=4) {
-      seed = (Math.imul(1664525,seed) + 1013904223) >>> 0;
-      patch.data[i] = patch.data[i+1] = patch.data[i+2] = seed >>> 24;
-      patch.data[i+3] = 255;
-    }
-    brush.putImageData(patch,0,0);
-    ctx.globalAlpha = size === 16 ? 1 : size === 512 ? .42 : .28;
-    ctx.drawImage(layer,0,0,512,512);
-  }
-  atlasTile = imageContext.createPattern(tile,"repeat");
-  return atlasTile;
-}
-const relief = {
-  mountains:"M-12 6 -5 -6 0 2 4 -9 13 6 M-3 6 1 0 M4 -9 8 5 M-5 -6 -3 1 M2 -3 4 -1 5 -3",
-  forest:"M-12 4 -7 -5 -4 0 M12 4 7 -5 4 0 M-6 4 0 -9 6 4Z M0 5V8 M0 -7V3 M-7 1V6 M7 1V6",
-  sea:"M-12 -1 Q-9 2 -6 -1T0 -1T6 -1T12 -1 M-8 3Q-5 6 -2 3T4 3T10 3",
-  highland:"M-13 5Q-6 -11 1 4 M-1 0Q6 -11 12 4 M-9 5 -5 0 M4 3 7 -1",
-  swamp:"M-10 5H9 M-6 2 -9 -4 M-5 2V-6 M-4 2 -1 -3 M2 2V-4 M4 2 8 -3",
-  farm:"M-11 3 0 -4 11 3 0 8Z M-7 5 4 -2 M-3 7 8 1",
-  waste:"M-12 4Q-5 1 -2 -4L6 4 M1 -1 5 -5 12 4",
-  cave:"M-11 5 -5 -6 5 -6 11 5 M-5 5 Q0 -7 5 5Z",
-  plains:"M-6 3 -9 0 M-4 3 -5 -3 M-2 3 0 -1 M5 -2 4 -5 M7 -2 9 -4"
-};
-const glyphs = new Map(Object.entries(relief).map(([key,path])=>[key,new Path2D(path)]));
-function illuminateAtlas() {
-  const ctx = imageContext;
-  ctx.save();
-  ctx.globalCompositeOperation = "overlay";
-  ctx.fillStyle = grain();
-  ctx.globalAlpha = .32;
-  ctx.fillRect(0,0,image.width,image.height);
-  ctx.restore();
-  const unit = Math.min(6,Math.sqrt(image.width*image.height/plane.anchors.length)/28);
-  for (const [x,y,[type]] of plane.anchors) {
-    const path = glyphs.get(type === "deep" ? "sea" : type);
-    if (!path) continue;
-    ctx.save();
-    ctx.translate(x,y);
-    const scale = unit * (type === "plains" ? .57 : .82);
-    ctx.scale(scale,scale);
-    ctx.lineWidth = 1.45;
-    ctx.lineJoin = ctx.lineCap = "round";
-    ctx.strokeStyle = "#ffdf9a40";
-    ctx.stroke(path);
-    ctx.translate(0,-1);
-    ctx.strokeStyle = type === "plains" ? "#20171057" : "#2017107a";
-    ctx.stroke(path);
-    ctx.restore();
-  }
-}
-
-function paintPlane() {
-  if (!plane) return;
-  image.width = plane.width;
-  image.height = plane.height;
-  const paint = imageContext.createImageData(plane.width, plane.height);
-  const selected = selectedProvinces();
-  const byOwner = paintByOwner();
-  const colors = [rgb("#26343b")], walls = [false], outlines = [null];
-  for (const [index, [, , types]] of plane.anchors.entries()) {
-    const global = plane.first + index;
-    const kind = types[0], wall = kind === "wall";
-    walls.push(wall);
-    colors.push(rgb(byOwner && !wall ? ownerColors.get(ownerAt(global)) ?? unknownOwner[1] :
-      plane.terrain[kind][1]));
-    outlines.push(selected.get(global)?.map(side => rgb(selectionColors[side])));
-  }
-  const pixels = plane.pixels, width = plane.width, bytes = paint.data;
-  const border = rgb("#3c3025");
-  for (let i = 0; i < pixels.length; i++) {
-    const p = pixels[i], x = i % width;
-    const left = x >= 2 ? pixels[i - 2] : 0;
-    const above = i >= width * 2 ? pixels[i - width * 2] : 0;
-    const edge = p && ((left !== p && !(walls[p] && walls[left])) ||
-      (above !== p && !(walls[p] && walls[above])));
-    const outline = outlines[p];
-    const selectedEdge = outline && (edge || x + 2 >= width || i + width * 2 >= pixels.length ||
-      pixels[i + 2] !== p || pixels[i + width * 2] !== p);
-    const color = selectedEdge ? outline[Math.floor((x + Math.floor(i / width)) / 8) % outline.length] :
-      edge ? border : (colors[p] ?? colors[0]);
-    let tone = 0;
-    if (p && !edge && !selectedEdge && !walls[p]) {
-      // Lit upper edge and a band of shadow along the lower side of each province.
-      if (pixels[i - 5] !== p || pixels[i - width * 5] !== p) tone = 25;
-      else if (pixels[i + 7] !== p || pixels[i + width * 7] !== p) tone = -21;
-      else if (pixels[i + 14] !== p || pixels[i + width * 14] !== p) tone = -10;
-    }
-    bytes[4 * i] = color[0]+tone;
-    bytes[4 * i + 1] = color[1]+tone;
-    bytes[4 * i + 2] = color[2]+tone;
-    bytes[4 * i + 3] = 255;
-  }
-  imageContext.putImageData(paint, 0, 0);
-  illuminateAtlas();
-}
 
 function fit() {
   if (!plane) return;
@@ -1159,107 +1066,179 @@ function fit() {
 }
 
 function render() {
-  markProvince();
   id("map-tip").hidden = true;
-  const forces = plane && id("show-forces").checked;
+  id("map-note").hidden = !plane;
+  id("map-unexplored").hidden = !plane || plane.known>0;
+  const forces = plane?.known && id("show-forces").checked;
+  const forts = plane?.forts.size && id("show-forts").checked;
+  const flags = plane?.flags.size && id("show-flags").checked;
+  const size = forts || forces || flags ? MapLayers.fortSize(plane,view.scale) : 0;
+  let diameter = size && size<15 ? Math.max(13,size*2) : 46, shift=0;
   id("force-key").hidden = !forces;
+  id("siege-key").hidden = !flags || !plane.hasSiege;
   const w = canvas.clientWidth, h = canvas.clientHeight, ratio = window.devicePixelRatio || 1;
-  canvas.width = Math.round(w * ratio);
-  canvas.height = Math.round(h * ratio);
+  projection = plane && MapLayers.project(plane,view,w,h);
+  if (!plane || province==null) markProvince(diameter);
+  const width = Math.round(w * ratio), height = Math.round(h * ratio);
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, w+1, h+1);
   if (!plane) return;
   context.imageSmoothingEnabled = view.scale * ratio < 1;
   context.imageSmoothingQuality = "high";
-  context.drawImage(image, view.x, view.y, plane.width * view.scale, plane.height * view.scale);
-  if (paintByOwner()) {
-    const drawn = [];
-    for (const [nation, [ax, ay]] of plane.flags) {
-      const icon = nationFlag(nation);
-      if (!icon?.naturalWidth) continue;
-      const x = ax * view.scale + view.x, y = ay * view.scale + view.y - 19;
-      if (x < 0 || y < 0 || x > w || y > h ||
-          drawn.some(([fx, fy]) => Math.abs(fx - x) < 27 && Math.abs(fy - y) < 22)) continue;
-      const scale = Math.min(23 / icon.naturalWidth, 17 / icon.naturalHeight) * (view.scale < .13 ? .74 : 1);
-      const width = icon.naturalWidth * scale, height = icon.naturalHeight * scale;
-      context.fillStyle = "#dfbc76";
-      context.fillRect(x - width / 2 - 3, y - 3, width + 6, height + 6);
-      context.fillStyle = "#151611";
-      context.fillRect(x - width / 2 - 2, y - 2, width + 4, height + 4);
-      context.drawImage(icon, x - width / 2, y, width, height);
-      drawn.push([x, y]);
-    }
-  }
+  const tint = paintByOwner() ? num=>ownerColors.get(ownerAt(num)) : null;
+  for (const tile of projection.tiles) MapLayers.draw(context,plane,tile,tint);
+  const markers = selectedProvinces();
+  for (const tile of projection.tiles) MapLayers.mark(context,plane,tile,province,markers,selectionColors);
+  const blocked=[{left:0,right:70,top:0,bottom:70},{left:w-58,right:w,top:h-145,bottom:h}];
+
   context.font = "600 12px system-ui";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  const markers = selectedProvinces();
-  for (let i = 0; i < plane.anchors.length; i++) {
-    const global = plane.first + i;
-    const anchor = plane.anchors[i];
-    const sides = markers.get(global);
-    const labelled = global === province || sides || (view.scale >= .47 && anchor[2][0] !== "wall");
-    if (!labelled && !forces) continue;
-    const x = (anchor[0] + .5) * view.scale + view.x, y = (anchor[1] + .5) * view.scale + view.y;
-    if (x < 0 || y < 0 || x > w || y > h) continue;
-    const radius = forces && anchor[2][0] !== "wall" ? drawForces(x, y, global) : 0;
-    const labelY = radius ? y + (y + radius + 18 > h ? -1 : 1) * (radius + 10) : y;
-    if (!labelled) continue;
-    const label = String(global);
-    const width = context.measureText(label).width + 8;
-    context.fillStyle = "#172429";
-    context.fillRect(x - width / 2, labelY - 8, width, 16);
-    if (sides) {
-      for (const [index, side] of sides.entries()) {
-        context.fillStyle = selectionColors[side];
-        context.fillRect(x - width / 2 + index * width / sides.length, labelY + 7, width / sides.length, 2);
-      }
+  NightSky.mark(province,markers,selectionColors,view);
+  const labels=[];
+  const showCount=forces && id("force-counts").checked;
+  for (const [i,anchor] of plane.anchors.entries()) {
+    if (!MapLayers.selectable(anchor)) continue;
+    const num=plane.first+i, sides=markers.get(num), focus=num===province;
+    const labelled=focus || sides || view.scale>=.47;
+    const fort=forts && plane.forts.get(num);
+    const army=forces && plane.armies.get(num);
+    const pair=flags && plane.flags.get(num);
+    const battle=forces && info.reports[num]?.length;
+    if (!labelled && !army && !fort && !battle && !pair) continue;
+    const x=projection.x(anchor[0]), y=projection.y(anchor[1]);
+    if (x<-size || y<-size*1.5 || x>w+size || y>h+size*1.5) continue;
+    const box=army?.layout && MapArmies.bounds(army.layout,x,y,size,fort);
+    const banner=pair && MapFlags.bounds(pair,x,y,size,fort,box,ownerAt(num));
+    if (banner) {
+      MapFlags.draw(context,plane,projection,num,banner);
+      blocked.push(banner);
     }
-    context.fillStyle = sides?.length === 1 ? selectionColors[sides[0]] : "#fff";
-    context.fillText(label, x, labelY);
+    if (fort) MapLayers.drawFort(context,plane,projection,num,x,y,size);
+    if (box) MapArmies.draw(context,projection,num,army.layout,box);
+    if (x<0 || y<0 || x>w || y>h) continue;
+    const count=army && (showCount || focus || !box) ?
+      (army.count ? (army.kind==="own" ? "" : "≈")+army.count : "?") : "";
+    const color=army?.kind==="own" ? selectionColors.player : "#ffd478";
+    if (box && !count) {
+      const base=Math.min(size*.7,Math.max(8,Math.min(29,box.width*.72)));
+      const thin=size<14;
+      if (!thin) {
+        context.fillStyle="#161916";
+        context.fillRect(x-base/2-1,box.bottom+1,base+2,4);
+      }
+      context.fillStyle=color;
+      context.fillRect(x-base/2,box.bottom+(thin ? 1 : 2),base,thin ? 1 : 2);
+    }
+    const top=fort ? y-size*.51 : box ? box.top : y;
+    const bottom=box ? box.bottom+(count ? 0 : 4) : fort ? y+size*.35 : y;
+    if (box || fort) {
+      const half=Math.max(fort ? size*.43 : 0,(box?.width || 0)/2);
+      blocked.push({left:x-half,right:x+half,top,bottom});
+    }
+    if (!(count || labelled || battle)) continue;
+    let below=box || fort ? bottom+11 : y, above=box || fort ? top-11 : y;
+    if (banner) {
+      below=Math.max(below,banner.bottom+11);
+      above=Math.min(above,banner.top-11);
+    }
+    if (focus) {
+      if (fort) diameter=Math.max(Math.min(30,diameter),Math.ceil(size*1.1));
+      if (box || banner) {
+        const high=banner ? banner.top : top;
+        const low=box ? box.bottom : fort ? bottom : banner.bottom;
+        shift=(high+low)/2-y;
+        const spread=banner ? Math.max(x-banner.left,banner.right-x) : 0;
+        diameter=Math.ceil(Math.max(diameter,(box?.width || 0)*1.14,(low-high)*1.14,
+          2*Math.hypot(spread,(low-high)*.44)));
+      }
+      const radius=diameter/2+6;
+      blocked.push({left:x-radius,right:x+radius,top:y+shift-radius,bottom:y+shift+radius});
+      below=Math.max(below,y+shift+radius+11);
+      above=Math.min(above,y+shift-radius-11);
+    }
+    const label=labelled ? String(num) : "";
+    const idWidth=label ? context.measureText(label).width+8 : 0;
+    const valueWidth=count ? context.measureText(count).width+8 : 0;
+    const width=idWidth+valueWidth+(battle ? 14 : 0);
+    const priority=focus ? 6 : sides ? 5 : count ? 4 : army ? 3 : battle ? 2 : fort ? 1 : 0;
+    labels.push({num,x,above,below,focus,sides,label,count,color,battle,idWidth,valueWidth,width,priority});
   }
+  if (province!=null) markProvince(diameter,shift);
+  for (const item of MapLayers.placeLabels(labels,blocked,w,h)) drawMapLabel(item);
 }
+
 
 function nationLabel(nation) {
   return `${nation} · ${info?.nations[nation] ?? "未知"}`;
 }
 
-function describeProvince(num) {
-  const p = info.provinces[num] ?? {};
-  const types = plane.anchors[num - plane.first][2];
-  const terrain = types.map(kind => plane.terrain[kind][0]).join("、");
-  const owner = p.owner ? nationLabel(p.owner) : unknownOwner[0];
-  return [num + " " + (p.name ?? ""), terrain, types[0] === "wall" ? "" : owner].filter(Boolean).join(" · ");
+function provinceHeading(host,num) {
+  host.replaceChildren();
+  if (num==null) return;
+  const p=info.provinces[num] ?? {}, fort=plane.forts.get(num);
+  const types=plane.anchors[num-plane.first][2];
+  const terrain=types.map(kind=>plane.terrain[kind][0]).join("、");
+  const place=element("span",[num+" "+(p.name ?? ""),terrain].filter(Boolean).join(" · "));
+  if (fort) {
+    const stamp=element("span"," · "+fort.name);
+    stamp.className="fort";
+    place.append(stamp);
+    if (plane.flags.get(num)?.length===2) place.append(element("b","围城中"));
+  }
+  host.append(place);
+  const control=element("span");
+  control.className="province-control";
+  function append(n,role="") {
+    const side=element("span");
+    const flag=MapFlags.icon(plane,n);
+    if (flag) side.append(flag);
+    if (role) side.append(element("small",role));
+    side.append(n ? nationLabel(n) : unknownOwner[0]);
+    control.append(side);
+  }
+  if (fort && fort.owner!==p.owner && (fort.owner || p.owner)) {
+    append(p.owner,"城外");
+    append(fort.owner,"城内");
+  } else append(p.owner);
+  host.append(control);
 }
 
 function armySources(num) {
   const p = info.provinces[num] ?? {};
   const sources = [];
+  // Keep the matching pick adjacent to the report, above historical battles.
+  if (p.scout) {
+    sources.push({kind:"scout", province:num, copy:"scout", nation:p.owner,
+      title:"侦察估计 · "+ScoutPanel.quantity(p)});
+  }
   for (const force of p.forces ?? []) {
-    sources.push({...force, title: `现有军队 · ${info.nations[force.nation]} · ${force.count} 单位`});
+    const origin=force.nation===info.nation ? (p.besieged ? "城内守军" : "现有军队") : "其他国家视角";
+    sources.push({...force, title: `${origin} · ${info.nations[force.nation]} · ${force.count} 单位`});
   }
   for (const pick of info.reports[num] ?? []) {
     const role = pick.copy === "attacker" ? "攻" : "守";
     sources.push({...pick, title: `战报 ${pick.number ?? pick.seq + 1} · ${info.nations[pick.nation]}（${role}）· ${pick.counts.join(" → ")}`});
-  }
-  if (p.scout) {
-    const estimate = typeof p.scout === "number" ? `约 ${p.scout} 单位` : "数量未知";
-    sources.push({kind: "scout", province: num, copy: "scout", nation: p.owner, title: "侦察估计 · " + estimate});
   }
   return sources;
 }
 
 function sourceForSide(source, side) {
   if (source.kind !== "scout") return source;
-  const selected = Number(armies[side].nation.value);
-  const nation = selected && selected !== info.nation ? selected : source.nation;
-  if (!nation || nation === info.nation) return null;
+  const choice = armies[side].nation.value;
+  const nation = choice !== "" && Number(choice) !== info.nation ? Number(choice) : source.nation;
+  if (nation == null || nation === info.nation) return null;
   return {...source, nation, title: source.title + " · " + info.nations[nation]};
 }
 
 function refreshProvince() {
   const ready = province != null && info && plane;
+  id("province-costs").hidden = !ready || !info.battle_costs?.some(b => b.province === province);
   id("province").closest(".source-picker").hidden = !ready;
-  id("province").textContent = ready ? describeProvince(province) : "";
+  provinceHeading(id("province"),ready ? province : null);
+  ScoutPanel.render(id("scout-report"), ready ? info.provinces[province] : null, info?.nation);
   const sources = ready ? armySources(province) : [];
   const list = id("sources");
   list.replaceChildren();
@@ -1314,7 +1293,7 @@ function addPick(key, choice, phase) {
   picks.push(pick);
   OrderRefresh.remember(key, pick);
   if (info.participants.includes(choice.nation)) researchFocus = choice.nation;
-  if (Number(panel.nation.value) !== choice.nation) {
+  if (panel.nation.value !== String(choice.nation)) {
     panel.nation.value = choice.nation;
     fillResearch(panel);
   }
@@ -1328,16 +1307,13 @@ function revealSources() {
   const picker = id("sources").closest("section");
   const rect = picker.getBoundingClientRect();
   const bottom = document.querySelector("footer").getBoundingClientRect().top;
-  const delta = Math.min(rect.bottom,rect.top+Math.min(245,innerHeight*.43)) - bottom + 8;
+  const room=id("scout-report").hidden ? 245 : 430;
+  const delta = Math.min(rect.bottom,rect.top+Math.min(room,innerHeight*.55)) - bottom + 8;
   if (delta > 0) window.scrollBy({top:delta,behavior:motion.matches ? "instant" : "smooth"});
 }
 
 function provinceAt(x, y) {
-  if (!plane) return null;
-  const px = Math.floor((x - view.x) / view.scale), py = Math.floor((y - view.y) / view.scale);
-  if (px < 0 || px >= plane.width || py < 0 || py >= plane.height) return null;
-  const local = plane.pixels[py * plane.width + px];
-  return local > 0 && local <= plane.anchors.length ? plane.first + local - 1 : null;
+  return projection?.at(x,y) ?? null;
 }
 
 function showIntel(x, y) {
@@ -1348,14 +1324,30 @@ function showIntel(x, y) {
   }
   if (tip.hidden || tip.dataset.province !== String(num)) {
     tip.dataset.province = num;
-    tip.replaceChildren(element("strong", describeProvince(num)));
-    const sources = armySources(num);
-    for (const source of sources) {
-      const line = element("div", source.title);
-      line.className = source.kind;
+    const title=element("strong");
+    provinceHeading(title,num);
+    tip.replaceChildren(title);
+    const fort = plane.forts.get(num);
+    if (fort) {
+      const image = plane.fortIcons.get(fort.frame)?.canvas;
+      if (image && id("show-forts").checked) {
+        image.setAttribute("aria-hidden","true");
+        tip.prepend(image);
+      }
+    }
+    const p = info.provinces[num] ?? {};
+    if (p.scout_report || p.besieged) {
+      const line=element("div",ScoutPanel.quantity(p));
+      line.className="scout";
       tip.append(line);
     }
-    if (!sources.length) tip.append(element("div", "暂无军队情报"));
+    if (p.own_units) {
+      const line=element("div",(p.besieged ? "城内我军 " : "我军 ")+number.format(p.own_units)+" 人");
+      line.className="own";
+      tip.append(line);
+    }
+    if (!p.own_units && !p.scout_report && !p.besieged) tip.append(element("div","暂无军队情报"));
+    if (info.reports[num]?.length) tip.append(element("small","本省有战报"));
     tip.hidden = false;
   }
   const left = x + 16 + tip.offsetWidth < canvas.clientWidth ? x + 16 : x - tip.offsetWidth - 16;
@@ -1364,60 +1356,47 @@ function showIntel(x, y) {
   tip.style.top = Math.max(3, top) + "px";
 }
 
-function drawForces(x, y, num) {
-  const p = info.provinces[num] ?? {};
-  const hasReport = info.reports[num]?.length;
-  if (!p.forces?.length && !p.scout && !hasReport) return 0;
-  const compact = view.scale < .13 ? .66 : 1;
-  function radius(count) {
-    if (count === true) return 6;
-    if (count >= 100) return 9.5 * compact;
-    if (count >= 50) return 7.5 * compact;
-    if (count >= 10) return 5.5 * compact;
-    return 3.5 * compact;
-  }
-  const dots = (p.forces ?? []).map(f => [radius(f.count), f.nation === info.nation ? "#65ecdc" : "#f79b80"]);
-  if (p.scout && !p.forces?.some(f => f.nation !== info.nation)) dots.push([radius(p.scout), null]);
-  const diameter = dots.reduce((sum, [r]) => sum + 2*r, 0) + Math.max(0, dots.length - 1) * 3;
-  let cx = x - diameter / 2;
+function drawMapLabel({num,left,y,focus,sides,label,count,color,battle,idWidth,valueWidth,width}) {
+  projection.overlay(num,left,y-8,width,16);
   context.save();
-  for (const [size, solid] of dots) {
-    cx += size;
-    context.beginPath();
-    context.arc(cx, y, size, 0, Math.PI * 2);
-    context.strokeStyle = "#152522";
-    context.lineWidth = 3;
-    context.stroke();
-    context.fillStyle = solid || "#263931";
-    context.fill();
-    if (!solid) {
-      context.strokeStyle = "#ffd478";
-      context.lineWidth = 2;
-      context.stroke();
-      if (p.scout === true) {
-        context.font = "bold 9px system-ui";
-        context.fillStyle = "#ffd478";
-        context.fillText("?", cx, y);
-      }
-    }
-    cx += size + 3;
+  if (label || count) {
+    context.fillStyle="#111714eb";
+    context.fillRect(left,y-8,width,16);
   }
-  if (hasReport) {
-    context.translate(x + (diameter ? diameter / 2 + 6 : 0), y);
-    context.rotate(Math.PI / 4);
-    context.fillStyle = "#fff1cb";
-    context.strokeStyle = "#48351f";
-    context.lineWidth = 1.5;
-    context.fillRect(-3.5, -3.5, 7, 7);
-    context.strokeRect(-3.5, -3.5, 7, 7);
+  if (label) {
+    context.fillStyle=sides?.length===1 ? selectionColors[sides[0]] : focus ? "#ffe294" : "#fff8e3";
+    context.fillText(label,left+idWidth/2,y);
+    if (sides) for (const [index,side] of sides.entries()) {
+      context.fillStyle=selectionColors[side];
+      context.fillRect(left+idWidth*index/sides.length,y+7,idWidth/sides.length,2);
+    }
+  }
+  if (count) {
+    if (label) {
+      context.fillStyle="#ffffff48";
+      context.fillRect(left+idWidth,y-5,1,10);
+    }
+    context.fillStyle=color;
+    context.fillText(count,left+idWidth+valueWidth/2,y);
+  }
+  if (battle) {
+    context.translate(left+width-7,y);
+    context.rotate(Math.PI/4);
+    context.fillStyle="#fff1cb";
+    context.strokeStyle="#48351f";
+    context.lineWidth=1.5;
+    context.fillRect(-3.5,-3.5,7,7);
+    context.strokeRect(-3.5,-3.5,7,7);
   }
   context.restore();
-  return Math.max(4, ...dots.map(([r]) => r));
 }
 
 function refreshArmies() {
   id("opponent-game").disabled = !primary;
   id("opponent-turn").disabled = !primary;
+  const count = info?.battle_costs?.length ?? 0;
+  id("open-costs").disabled = !count;
+  id("open-costs").textContent = count ? "回合战损 · " + count : "回合战损";
   syncCampaigns();
   for (const [side, panel] of Object.entries(armies)) {
     panel.nation.disabled = !sideInfo(side);
@@ -1457,7 +1436,6 @@ function refreshArmies() {
   id("save-plan").disabled = id("start").disabled;
   fieldConditions.refresh();
   refreshProvince();
-  if (plane) paintPlane();
   render();
 }
 
@@ -1485,6 +1463,8 @@ canvas.addEventListener("pointerup", event => {
     const selected = provinceAt(event.offsetX, event.offsetY);
     if (selected !== null) {
       province = selected;
+      id("province-id").value = province;
+      id("province-id").setCustomValidity("");
       refreshProvince();
       render();
       revealSources();
@@ -1512,11 +1492,12 @@ function request() {
   if (!Number.isInteger(body.count) || body.count < 1 || body.count > 500) throw new Error("场数须为 1–500");
   for (const [side, panel] of Object.entries(armies)) {
     const nation = Number(panel.nation.value);
-    if (!selections[side].length || selections[side].some(pick => pick.nation !== nation)) {
+    if (!panel.nation.value || !selections[side].length || selections[side].some(pick => pick.nation !== nation)) {
       throw new Error(`${panel.label}缺少与所选国家一致的部队`);
     }
     const research = {};
     for (const [school, input] of Object.entries(panel.inputs)) {
+      if (nation === 0) continue;
       if (input.validity.badInput) throw new Error("科研等级须为 0–9");
       if (!input.value) continue;
       const level = Number(input.value);
@@ -1637,6 +1618,14 @@ function drawBatchSummary(summary, request, nations, completed) {
 function showLossTables(battle) {
   const container = id("loss-tables");
   container.replaceChildren();
+  if (battle.data.costs) {
+    for (const side of ["player", "enemy"]) {
+      const nation = battle.result[side];
+      container.append(BattleCosts.panel(battle.data.costs[nation], battle.data.losses[nation],
+        armies[side].label, battle.nations[nation] ?? nation, side, battle.result.province, battle.data.departures));
+    }
+    return;
+  }
   for (const side of ["player", "enemy"]) {
     const nation = battle.result[side], totals = battle.result.sides[nation];
     const wrapper = element("div"), table = element("table");
@@ -1653,6 +1642,8 @@ function showLossTables(battle) {
         unit.unit_gold === null ? "未计价" : number.format(unit.unit_gold),
         unit.lost <= 0 ? "—" : unit.gold_loss === null ? "未计价" : number.format(unit.gold_loss)]);
     }
+    const rows = battle.data.losses[nation];
+    BattleCosts.rosterTable(wrapper, battle.outcomes.get(nation), rows.reduce((n,u) => n+u.before, 0));
     wrapper.append(table);
     container.append(wrapper);
   }
@@ -1664,7 +1655,7 @@ const eventLabels = {
 };
 const causeLabels = {
   fatigue: "疲劳伤害", melee: "近战", spell: "法术", delayed_impact: "延迟伤害",
-  retreat_loss: "撤退损失", cold: "寒冷", fire: "火焰", poison: "毒素", shock: "电击",
+  retreat_loss: "逃跑后阵亡", cold: "寒冷", fire: "火焰", poison: "毒素", shock: "电击",
   acid: "酸蚀", explicit: "日志明确记录", unknown: "死因未确认"
 };
 
@@ -1697,6 +1688,17 @@ async function showBattle(result, nations, index, locationArgs = {}, focus = nul
   try {
     battle.data = await api("battle-detail", args);
     if (activeBattle !== battle) return;
+    battle.outcomes = new Map();
+    for (const nation of [result.player, result.enemy]) {
+      const people = BattleCosts.outcomes(battle.data.losses[nation], battle.data.departures, nation, nation === result.player);
+      battle.outcomes.set(nation, people);
+    }
+    for (const u of battle.data.participants) {
+      if (!u.starting) continue;
+      u.outcome = battle.outcomes.get(u.nation)?.get(u.uid)?.label;
+      if (u.death?.cause === "retreat_loss") u.outcome = u.nation === result.player ? "逃跑后阵亡" : "逃跑";
+      if (u.outcome === "逃跑") u.death = null;
+    }
     showLossTables(battle);
     ReplayQueue.renderDetail();
     id("unit-search").value = "";
@@ -1870,12 +1872,13 @@ async function filterParticipants(focus = null) {
     if (filter === "commanders" && !unit.commander) return false;
     if (filter === "troops" && unit.commander !== false) return false;
     if (filter === "deaths" && !unit.death) return false;
+    if (filter === "escaped" && !unit.outcome?.startsWith("逃跑")) return false;
     return `${unit.name} ${unit.type} #${unit.uid}`.toLocaleLowerCase().includes(search);
   });
   matches.sort((a, b) => Number(Boolean(b.commander)) - Number(Boolean(a.commander)) ||
     a.name.localeCompare(b.name) || a.uid - b.uid);
   options(select, matches.map(unit => [unit.id,
-    `${unit.name} #${unit.uid} · ${battle.nations[unit.nation] ?? "归属未确认"}${unit.death ? " · 死亡" : ""}`]),
+    `${unit.name} #${unit.uid} · ${battle.nations[unit.nation] ?? "归属未确认"}${unit.outcome ? " · " + unit.outcome : unit.death ? " · 阵亡" : ""}`]),
   matches.length ? undefined : "没有符合条件的单位");
   if (matches.some(unit => String(unit.id) === previous)) select.value = previous;
   select.disabled = !matches.length;
@@ -1908,7 +1911,9 @@ async function showUnitEvents(offset) {
     on(link, "click", () => showCombat(unit.uid));
     identity.append(link);
   }
-  if (unit.death) {
+  if (unit.outcome?.startsWith("逃跑")) {
+    outcome.append(element("p", unit.outcome));
+  } else if (unit.death) {
     const death = unit.death;
     const prefix = (battle.result.combat?.count ? "调试日志 · " : "") +
       (death.evidence_kind === "context" ? "推定" : "死亡记录");
@@ -1920,7 +1925,7 @@ async function showUnitEvents(offset) {
       outcome.append(evidence);
     }
   } else {
-    outcome.append(element("p", unit.starting ? "战前名单中有此单位 · 日志里没有它的死亡记录" : "战斗中出现的单位"));
+    outcome.append(element("p", unit.outcome || (unit.starting ? "战前名单中有此单位 · 日志里没有它的死亡记录" : "战斗中出现的单位")));
   }
   if (!unit.event_count) {
     id("event-count").textContent = "没有可关联的日志事件";
@@ -1964,7 +1969,9 @@ async function run() {
   const rows = [];
   let chartOpened = false;
   let error = "", entry = "";
+  const log = new RunLog(id("export-run-log"), id("run-diagnostics"));
   try {
+    log.record({message:"正在启动测试…"});
     status("正在启动测试…");
     activeTask = await TestTask.start("run", { ...sourceIds(), request: body, output });
     id("cancel").disabled = false;
@@ -1975,11 +1982,12 @@ async function run() {
     id("dispatch").hidden = false;
     id("completion").max = body.count;
     id("completion").value = 0;
-    id("dispatch").querySelector("span").textContent = "正在生成…";
+    id("dispatch").querySelector("span").textContent = "0 / " + body.count;
     if (mode === "batch") id("reports").scrollIntoView({block:"start",behavior:"instant"});
     for await (const events of activeTask.updates()) {
       let summary;
       for (const event of events) {
+        log.record(event);
         if (event.message) status(event.message);
         if (event.entry) entry = event.entry;
         if (event.error || event.line) error = event.error || event.line;
@@ -2012,7 +2020,11 @@ async function run() {
     }
     if (mode === "prebattle" && rows.length) id("reports").scrollIntoView({block:"start"});
     if (mode === "auto" && rows.length === 1) await showBattle(rows[0], nations, 1, {entry,output});
+  } catch (e) {
+    if (!log.finished) log.record({error:e.message, failed:true});
+    throw e;
   } finally {
+    log.stop();
     activeTask = null;
     id("dispatch").hidden = true;
     running = false;
@@ -2041,7 +2053,6 @@ on(id("planes"), "change", () => readPlane());
 on(id("map-view"), "change", () => {
   if (!plane) return;
   refreshLegend();
-  paintPlane();
   render();
 });
 on(id("fit"), "click", fit);
@@ -2062,7 +2073,14 @@ id("province-search").addEventListener("submit", async event => {
       await readPlane();
     }
     if (info?.id !== turn || !plane || Number(id("planes").value) !== index) return;
-    const [x, y] = plane.anchors[target - plane.first];
+    input.value = target;
+    const anchor = plane.anchors[target - plane.first];
+    if (!MapLayers.selectable(anchor)) {
+      input.setCustomValidity(anchor?.[2][0] === "wall" ? "该编号为地下岩壁，无法选军" : "当前视角尚未探索该省份");
+      input.reportValidity();
+      return;
+    }
+    const [x, y] = anchor;
     province = target;
     view.scale = Math.max(view.scale, .55);
     view.x = canvas.clientWidth / 2 - (x + .5) * view.scale;
@@ -2076,6 +2094,9 @@ id("province-search").addEventListener("submit", async event => {
 });
 id("province-id").addEventListener("input", event => event.target.setCustomValidity(""));
 on(id("show-forces"), "change", render);
+on(id("force-counts"), "change", render);
+on(id("show-forts"), "change", render);
+on(id("show-flags"), "change", render);
 on(id("phase"), "change", refreshProvince);
 canvas.addEventListener("pointerleave", () => { id("map-tip").hidden = true; });
 on(id("mode"), "change", syncModes);
@@ -2098,7 +2119,7 @@ function pathStatus(message) {
 
 function setPathBusy(busy) {
   pathBusy = busy;
-  for (const button of [...pathButtons, id("apply-paths"), id("close-paths"), id("default-root")]) {
+  for (const button of [...pathButtons, id("lldb-check"), id("apply-paths"), id("close-paths"), id("default-root")]) {
     button.disabled = busy;
   }
   for (const key of pathKeys) id(key).readOnly = busy;
@@ -2108,6 +2129,7 @@ on(id("settings"), "click", () => {
   for (const key of pathKeys) id(key).value = paths[key];
   pickedGame = "";
   pathStatus("");
+  id("lldb-check").hidden = !capabilities.lldb_check;
   id("path-dialog").showModal();
 });
 id("path-dialog").addEventListener("cancel", event => {
@@ -2138,6 +2160,18 @@ on(id("default-root"), "click", () => {
   id("root").value = defaultRoot;
   pickedGame = "";
   pathStatus("");
+});
+on(id("lldb-check"), "click", async () => {
+  setPathBusy(true);
+  pathStatus("正在校验游戏版本并用 LLDB 启动独立测试程序，不会启动游戏…");
+  try {
+    const result = await api("lldb-check", null, {engine:id("engine").value.trim()});
+    pathStatus(result.message);
+  } catch (error) {
+    pathStatus(error.message);
+  } finally {
+    setPathBusy(false);
+  }
 });
 on(id("close-paths"), "click", () => id("path-dialog").close());
 on(id("apply-paths"), "click", async () => {
@@ -2245,6 +2279,7 @@ async function openBackup(game, output = paths.output, origin = null) {
   archiveOutput = output;
   backupOrigin = origin;
   const plan = origin?.item.kind === "plan" ? origin.item.id : null;
+  id("export-backup-log").hidden = true;
   id("backup-origin").hidden = !origin;
   id("backup-picker").hidden = !!origin;
   id("backup-title").textContent = plan ? "复制方案到主存档" : "复制战前存档到主存档";
@@ -2298,6 +2333,7 @@ async function prepareBackup(entry, name) {
   });
   if (ready.game) return ready.game;
   const task = new TestTask(ready.task);
+  const log = new RunLog(id("export-backup-log"));
   let game, error, cancelled = false;
   const cancel = id("backup-cancel");
   cancel.disabled = false;
@@ -2313,6 +2349,8 @@ async function prepareBackup(entry, name) {
   try {
     for await (const events of task.updates()) {
       for (const event of events) {
+        log.record(event);
+        if (event.message) backupStatus(event.message);
         if (event.result?.mode === "prebattle") game = event.result.game;
         if (event.error || event.line) error = event.error || event.line;
         if (event.exit && !cancelled) throw new Error(error || "生成战前存档失败");
@@ -2323,6 +2361,7 @@ async function prepareBackup(entry, name) {
     backupOrigin.refresh().catch(error => status(error.message));
     return game;
   } finally {
+    log.stop();
     id("copy-backup").hidden = false;
     id("backup-progress").hidden = true;
     cancel.onclick = null;

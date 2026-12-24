@@ -2,7 +2,7 @@
 
 window.KeyUnits = (() => {
   const sides = ["player","enemy"], roles = {all:"所选单位",slave:"实际共鸣奴隶",master:"实际共鸣主导",cast:"实际施法者"};
-  const titles = {alive:"生还",retreated:"撤退生还",dead:"阵亡",lost:"战后损失",unknown:"结局不明",unmatched:"身份待核"};
+  const titles = {alive:"存活",retreated:"逃跑",dead:"阵亡",lost:"战后损失",unknown:"结局不明",unmatched:"身份待核"};
   const {spellName, communion, lost, alive, hasRound, win, net, avg, fmt, signed, ratio, rate, spellMatch, roleCast, observe, stats, test} = TrackMetrics;
   const node = (tag,cls,text) => {
     const el=element(tag,text);
@@ -241,7 +241,8 @@ window.KeyUnits = (() => {
     box.append(element("small",title),element("strong",value),element("small",note));
     parent.append(box);
   }
-  const cause=u=>u.death && u.death.cause!=="unknown"?
+  const enemyExit=u=>u.ref.startsWith("enemy:") && (u.state==="retreated" || u.death?.cause==="retreat_loss" || u.escaped);
+  const cause=u=>enemyExit(u)?"逃跑":u.death && u.death.cause!=="unknown"?
     (u.death.evidence_kind==="context"?"推定 · ":"明确 · ")+(causeLabels[u.death.cause]||u.death.cause):"死因未确认";
   function distribution(parent,items) {
     const counts=new Map();
@@ -300,7 +301,7 @@ window.KeyUnits = (() => {
   function overview(parent,sample,g) {
     const s=stats(sample), cards=node("div","track-metrics"), n=s.members.length;
     const missing=sample.reduce((a,d)=>a+d.missing,0), mismatches=sample.reduce((a,d)=>a+d.mismatch,0);
-    const after=s.members.filter(u=>u.death?.after).length;
+    const after=s.members.filter(u=>u.death?.after && !enemyExit(u)).length;
     const uncertain=n-s.known;
     metric(cards,"生还率",ratio(s.saved,s.known),s.saved+" / "+s.known+" 人次 · 撤退 "+s.members.filter(u=>u.state==="retreated").length);
     metric(cards,"场均损失",fmt(s.meanLoss),"全灭 "+s.wiped.length+" / "+s.complete.length+" 场");
@@ -320,7 +321,7 @@ window.KeyUnits = (() => {
     if (s.losses.length) {
       const reasons=element("div");
       reasons.append(element("h4","死因 · "+s.losses.length+" 人次"));
-      distribution(reasons,s.losses.map(cause));
+      distribution(reasons,s.losses.filter(u=>!enemyExit(u)).map(cause));
       panels.append(reasons);
       curve(panels,s);
       parent.append(panels);
@@ -406,7 +407,12 @@ window.KeyUnits = (() => {
     const r=d.row, items=d.members;
     const sub=element("details");
     sub.open=single;
-    const reason=u=>titles[u.state]+(u.death?(u.death.after?" · 战后":" · R"+u.death.round):"");
+    const reason=u=>{
+      if (enemyExit(u)) return "逃跑";
+      if (u.death?.cause==="retreat_loss" || (u.escaped && u.death?.after)) return "逃跑后阵亡";
+      if (u.escaped || u.state==="retreated") return "逃跑";
+      return titles[u.state]+(u.death?(u.death.after?" · 战后":" · R"+u.death.round):"");
+    };
     const bar=node("div","bar track-row");
     const label=element("summary");
     label.append(element("b","第 "+r.battle+" 场"),node("span",win(r)?"track-good":"track-bad",win(r)?"我方胜":"我方负"),
@@ -425,11 +431,11 @@ window.KeyUnits = (() => {
         const unitName=element("strong");
         unitName.append(u.type_id?Codex.unit(u.type_id,u.type,u.name):u.name);
         top.append(unitName,element("small","省 "+province+" · 序 "+(+position+1)+" → #"+u.uid),
-          node("span",lost(u)?"track-bad":"",reason(u)));
-        if (lost(u)) top.append(element("span",cause(u)+(entry?.source?" · "+entry.source:"")),element("small",u.gold==null?"未计价":u.gold+" 金"));
+          node("span",lost(u) && !enemyExit(u)?"track-bad":"",reason(u)));
+        if (lost(u) && !enemyExit(u)) top.append(element("span",cause(u)+(entry?.source?" · "+entry.source:"")),element("small",u.gold==null?"未计价":u.gold+" 金"));
         if (r.detail!==false && r.log!==false && u.log) {
           const jump=button("单位日志",()=>showBattle(r,nations,r.battle,location,u.id),"track-link");
-          if (entry) jump.title="阵亡记录 · 第 "+entry.line+" 行";
+          if (entry && !enemyExit(u)) jump.title="阵亡记录 · 第 "+entry.line+" 行";
           top.append(jump);
         }
         person.append(top);

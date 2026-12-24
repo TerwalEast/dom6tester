@@ -8,7 +8,7 @@ const Codex = (() => {
   const categories={god:"神躯",sacred:"神圣单位",leader:"可招募指挥官",summoned:"召唤物",mage:"有固定魔法道",random:"有随机魔法道"};
   const oddsFormat=new Intl.NumberFormat("zh-CN",{style:"percent",maximumFractionDigits:4});
   const schoolNames={...Object.values(schools),7:"神术","-1":"特殊效果"};
-  const colors=Object.fromEntries([...document.querySelectorAll("#wheel .orb")].map(o=>
+  const colors=Object.fromEntries([...document.querySelectorAll("#constellations .path-star")].map(o=>
     [o.dataset.path,getComputedStyle(o).getPropertyValue("--stone")]));
   const aliases={"Myrmecoleon":"蚁狮 蚁狮神","Water Elemental":"水元素","Summon Water Elemental":"召唤水元素",
     "Rain":"下雨 降雨","Howl":"狼嚎 嚎叫","Communion Slave":"共鸣奴隶 奴隶法师","Communion Master":"共鸣主人 共鸣主导 大师",

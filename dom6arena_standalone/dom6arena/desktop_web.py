@@ -13,7 +13,7 @@ import zlib
 from threading import Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 
-from . import chronicle, inspector, turn_archive
+from . import chronicle, inspector, map_art, turn_archive
 from .desktop_jobs import Job, call
 from .desktop_map import plane_payload
 from .battle_views import battle_view
@@ -26,6 +26,7 @@ STATIC = Path(__file__).with_name("desktop_web")
 FLAGS = STATIC / "flags"
 ASSETS = {
     "api.js": ("api.js", "text/javascript; charset=utf-8"),
+    "run-log.js": ("run-log.js", "text/javascript; charset=utf-8"),
     "codex.js": ("codex.js", "text/javascript; charset=utf-8"),
     "armory.js": ("armory.js", "text/javascript; charset=utf-8"),
     "codex-icons.js": ("codex-icons.js", "text/javascript; charset=utf-8"),
@@ -35,6 +36,8 @@ ASSETS = {
     "codex.css": ("codex.css", "text/css; charset=utf-8"),
     "": ("index.html", "text/html; charset=utf-8"),
     "app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "battle_costs.js": ("battle_costs.js", "text/javascript; charset=utf-8"),
+    "battle_costs.css": ("battle_costs.css", "text/css; charset=utf-8"),
     "replay.js": ("replay.js", "text/javascript; charset=utf-8"),
     "combat_review.js": ("combat_review.js", "text/javascript; charset=utf-8"),
     "combat_metrics.js": ("combat_metrics.js", "text/javascript; charset=utf-8"),
@@ -53,6 +56,11 @@ ASSETS = {
     "archive.css": ("archive.css", "text/css; charset=utf-8"),
     "turn_library.js": ("turn_library.js", "text/javascript; charset=utf-8"),
     "archive.js": ("archive.js", "text/javascript; charset=utf-8"),
+    "night-sky.js": ("night-sky.js", "text/javascript; charset=utf-8"),
+    "map-render.js": ("map-render.js", "text/javascript; charset=utf-8"),
+    "map-layers.js": ("map-layers.js", "text/javascript; charset=utf-8"),
+    "map-flags.js": ("map-flags.js", "text/javascript; charset=utf-8"),
+    "map-armies.js": ("map-armies.js", "text/javascript; charset=utf-8"),
     "crosspaths.js": ("crosspaths.js", "text/javascript; charset=utf-8"),
     "crosspaths.css": ("crosspaths.css", "text/css; charset=utf-8"),
     "app.css": ("app.css", "text/css; charset=utf-8"),
@@ -108,6 +116,7 @@ class DesktopServer(ThreadingHTTPServer):
         self.replay = None
         self.state_lock = Lock()
         self.picker_lock = Lock()
+        self.trace_lock = Lock()
         super().__init__(("127.0.0.1", 0), Handler)
 
     def task_for(self, token):
@@ -193,6 +202,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not path.is_file():
                     return self.failure("找不到国家旗帜", 404)
                 self.reply(path.read_bytes(), "image/png")
+            elif action == "batch-log":
+                job, _, _, _ = chronicle.manifest(local_path(args["output"][0]), args["entry"][0])
+                path = chronicle.checked(job, "batch.log")
+                if not job.name.startswith("Arena") or not path.is_file():
+                    raise ValueError("此批次没有运行日志")
+                self.reply(path.read_bytes(), "text/plain; charset=utf-8", attachment=job.name + "-batch.log")
             elif action in ("archive", "archive-detail", "archive-units"):
                 output = local_path(args["output"][0])
                 if action == "archive":
@@ -224,9 +239,23 @@ class Handler(BaseHTTPRequestHandler):
                         self.server.turns.pop(next(iter(self.server.turns)))
                 planes = [{k: plane[k] for k in ("first", "last", "title")} for plane in info["planes"]]
                 self.reply({**info, "planes": planes, "id": token})
-            elif action == "plane":
+            elif action in ("map-units", "map-flags"):
                 _, info = self.server.turns[args["id"][0]]
-                self.reply(plane_payload(info, int(args["index"][0])), "application/octet-stream")
+                engine = info["engine_args"]
+                bundle = map_art.flag_bundle if action == "map-flags" else map_art.army_bundle
+                data = bundle(info, int(args["index"][0]), engine[-1] if engine else None)
+                self.reply(data, "application/octet-stream")
+            elif action in ("plane", "map-art"):
+                _, info = self.server.turns[args["id"][0]]
+                engine = info["engine_args"]
+                source = map_art.manifest(engine[-1] if engine else None)
+                if action == "plane":
+                    data = plane_payload(info, int(args["index"][0]), map_art.revision(source))
+                elif source:
+                    data = map_art.bundle(*source)
+                else:
+                    raise ValueError("未找到所选游戏的地图素材")
+                self.reply(data, "application/octet-stream")
             elif action == "progress":
                 job = self.server.task_for(args.get("task", [None])[0])
                 if "task" in args and (not job or args["task"][0] != job.task):
@@ -258,6 +287,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("请求内容无效")
             if action == "paths":
                 self.reply(normalize_paths(data))
+            elif action == "lldb-check":
+                from .platforms.combat_capture import diagnose
+                self.reply(diagnose(data.get("engine")))
             elif action == "pick-path":
                 lock = self.server.picker_lock
                 if not lock.acquire(blocking=False):
@@ -279,6 +311,26 @@ class Handler(BaseHTTPRequestHandler):
                 path, info = self.server.turns[data["id"]]
                 output = local_path(data["output"])
                 self.reply(turn_archive.collect(path, info, output, default_save_root()))
+            elif action == "turn-trace":
+                path, info = self.server.turns[data["id"]]
+                index = data["index"]
+                if type(index) is not int or not 0 <= index < len(info["battle_costs"]):
+                    raise ValueError("请选择当前回合的战斗")
+                battle = info["battle_costs"][index]
+                query = {k: battle[k] for k in ("province", "attacker", "defender", "seed", "view_hash")}
+                query["turn_hash"] = info["turn_hash"]
+                query["auto"] = data.get("auto") is True
+                if query["auto"] and data.get("password"):
+                    if data.get("view") != battle["view_hash"]:
+                        raise ValueError("回放视角已变更，请重新输入")
+                    query["password"] = data["password"]
+                if not self.server.trace_lock.acquire(blocking=False):
+                    raise ValueError("已有回放正在采集，请先完成或关闭回放窗口")
+                try:
+                    result = call("turn-trace", path, *info["engine_args"], payload=query, timeout=360)
+                finally:
+                    self.server.trace_lock.release()
+                self.reply(result)
             elif action == "preview":
                 if data["attacker"] not in ("player", "enemy"):
                     raise ValueError("进攻方无效")

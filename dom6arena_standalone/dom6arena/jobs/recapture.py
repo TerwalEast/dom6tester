@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import gzip
+import os
+from contextlib import contextmanager
 from pathlib import Path
 import re
 import subprocess
@@ -41,18 +43,18 @@ def check_turns(save, row, attacker, defender):
             raise ValueError("回放文件校验失败或回合不一致")
         matches = [r for r in trn_parse.battle_reports(raw, row["province"])
                    if (r["seed"], r["attacker"], r["defender"]) == (row["seed"], attacker, defender)]
+        if len(matches) > 1:
+            raise ValueError("回放中存在重复的战报")
         if len(matches) == 1:
             nation = research.file_nation(raw)
             if nation in reports:
                 raise ValueError("回放中存在重复的国家视角")
             reports[nation] = matches[0]
             counts[nation] = len(trn_parse.vcr_ranges(raw))
-    if set(reports) != {attacker, defender} or any(
-            reports[attacker][key] != reports[defender][key]
-            for key in ("start", "end", "start_commanders", "end_commanders")):
+    if not battlelog.matching_reports(reports, attacker, defender):
         raise ValueError("未找到双方一致的原场战报")
     # Prefer the player unless the other side has fewer reports to navigate.
-    return min((row["player"], row["enemy"]), key=counts.get)
+    return min((n for n in (row["player"], row["enemy"]) if n in reports), key=counts.get)
 
 
 def isolate_turn(save, nation):
@@ -87,25 +89,45 @@ def wait_for_aftermath(process, log):
         time.sleep(.25)
 
 
-def play(provider, engine, viewer, run, game, province, timeout=900, *, auto=None):
+@contextmanager
+def _viewer_input(password):
+    """Pass a single user-supplied entry to LLDB, never via argv, files or env."""
+    if not password:
+        yield {}, {}
+        return
+    if not isinstance(password, str) or not 1 <= len(password) <= 64 or not all(" " <= c <= "~" for c in password):
+        raise ValueError("自动输入仅支持 1–64 个可打印的英文字符，请留空并在游戏窗口中输入")
+    reader, writer = os.pipe()
+    try:
+        with os.fdopen(writer, "wb") as stream:
+            stream.write(password.encode("ascii"))
+        yield {"input_fd": reader}, {"pass_fds": (reader,)}
+    finally:
+        os.close(reader)
+
+
+def play(provider, engine, viewer, run, game, province, timeout=900, *, auto=None, password=""):
     host = platforms.current()
     options = host.launch_options(engine, run, viewer, viewer=True)
     if auto:
-        command = provider.auto_replay_command(engine, game, *auto)
         stages = ("正在选择国家…", "正在打开战报…", f"正在播放第 {province} 省战报…", "正在快进…")
         step = log_size = 0
         step_deadline = time.monotonic() + 60
         emit(message=stages[step])
     else:
-        command = provider.replay_command(engine, game)
         emit(message=f"按回车选择预选国家，按 V 播放第 {province} 省战报，再按 T 快进至结束。")
     log = host.engine_log(run)
     deadline = time.monotonic() + timeout
     with (run / "launch.log").open("wb") as stream:
-        process = subprocess.Popen(command, **options, stdin=subprocess.DEVNULL,
-                                   stdout=stream, stderr=subprocess.STDOUT)
+        with _viewer_input(password if auto else "") as (controls, pipes):
+            command = (provider.auto_replay_command(engine, game, *auto, **controls)
+                       if auto else provider.replay_command(engine, game))
+            process = subprocess.Popen(command, **options, **pipes, stdin=subprocess.DEVNULL,
+                                       stdout=stream, stderr=subprocess.STDOUT)
         try:
             while process.poll() is None:
+                if auto and (run / "replay.error").exists():
+                    raise ValueError((run / "replay.error").read_text(encoding="utf-8"))
                 if (run / "combat.error").exists():
                     raise ValueError("未能读取完整战斗，请只播放指定战报一次")
                 if (run / "combat.table").is_file():
@@ -113,11 +135,9 @@ def play(provider, engine, viewer, run, game, province, timeout=900, *, auto=Non
                     wait_for_aftermath(process, log)
                     break
                 if auto:
-                    if (run / "replay.error").exists():
-                        raise ValueError((run / "replay.error").read_text(encoding="utf-8"))
                     while step + 1 < len(stages) and (run / f"replay.{step + 1}").exists():
                         step += 1
-                        step_deadline = time.monotonic() + 30
+                        step_deadline = time.monotonic() + (120 if step == 1 and (run / "trace.units").exists() else 30)
                         emit(message=stages[step])
                     if step == len(stages) - 1:
                         size = log.stat().st_size

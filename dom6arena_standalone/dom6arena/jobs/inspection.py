@@ -1,39 +1,49 @@
 """Read-only map, research and battle report queries."""
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
+from dataclasses import replace
 import hashlib
 import re
 import struct
 
-from ..arena import army_sources, god_records
+from ..arena import army_sources, commander_io, god_records
 from .. import gamedata, moddata, research, trn_parse
-from .. import battlefield, desktop_map
+from .. import battle_costs, battlefield, desktop_map
 from .. import pretender_info
-from ..turn_sources import source_mods
+from ..turn_sources import inspection_mods
 from ..portable_paths import basename
 from ..platform_paths import map_roots
-from .files import load
 
 
 def map_assets(save, raw):
     """Locate .map/.d6m pairs by the current turn's plane entries."""
-    for folder in map_roots(save):
+    # Surface maps may be installed under maps/ while generated caves travel
+    # with the turn. Prefer that turn's own copy for each plane separately.
+    planes = {}
+    endings = (b".d6m", b".D6m", b".d6M", b".D6M")
+    expected = sum(raw.count(bytes(b ^ 79 for b in ext) + b"O") for ext in endings)
+    for folder in dict.fromkeys(map_roots(save)):
         if not folder.is_dir():
             continue
-        planes = {}
         maps = sorted(folder.glob("*.map")) + sorted(folder.glob("*/*.map"))
         for path in maps:
-            match = re.search(r'^#imagefile\s+"?([^"\r\n]+?)"?\s*$', load(path), re.M)
+            try:
+                text = path.read_text(encoding="utf-8-sig", errors="replace")
+            except OSError:
+                continue
+            match = re.search(r'^\s*#imagefile[ \t]+"?([^"\r\n]+?)"?\s*$', text, re.M)
             if not match:
                 continue
             name = match[1]
+            if not name.lower().endswith(".d6m"):
+                continue
             encoded = bytes(value ^ 79 for value in name.encode()) + b"O"
             at = raw.find(encoded)
             if at < 0 or at + len(encoded) + 9 > len(raw):
                 continue
             image = path.parent / basename(name)
-            if image.suffix.lower() != ".d6m" or not image.is_file():
+            if not image.is_file():
                 continue
             first, last = struct.unpack_from("<II", raw, at + len(encoded) + 1)
             if not 0 < first <= last <= 65535:
@@ -42,8 +52,10 @@ def map_assets(save, raw):
                 "map": str(path), "image": str(image), "first": first, "last": last,
                 "title": "地表" if first == 1 else f"地下 / 位面 {first}–{last}",
             })
-        if planes:
-            return [planes[first] for first in sorted(planes)]
+        if planes and len(planes) >= expected:
+            break
+    if planes:
+        return [planes[first] for first in sorted(planes)]
     raise ValueError("找不到本回合引用的 .d6m 地图。请确认地图文件已下载到本机。")
 
 
@@ -53,6 +65,81 @@ def land_info(raw, provinces, anchors=None):
     anchors = anchors or {}
     return {str(p): record for p in provinces
             if (record := battlefield.current_land(raw, p, spans, anchors.get(p))) is not None}
+
+
+def standing_armies(raw, nation, ids):
+    """Current soldiers and commanders, preserving file order for tied types."""
+    groups = defaultdict(Counter)
+    records = trn_parse.current_unit_records(raw)
+    # Mounted Commander (46) is recruitable in regular games. Only the
+    # debug grant brings along the special testing commanders.
+    if any(r["nation"] == nation and r["type"] in (9001, 9002) for r in records):
+        records = army_sources.without_debug(raw, records)
+    for r in records:
+        if r["nation"] != nation or r["province"] not in ids or r["hp"] <= 0:
+            continue
+        # Ordinary units and riders have these two sentinel values. Positive
+        # references are separate mount records. Zero and other values can
+        # come from misaligned hits in the province or equipment tables.
+        if struct.unpack_from("<i", raw, r["pos"] + 85)[0] in (-1, -2):
+            groups[r["province"]][r["type"]] += 1
+    return groups
+
+
+def scout_summary(report):
+    """Keep the headline, reported counts and inferred counts separate."""
+    text = report.text.strip()
+    if text.startswith(("province ", "besieging enemy army ")):
+        text = "The " + text
+    # A singular, unnamed pretender sighting is separate from the main list.
+    # Preserve its name without guessing between several possible chassis.
+    names = {gamedata.units()[kind].name for kind, _ in report.units}
+    extra = [name for name in re.findall(r"\b[Aa]n? ([^.]+?) was also seen in the army,", text)
+             if name not in names]
+    budget = max(0, report.total - len(extra)) if report.total is not None else None
+    entries = army_sources.estimated_scout_units(replace(report, total=budget))
+    units = [dict(id=kind, name=gamedata.units()[kind].name,
+                  count=count, estimated=observed is None)
+             for (kind, count), (_, observed) in zip(entries, report.units)]
+    units.extend(dict(id=None, name=name, count=1, estimated=False) for name in extra)
+    return dict(text=text, total=report.total, units=units, unmatched=report.unmatched)
+
+
+def map_armies(raw, nation, provinces, standing):
+    """Build map markers and intelligence solely from the active observer.
+
+    Other turn files and historical battle picks remain independent sources
+    in the army picker. They cannot provide a count, a type or a fallback here.
+    """
+    scouts = trn_parse._intel_index(raw)
+    for key, province in provinces.items():
+        if province.get("hidden") or not province.get("terrain"):
+            continue
+        num = int(key)
+        troops = standing.get(num)
+        if troops:
+            province["own_units"] = sum(troops.values())
+        owner = province.get("owner")
+        fort = (province.get("fort") or {}).get("owner")
+        report = trn_parse.scout_report(raw, num) if num in scouts else None
+        if report:
+            province["scout_report"] = scout_summary(report)
+            if report.units:
+                province["scout"] = report.total or True
+
+        # A scout in foreign land must not displace the army it observes.
+        # At a besieged home fort the field army is the useful map marker,
+        # even when there are far more friendly soldiers behind the walls.
+        besieged = fort == nation and owner != nation and (owner is not None or report is not None)
+        if besieged:
+            province["besieged"] = True
+        if owner != nation and (report or besieged):
+            main = trn_parse.scout_intel(raw, num) if report else None
+            province["army"] = dict(kind="scout", count=report.total if report else None,
+                                    types=Counter(main).most_common(2))
+        elif troops:
+            province["army"] = dict(kind="own", count=province["own_units"],
+                                    types=troops.most_common(2))
 
 
 def research_overview(turn, raw, own):
@@ -73,26 +160,34 @@ def research_overview(turn, raw, own):
 def inspect(turn, engine=None):
     raw = turn.read_bytes()
     own = research.file_nation(raw)
+    item_names = {}
     snapshot = {"turn": struct.unpack_from("<I", raw, 14)[0], "turn_hash": hashlib.sha256(raw).hexdigest(),
-                "nation": own, **research_overview(turn, raw, own)}
+                "nation": own,
+                **research_overview(turn, raw, own)}
     try:
+        installed, artwork = inspection_mods(raw, turn.parent.parent.parent, engine)
+        names = [path.name for path in installed]
+        sources = {path.name: [path] for path in installed}
+        before = gamedata.units().copy()
+        item_names = moddata.apply(names, sources)
+        snapshot["flag_colors"] = moddata.flag_colors(artwork)
+        commander_io.set_item_limit(names, sources)
         planes = map_assets(turn.parent, raw)
-        installed = source_mods(raw, turn.parent.parent.parent, engine)
     except (OSError, ValueError) as exc:
-        # Research and national designs are available even without a map.
+        # National records and replay costs do not require map pixels.
         snapshot.update(planes=[], map_error=str(exc), provinces={}, reports={},
                         nations={str(n): nation.name for n, nation in gamedata.nations().items()})
     else:
         ids = {p for plane in planes for p in range(plane["first"], plane["last"] + 1)}
         trn_parse.set_map_provinces(ids)
-        before = gamedata.units().copy()
-        moddata.apply([path.name for path in installed], {path.name: [path] for path in installed})
         snapshot["modified_units"] = {
             n: dict(name=u.name, hp=u.hp, paths=dict(zip("FAWESDNGBH", u.paths)))
             for n, u in gamedata.units().items() if before.get(n) != u
         }
     snapshot["designs"] = pretender_info.overview(turn, raw)
     snapshot["participants"] = sorted(set(snapshot["participants"]).union(snapshot["designs"]))
+    views = list(research.matching_turns(turn, raw))
+    snapshot["battle_costs"] = battle_costs.turn_costs(views, item_names)
     if "map_error" in snapshot:
         return snapshot
     anchors = {}
@@ -100,37 +195,30 @@ def inspect(turn, engine=None):
         anchors.update(desktop_map.terrain_anchors(plane["image"], plane["map"], plane["first"]))
     provinces = land_info(raw, sorted(ids), anchors)
     for num, anchor in anchors.items():
-        if num in ids and not provinces.get(str(num), {}).get("terrain"):
+        province = provinces.get(str(num), {})
+        if num in ids and not province.get("hidden") and not province.get("terrain"):
             terrain = desktop_map.terrain_key(anchor.mask)
             if terrain:
                 provinces.setdefault(str(num), {})["terrain"] = terrain
-    for province in trn_parse._intel_index(raw):
-        if province not in ids:
-            continue
-        estimate = trn_parse.scout_report(raw, province)
-        if estimate.units:
-            provinces.setdefault(str(province), {})["scout"] = estimate.total or True
+    standing = standing_armies(raw, own, ids)
+    map_armies(raw, own, provinces, standing)
     reports = {}
     seen = set()
-    for path, data, nation in research.matching_turns(turn, raw):
+    for path, data, nation in views:
         source = dict(trn=path.name, turn_hash=hashlib.sha256(data).hexdigest())
         if nation not in seen:
             seen.add(nation)
-            records = army_sources.without_debug(data, trn_parse.current_unit_records(data))
-            units = Counter(r["province"] for r in records
-                            if r["nation"] == nation and r["province"] in ids
-                            and struct.unpack_from("<i", data, r["pos"] + 85)[0] <= 0)
+            units = standing if path == turn else standing_armies(data, nation, ids)
             # The selected army's own turn can see a province hidden in
             # the primary view. Do not use a previous battle there.
             local = provinces if path == turn else land_info(data, units, anchors)
-            for province, amount in units.items():
+            for province, counts in units.items():
+                amount = sum(counts.values())
                 info = provinces.setdefault(str(province), {})
                 info.setdefault("forces", []).append(dict(source, kind="own", copy="own",
                     province=province, nation=nation, count=amount,
                     field=local.get(str(province), {}).get("field"),
                     terrain=local.get(str(province), {}).get("terrain")))
-                if nation == own:
-                    info["own_units"] = amount
         collect_reports(reports, data, ids, source, nation, anchors)
     choices = {p: [pick for battle in rows.values() for pick in battle.values()]
                for p, rows in reports.items()}

@@ -504,6 +504,7 @@ class ScoutReport:
     total: int | None = None
     unmatched: tuple[str, ...] = ()
     commanders: tuple[tuple[int, str], ...] = ()
+    text: str = ""
 
 
 def scout_report(raw: bytes, province_id: int) -> ScoutReport:
@@ -558,7 +559,7 @@ def scout_report(raw: bytes, province_id: int) -> ScoutReport:
             out.append((uid, 1))
             seen.add(uid)
     return ScoutReport(out, scout_total(raw, province_id), tuple(unmatched),
-                       tuple(commanders))
+                       tuple(commanders), text)
 
 
 def scout_army(raw: bytes, province_id: int) -> list[tuple[int, int | None]]:
@@ -701,6 +702,30 @@ def battle_reports(raw: bytes, province: int | None) -> list[dict]:
 #     +68 u16 nation that owns the unit (0 = independents)
 # --------------------------------------------------------------------------
 TRN_STRIDE = 173
+REPLAY_ARMY = b"\x02\x01" + b"\xff" * 6
+
+
+def replay_unit_offsets(raw: bytes, start: int, stop: int) -> range | None:
+    """Locate a complete, aligned VCR unit vector, including cleared slots.
+
+    Unlike national records, the vector in a replay is packed. A byte scan
+    on its own finds spurious independent units wherever the owner bytes
+    happen to be zero, even within real records.
+    """
+    marker = raw.find(REPLAY_ARMY, start, stop)
+    while marker >= 0:
+        first = pos = marker + len(REPLAY_ARMY)
+        seen = set()
+        while pos + 4 <= stop:
+            uid, = struct.unpack_from("<I", raw, pos)
+            if uid == 0xffffffff and seen:
+                return range(first, pos, TRN_STRIDE)
+            if not 1 <= uid < 10_000_000 or uid in seen or pos + TRN_STRIDE > stop:
+                break
+            seen.add(uid)
+            pos += TRN_STRIDE
+        marker = raw.find(REPLAY_ARMY, marker + 1, stop)
+    return None
 
 # Province bound of the record scan below.  A .trn carries no map, so the ids
 # come from the save's own .map: on an 841 province map (sanguosha.map) the

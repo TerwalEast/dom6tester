@@ -11,6 +11,19 @@ WINNER = re.compile(r"battle winner (\d+), afterbatticks (\d+)")
 VCR_SEED = re.compile(r"^\s*createvcr .*?\bseed(\d+)\b", re.M)
 
 
+def player_views(attacker, defender):
+    """Only participating player nations receive a .trn for this battle."""
+    return {attacker, defender} - {0}
+
+
+def matching_reports(reports, attacker, defender):
+    if not reports or set(reports) != player_views(attacker, defender):
+        return False
+    first = next(iter(reports.values()))
+    return all(first[k] == report[k] for report in reports.values() if report is not first
+               for k in ("seed", "start", "end", "start_commanders", "end_commanders"))
+
+
 @dataclass(frozen=True)
 class Battle:
     attacker: int
