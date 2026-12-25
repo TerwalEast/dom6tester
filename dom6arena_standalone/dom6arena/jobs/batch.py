@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import time
 
-from .. import battlefield, chronicle
+from .. import arena_maps, battlefield, chronicle, plan_runs, plans
 from .. import platforms
 from ..desktop_jobs import run_worker
 from .files import dump, emit, load, manifest, portable_settings
@@ -21,6 +21,13 @@ from .progress import batch_log, brief, read_stages
 def publish(job, row, compress=False):
     game = row["game"]
     work = job / "work" / game
+    arena_maps.compact(work / "user-data" / "maps" / game, row.get("world_game"))
+    if row.get("opening"):
+        if (job / "world.zip").exists():
+            row.pop("opening")
+        else:
+            plans.copy_files(work / "user-data" / "maps" / game, job / "world_maps" / game)
+            (work / "world.zip").rename(job / "world.zip")
     if compress:
         chronicle.pack_replay(job, game, work / "user-data")
     else:
@@ -44,14 +51,15 @@ def publish(job, row, compress=False):
 
 
 def save_plan(payload, output):
-    req = payload["request"]
+    req = dict(payload["request"], mode="prebattle", count=1, compress=False, capture=False, original=False)
     notes = chronicle.clean_notes(payload)
     if not notes["title"]:
         raise ValueError("请给方案命名")
-    job, hashes, source = stage_request(req, output, "Plan")
-    chronicle.write_notes(job, notes)
-    dump(job / "plan.json", manifest(req, hashes, {source: []}))
-    return {"entry": job.name}
+    job, hashes, source = stage_request(req, output)
+    trials(job, req, hashes, source)
+    entry = plans.import_job(output, job, notes)
+    shutil.rmtree(job)
+    return {"entry": entry}
 
 
 def series(payload, output):
@@ -67,41 +75,86 @@ def series(payload, output):
         platforms.require_capture().verify(payload["engine"])
     if prebattle and (len(entries) != 1 or count != 1):
         raise ValueError("每次只能为一个方案生成一份战前存档")
-    digest = chronicle.plan_digest(output, entries[0]) if prebattle else None
-    plans = [chronicle.snapshot(output, entry, for_battle=not prebattle) for entry in entries]
-    for _, settings, _, _ in plans:
+    create = chronicle.clean_notes(payload["create"]) if "create" in payload else None
+    digest = chronicle.plan_digest(output, entries[0]) if prebattle and not create else None
+    if create is not None and (not prebattle or not create["title"]):
+        raise ValueError("请选择一份测试记录并给方案命名")
+    inputs = []
+    for entry in entries:
+        folder = chronicle.folder_for(output, entry)
+        if not prebattle and folder.parent == plans.root(output):
+            req = plan_runs.request(output, entry, payload["engine"], count)
+            req["original"] = payload.get("original") is True
+            inputs.append((folder, req, None, None))
+        else:
+            inputs.append(chronicle.snapshot(output, entry, for_battle=not prebattle))
+    for _, settings, _, _ in inputs:
         battlefield.validate(settings.get("conditions", {}))
+    if create and (inputs[0][0] / "world.zip").is_file():
+        entry = plans.import_opening(output, inputs[0][0], create)
+        emit(plan=entry, message="已从实际开战前的副本创建方案")
+        return plans.directory(output, entry)
     series_id = None
-    for i, (parent, request, hashes, source) in enumerate(plans, 1):
+    results = chronicle.checked(output, "results")
+    results.mkdir(parents=True, exist_ok=True)
+    for i, (parent, request, hashes, source) in enumerate(inputs, 1):
         started = time.monotonic()
-        job = Path(tempfile.mkdtemp(prefix="Arena" + time.strftime("%y%m%d") + "_", dir=output))
+        current = hashes is None
+        if current:
+            request.update(compress=payload.get("compress", True) is True, capture=capture)
+            job, hashes, source = stage_request(request, output)
+        else:
+            job = Path(tempfile.mkdtemp(prefix="Arena" + time.strftime("%y%m%d") + "_", dir=results))
         series_id = series_id or job.name
         notes = chronicle.notes_for(parent)
         title = notes["title"] or (source + " · " + parent.name[-8:])
         req = dict(request, count=count, parent=parent.name, engine=payload["engine"], capture=capture)
         if prebattle:
             req.update(mode="prebattle", compress=False, plan_digest=digest)
+            if create:
+                req["parent"] = request.get("plan_links", {}).get("player", {}).get("id")
+                req["created_from"] = parent.name
             label = title[:74] + " · 战前"
-            emit(job=str(job), message="正在生成战前存档")
+            emit(job=str(job), message="正在创建战术方案")
         else:
-            req.update(mode="auto", series=series_id, series_index=i, compress=payload.get("compress") is True)
+            req.update(mode="auto", series=series_id, series_index=i, compress=payload.get("compress", True) is True)
             label = title.removesuffix(" · 复测")[:74] + " · 复测" if parent.name.startswith("Arena") else title
             emit(job=str(job), group=i, title=title, message=f"正在测试第 {i} 组 · {title}")
         folders = ["source", "mods"]
         if req.get("opponent"):
             folders.append("opponent")
-        for name in folders:
-            shutil.copytree(parent / name, job / name)
+        if not current:
+            for name in folders:
+                shutil.copytree(parent / name, job / name)
+            if req.get("original"):
+                plan_runs.copy_original(parent, job, req["arena_world"])
         dump(job / "request.json", portable_settings(req))
         chronicle.write_notes(job, {"title": label, "tags": notes["tags"], "notes": notes["notes"]})
         trials(job, req, hashes, source, started=started)
+        if create:
+            entry = plans.import_job(output, job, create)
+            shutil.rmtree(job)
+            emit(plan=entry, message="战术方案已创建")
+            return plans.directory(output, entry)
+    return job
 
 
 def run(request_path, output):
     started = time.monotonic()
     req = json.loads(load(request_path))
+    notes = req.pop("plan_notes", None)
+    if req["mode"] == "prebattle" and notes is not None:
+        notes = chronicle.clean_notes(notes)
+        if not notes["title"]:
+            raise ValueError("请给方案命名")
+    elif req["mode"] == "auto":
+        req.setdefault("compress", True)
     job, hashes, source = stage_request(req, output)
     trials(job, req, hashes, source, started=started)
+    if req["mode"] == "prebattle" and notes is not None:
+        entry = plans.import_job(output, job, notes)
+        emit(plan=entry, message="战术方案已创建")
+        shutil.rmtree(job)
 
 
 def trials(job, req, digests, source, *, started=None):

@@ -192,6 +192,8 @@ def _independent_preview(pick, item_names, roster_only):
             com = dict(name=member.name, tail=independent.commander_tail(member.kind, member.gear),
                        slots=[0xffffffff] * 5)
             records.append((member.kind, com, None))
+        elif member.leader == -1:
+            records.append((member.kind, None, None))
         else:
             squad = member.leader * 5 + member.slot + 1
             records[member.leader][1]["slots"][member.slot] = squad

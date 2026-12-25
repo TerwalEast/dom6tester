@@ -15,18 +15,20 @@ from time import monotonic
 import zlib
 from urllib.parse import parse_qs, urlsplit
 
-from . import chronicle, game_snapshot, inspector, map_art, turn_archive
+from . import archive_manage, chronicle, game_snapshot, inspector, map_art, turn_archive
+from . import plans, plan_editor, plan_runs, lineage
 from .desktop_jobs import Job, call
 from .desktop_map import plane_payload
 from .battle_views import battle_view
 from .desktop_platform import desktop_settings, normalize_paths, open_frontend, pick_path
 from .platform_paths import default_save_root, engine_file, local_path, save_root
 from .portable_paths import filename
-from .desktop_backup import check_destination, copy_prebattle, prebattle_list, prepared_game
 
 STATIC = Path(__file__).with_name("desktop_web")
 FLAGS = STATIC / "flags"
 ASSETS = {
+    "plans.js": ("plans.js", "text/javascript; charset=utf-8"),
+    "plans.css": ("plans.css", "text/css; charset=utf-8"),
     "api.js": ("api.js", "text/javascript; charset=utf-8"),
     "run-log.js": ("run-log.js", "text/javascript; charset=utf-8"),
     "codex.js": ("codex.js", "text/javascript; charset=utf-8"),
@@ -87,7 +89,12 @@ def inspect_source(args):
     if not name.lower().endswith(".trn"):
         raise ValueError("请选择回合文件")
     snapshot = args.get("snapshot", [None])[0]
-    if snapshot is not None:
+    plan = args.get("plan", [None])[0]
+    if plan is not None:
+        if snapshot is not None:
+            raise ValueError("请选择一种存档来源")
+        path, selected = plan_runs.selected_view(local_path(args["output"][0]), plan, name)
+    elif snapshot is not None:
         output = local_path(args["output"][0])
         path, data, _, files = turn_archive.selected_view(output, snapshot, name)
         expected = hashlib.sha256(data).hexdigest()
@@ -97,6 +104,10 @@ def inspect_source(args):
     engine = args.get("engine", [""])[0]
     params = ("--engine", local_path(engine)) if engine else ()
     info = call("inspect", path, *params, timeout=60)
+    if plan is not None:
+        if selected["hash"] != plans.fingerprint(path.parent):
+            raise ValueError("方案在读取期间发生变化，请刷新")
+        info.update(plan=selected, files=selected["files"])
     if snapshot is not None:
         if expected != info["turn_hash"]:
             raise ValueError("回合备份在读取期间发生变化，请重新选择")
@@ -105,7 +116,7 @@ def inspect_source(args):
     return path, params, info
 
 
-def games_in(root):
+def games_in(root, *, copies=None):
     games = {}
     for folder in sorted(root.iterdir()):
         try:
@@ -113,6 +124,11 @@ def games_in(root):
                 turns = sorted((p for p in folder.glob("*.trn") if p.is_file()),
                                key=lambda p: (-p.stat().st_mtime, p.name))
                 if turns:
+                    if copies is not None:
+                        head = lineage.header_of(turns[0])
+                        copied = lineage.is_copy(folder, head)
+                        if copied != copies:
+                            continue
                     games[folder.name] = [p.name for p in turns]
         except (FileNotFoundError, PermissionError):
             # A sync client may be swapping a single save while listing it.
@@ -163,6 +179,8 @@ class DesktopServer(ThreadingHTTPServer):
                 self.operations -= 1
 
     def busy_reason(self):
+        if plan_editor.active():
+            return "战术方案正在游戏中编辑，请先保存并退出编辑窗口"
         if self.replay and not self.replay.done:
             return "请先完成或取消回放补抓"
         if self.job and not self.job.done:
@@ -300,6 +318,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not job.name.startswith("Arena") or not path.is_file():
                     raise ValueError("此批次没有运行日志")
                 self.reply(path.read_bytes(), "text/plain; charset=utf-8", attachment=job.name + "-batch.log")
+            elif action in ("plans", "plan-status", "manage-list"):
+                output = local_path(args["output"][0])
+                if action == "plans":
+                    self.reply({"entries":plans.catalog(output)})
+                elif action == "plan-status":
+                    folder = plans.directory(output, args["entry"][0])
+                    self.reply(plans.overview(folder, plans.record(folder), detail=True))
+                else:
+                    self.reply(archive_manage.listing(output))
             elif action in ("archive", "archive-detail", "archive-units"):
                 output = local_path(args["output"][0])
                 if action == "archive":
@@ -312,12 +339,9 @@ class Handler(BaseHTTPRequestHandler):
                 output = local_path(args["output"][0])
                 self.reply(turn_archive.catalog(output) if action == "turn-backups"
                            else turn_archive.detail(output, args["snapshot"][0]))
-            elif action == "prebattles":
-                output = local_path(args["output"][0])
-                self.reply(prebattle_list(output))
             elif action == "games":
                 root, _ = save_root(args["root"][0])
-                self.reply(games_in(root))
+                self.reply(games_in(root, copies=args["copies"][0]=="1" if "copies" in args else None))
             elif action == "inspect":
                 with self.server.operation():
                     path, params, info = inspect_source(args)
@@ -397,6 +421,27 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     lock.release()
                 self.reply(result)
+            elif action in ("branch-plan", "edit-plan", "undo-plan", "import-plan", "manage-archive"):
+                with self.server.state_lock:
+                    reason = self.server.busy_reason()
+                    if reason:
+                        raise ValueError(reason)
+                    output = local_path(data["output"])
+                    if action == "manage-archive":
+                        result = archive_manage.manage(output, data)
+                    else:
+                        entry = data["entry"]
+                        if action == "branch-plan":
+                            result = {"entry":plans.branch(output, entry, data, data.get("version"))}
+                        elif action == "edit-plan":
+                            result = plan_editor.start(output, entry, engine_file(data["engine"]))
+                        elif action == "undo-plan":
+                            result = plan_editor.undo(output, entry)
+                        else:
+                            job, _, _, _ = chronicle.manifest(output, entry)
+                            restore = plans.import_opening if (job / "world.zip").is_file() else plans.import_job
+                            result = {"entry":restore(output, job, data)}
+                    self.reply(result)
             elif action == "copy-turn":
                 self.reply(turn_archive.copy_to_main(local_path(data["output"]), data["snapshot"],
                                                      default_save_root(), data["name"]))
@@ -465,24 +510,42 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(result)
             elif action == "annotate":
                 self.reply(chronicle.annotate(local_path(data["output"]), data))
-            elif action in ("run", "plan", "series"):
+            elif action in ("run", "series"):
                 output = local_path(data["output"])
                 if action == "series":
                     request = {"entries": data["entries"], "count": data["count"], "engine": data["engine"],
-                               "compress": data.get("compress") is True, "capture": data.get("capture") is True}
+                               "compress": data.get("compress",True) is True, "capture": data.get("capture") is True,
+                               "original": data.get("original") is True}
+                    if "create" in data:
+                        notes = chronicle.clean_notes(data["create"])
+                        if not notes["title"] or len(data["entries"]) != 1 or data["count"] != 1:
+                            raise ValueError("请选择一份测试记录并给方案命名")
+                        request.update(prebattle=True, create=notes, original=False, compress=False)
                 else:
                     path, info = self.server.turns[data["id"]]
                     other, view = self.server.turns[data.get("enemy_id", data["id"])]
                     request = data["request"]
+                    for key in ("parent", "parent_revision", "plan_links", "original_config", "arena_world",
+                                "plan_sources", "series", "series_index", "plan_digest", "origin_turn"):
+                        request.pop(key, None)
+                    sources = {}
+                    for side, source in (("player", info), ("enemy", view)):
+                        if source.get("plan") and (side == "player" or other != path):
+                            sources[side] = {k:source["plan"][k] for k in ("id","hash")}
+                    if sources:
+                        request["plan_sources"] = sources
+                    if request.get("mode") == "prebattle":
+                        request["plan_notes"] = chronicle.clean_notes(data)
+                        if not request["plan_notes"]["title"]:
+                            raise ValueError("请给方案命名")
                     request.update(turn=str(path), turn_hash=info["turn_hash"],
                                    enemy_turn=str(other), enemy_hash=view["turn_hash"],
                                    nation_names={str(request[s]["nation"]): src["nations"][str(request[s]["nation"])]
                                                  for s, src in (("player", info), ("enemy", view))})
                 request["engine"] = str(engine_file(request["engine"]))
-                if action == "plan":
-                    self.reply(call("plan", output, payload=data))
-                    return
                 with self.server.state_lock:
+                    if plan_editor.active():
+                        raise ValueError("请先退出方案编辑窗口")
                     if self.server.job and not self.server.job.done:
                         raise ValueError("已有一批正在测试")
                     self.server.job = Job(request, output, action)
@@ -505,35 +568,19 @@ class Handler(BaseHTTPRequestHandler):
                 if job and ("task" not in data or job.task == data["task"]):
                     job.stop()
                 self.reply({"ok": True})
-            elif action == "prepare-plan":
-                output = local_path(data["output"])
-                check_destination(default_save_root(), data["name"])
-                entry = data["entry"]
-                with self.server.state_lock:
-                    game = prepared_game(output, entry)
-                    if not game:
-                        if self.server.job and not self.server.job.done:
-                            raise ValueError("请先完成正在运行的测试")
-                        request = dict(entries=[entry], count=1, prebattle=True,
-                                       engine=str(engine_file(data["engine"])))
-                        self.server.job = Job(request, output, "series")
-                    task = None if game else self.server.job.task
-                self.reply({"game": game, "task": task})
-            elif action == "copy-prebattle":
-                output = local_path(data["output"])
-                self.reply(copy_prebattle(output, data["game"], default_save_root(), data["name"],
-                                           plan=data.get("plan")))
             elif action == "open":
+                from .jobs.viewer import open_save
                 job = self.server.job
                 game = data["game"]
                 if "entry" in data:
                     directory = chronicle.game_folder(local_path(data["output"]), data["entry"], game)
-                    params = ("--engine", engine_file(data["engine"]))
+                    engine = engine_file(data["engine"])
                 elif job and job.directory and filename(game) == game:
-                    directory, params = job.directory, ()
+                    directory, engine = job.directory, None
                 else:
                     raise ValueError("没有选中的测试存档")
-                call("open", directory, game, *params, timeout=35)
+                # Keep the cleanup watcher in the long-lived desktop server.
+                open_save(directory, game, engine, cleanup=True)
                 self.reply({"ok": True})
             elif action == "quit":
                 with self.server.state_lock:

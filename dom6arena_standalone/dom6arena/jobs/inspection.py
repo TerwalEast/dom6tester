@@ -8,6 +8,7 @@ import re
 import struct
 
 from ..arena import army_sources, commander_io, god_records
+from .. import arena_maps
 from .. import gamedata, moddata, research, trn_parse
 from .. import battle_costs, battlefield, desktop_map, map_landmarks
 from .. import pretender_info
@@ -42,7 +43,7 @@ def map_assets(save, raw):
             at = raw.find(encoded)
             if at < 0 or at + len(encoded) + 9 > len(raw):
                 continue
-            image = path.parent / basename(name)
+            image = arena_maps.resolve(path.parent / basename(name))
             if not image.is_file():
                 continue
             first, last = struct.unpack_from("<II", raw, at + len(encoded) + 1)

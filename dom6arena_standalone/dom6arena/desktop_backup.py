@@ -34,7 +34,7 @@ def _entries(job):
 
 def prebattle_list(output):
     entries = []
-    for manifest in output.glob("Arena*/batch_results.json"):
+    for manifest in _manifests(output):
         try:
             for settings, source, row in _entries(manifest.parent):
                 folder = manifest.parent / "savedgames" / row["game"]
@@ -56,7 +56,7 @@ def _entry(output, game):
     match = _TRIAL.fullmatch(game)
     if not match:
         raise ValueError("战前存档编号无效")
-    job = output / match[1]
+    job = chronicle.folder_for(output, match[1])
     for settings, _, row in _entries(job):
         if row["game"] == game:
             return job, settings, row
@@ -88,10 +88,16 @@ def _required_mods(job, mods):
                     yield asset
 
 
+def _manifests(output):
+    for folder in chronicle.directories(output):
+        if folder.name.startswith("Arena") and (folder / "batch_results.json").is_file():
+            yield folder / "batch_results.json"
+
+
 def prepared_game(output, entry):
     """Copies of a plan must share the same generated world, including its seed."""
     digest = chronicle.plan_digest(output, entry)
-    for manifest in output.glob("Arena*/batch_results.json"):
+    for manifest in _manifests(output):
         try:
             for settings, _, row in _entries(manifest.parent):
                 if settings.get("parent") != entry or settings.get("plan_digest") != digest:

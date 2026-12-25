@@ -85,8 +85,35 @@ def is_turn_copy(folder, raw):
     return data.get("turn_copy") is True and _valid(data.get("lineage"), *identity(raw))
 
 
+def _advanced_trial(folder, raw, chain):
+    # Hosting a renamed arena can replace the embedded name. The game ID
+    # and original .map still identify it, even several turns later.
+    if not isinstance(chain, list) or not chain or not isinstance(chain[-1], dict):
+        return False
+    trial = chain[-1].get("trial")
+    if not isinstance(trial, str) or not TRIAL.fullmatch(trial):
+        return False
+    script = folder / (trial + ".map")
+    return (_valid(chain, _token(raw[22:26] + trial.encode("ascii")), trial)
+            and not script.is_symlink() and script.is_file())
+
+
+def is_copy(folder, raw):
+    signature, trial = identity(raw)
+    if trial or not signature:
+        return bool(trial)
+    data = _metadata(folder)
+    chain = data.get("lineage")
+    return ((data.get("turn_copy") is True and _valid(chain, signature, trial))
+            or _advanced_trial(folder, raw, chain))
+
+
 def from_save(folder, raw):
-    result = campaign(folder.name, raw, chain=_metadata(folder).get("lineage"), fallback=sha256(raw).hexdigest())
+    chain = _metadata(folder).get("lineage")
+    signature, trial = identity(raw)
+    if signature and not trial and _advanced_trial(folder, raw, chain):
+        chain[-1].update(signature=signature, trial=None)
+    result = campaign(folder.name, raw, chain=chain, fallback=sha256(raw).hexdigest())
     result[-1]["name"] = folder.name
     return result
 
@@ -136,7 +163,7 @@ def index(entries):
         item.pop("export_signature", None)
         parent = by_id.get(item["parent"]) if isinstance(item["parent"], str) else None
         same_turn = parent and parent["campaign"] == item["campaign"] and parent["turn"] == item["turn"]
-        item["tree_parent"] = parent["id"] if same_turn else turn_group(item["campaign"], item["turn"])
+        item["tree_parent"] = parent["id"] if same_turn or (parent and parent.get("world")) else turn_group(item["campaign"], item["turn"])
 
     # Ignore a circular link instead of losing access to every record below it.
     parents = {k: f["parent"] for k, f in folders.items()}

@@ -2,7 +2,7 @@
 import hashlib
 
 from .arena import arena_mods
-from . import config, research, savecrc
+from . import config, lineage, research, savecrc
 from .platform_paths import mod_roots
 
 
@@ -72,11 +72,23 @@ def selected_turns(turn, raw, picks):
     return views
 
 
+def previous_arena_orders(raw, orders):
+    """The host leaves the submitted .2h in place when advancing a game."""
+    return (len(orders) >= 38 and orders[:6] == raw[:6] and orders[10:14] == raw[10:14]
+            and orders[18:22] == bytes(4) and orders[22:30] == raw[22:30]
+            and 0 < int.from_bytes(orders[14:18], "little") < int.from_bytes(raw[14:18], "little")
+            and savecrc.fix(orders) == orders)
+
+
 def paired_orders(path, raw):
     paired = path.with_suffix(".2h")
     if paired.is_symlink() or not paired.is_file():
         return None, False
     orders = paired.read_bytes()
+    if (orders[14:18] != raw[14:18] and lineage.TRIAL.fullmatch(path.parent.name)
+            and (path.parent.parent.parent / "plan.json").is_file() and previous_arena_orders(raw, orders)):
+        # No orders have been entered for this side in the new turn.
+        return None, False
     if (orders[14:18] != raw[14:18] or orders[22:30] != raw[22:30]
             or orders[:6] != raw[:6] or orders[10:14] != raw[10:14] or savecrc.fix(orders) != orders):
         return None, True

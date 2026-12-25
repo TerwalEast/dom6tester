@@ -10,7 +10,7 @@ import time
 from ..arena import army_writer, battle_reports, builder, commander_io, god_records, independent, map_setup
 from .. import battlelog, config, research, runner, savecrc, scenario, trn_parse
 from .. import battle_costs, battle_details, battlefield, desktop_map, tracking
-from .. import combat_journal, platforms, prebattle_orders, veterans
+from .. import combat_journal, plans, platforms, prebattle_orders, veterans
 from ..platform_paths import engine_file
 from .files import dump, load
 from .progress import TrialProgress
@@ -210,7 +210,7 @@ def deploy(save, nation, origin, destination, placeholder, manual=(), pretender=
 
 
 def read_result(save, log, attacker, defender, province, moved, leader_count, detail_path=None, *,
-                request=None, terrain=None, targets=None, item_names=None, independents=None):
+                request=None, terrain=None, targets=None, item_names=None, independents=None, expected_units=None):
     winner = battlelog.outcome(log, attacker, defender, province)
     reports = {}
     post = {}
@@ -230,6 +230,12 @@ def read_result(save, log, attacker, defender, province, moved, leader_count, de
             actual = {uid for uid, unit in snapshots.items() if unit["province"] == province}
             if actual != moved or sum(report["start_commanders"][attacker].values()) != leader_count:
                 raise ValueError("回放的进攻名单与编队不一致")
+            if expected_units:
+                defenders = battle_reports.scan_vcr_snapshots(raw, report["vcr"], report["bcd"], defender)
+                for nation, records in ((attacker, snapshots), (defender, defenders)):
+                    present = {uid: rec["type"] for uid, rec in records.items() if rec["province"] == province}
+                    if not expected_units[nation].items() <= present.items():
+                        raise ValueError(f"原局国家 {nation} 的回放缺少出阵单位或兵种改变，请核对方案")
             if 0 in (attacker, defender):
                 neutral = (snapshots if attacker == 0 else
                            battle_reports.scan_vcr_snapshots(raw, report["vcr"], report["bcd"], 0))
@@ -296,29 +302,39 @@ def worker(job, attempt):
     run_dir.mkdir(parents=True)
     engine = engine_file(request["engine"])
     shutil.copytree(job / "mods", data / "mods")
-    shutil.copytree(job / "source", data / "savedgames" / "Source")
-    if request.get("opponent"):
-        shutil.copytree(job / "opponent", data / "savedgames" / "Opponent")
+    if not request.get("original"):
+        shutil.copytree(job / "source", data / "savedgames" / "Source")
+        if request.get("opponent"):
+            shutil.copytree(job / "opponent", data / "savedgames" / "Opponent")
     run = config.EngineRun(engine, run_dir, data, work / "builder")
     with config.isolated_run(run):
         _build_trial(request, name, work, run, settings)
 
 
 def _build_trial(request, name, work, run, settings):
-    values = arena_parameters(request, name, run.data / "savedgames" / "Source", request["mods"])
     progress = TrialProgress(work)
-    prepared = builder.prepare(values, progress=progress)
+    original = request.get("original") is True
+    if original:
+        from .original import prepare
+        prepared, field = prepare(work.parent.parent, request, name, progress)
+        stem = request["arena_world"]["game"]
+    else:
+        values = arena_parameters(request, name, run.data / "savedgames" / "Source", request["mods"])
+        prepared = builder.prepare(values, progress=progress)
+        field = values["arena"]["battlefield"]
+        stem = name
     progress("正在核对参战名单、地形和科研")
     save = config.save_dir(name)
-    finish_rosters(save, request, prepared, values)
-    field = values["arena"]["battlefield"]
-    generated = config.maps_dir() / name
-    terrain = desktop_map.terrain_anchors(generated / (name + ".d6m"), generated / (name + ".map"),
+    if not original:
+        finish_rosters(save, request, prepared, values)
+    generated = config.maps_dir() / stem
+    terrain = desktop_map.terrain_anchors(generated / (stem + ".d6m"), generated / (stem + ".map"),
                                          1).get(field["province"])
     if not terrain or desktop_map.terrain_key(terrain.mask) != request["terrain"]:
         raise ValueError("测试地图未应用指定地形")
     conditions = battlefield.prepare(save, field["province"], field["defender"],
-                                     prepared["player_nation"], prepared["enemy_nation"], settings, terrain=terrain)
+                                     prepared["player_nation"], prepared["enemy_nation"],
+                                     {} if original else settings, terrain=terrain)
     levels = research.read_levels(save)
     for key in ("player", "enemy"):
         for school, expected in request[key]["research"].items():
@@ -331,9 +347,24 @@ def _build_trial(request, name, work, run, settings):
         progress(f"独立势力 {len(prepared['independents'])} 个单位 · 国家 {prepared['standby_nation']} 留在场外")
         result["standby_nation"] = prepared["standby_nation"]
         result["research"] = {n: v for n, v in levels.items() if n != prepared["standby_nation"]}
+    if not original and not (work.parent.parent / "world.zip").exists():
+        deployment = {
+            side: dict(province=prepared[side + "_province"],
+                       manual=sorted(prepared["manual_units"][result[side]]),
+                       god=prepared["present_gods"].get(result[side]),
+                       placeholder=prepared["placeholder_gods"].get(result[side]),
+                       tracked=[[p, i, uid] for (p, i), uid in prepared["tracked"][side].items()])
+            for side in ("player", "enemy")
+        }
+        if request["mode"] == "prebattle":
+            result["deployment"] = deployment
+        else:
+            # Keep one *actual* pre-host state per batch. Racing workers can
+            # prepare candidates, but only the first validated one is retained.
+            key = plans.pack_world(save, work / "world.zip")
+            result["opening"] = dict(format=plans.FORMAT, game=name, hash=key, deployment=deployment,
+                                     initial_turn=result["turn"], standby=result.get("standby_nation"))
     if request["mode"] == "prebattle":
-        # Snapshot only after all roster and province edits. Automatic hosting
-        # instead deploys directly in ftherlnd and must not reload idle orders.
         progress("正在生成战前命令文件")
         prebattle_orders.ensure_prebattle(save, result)
     else:
@@ -354,7 +385,13 @@ def _build_trial(request, name, work, run, settings):
             status = next((s.strip() for s in log.splitlines()
                            if "Game Victory:" in s or "hostack " in s), "无 hostack")
             raise ValueError(f"战斗结算失败（{status[:120]}）")
-        if research.read_levels(save) != levels:
+        if original and "failed reading 2h file" in log:
+            for side in ("player", "enemy"):
+                nation = request[side]["nation"]
+                if (request[side]["picks"][0].get("order_hash")
+                        and f"failed reading 2h file from {nation}," in log):
+                    raise ValueError(f"游戏未能读取国家 {nation} 的原局命令")
+        if not original and research.read_levels(save) != levels:
             raise ValueError("战斗结算后科研等级发生变化")
         hosted_turn = struct.unpack_from("<I", (save / "ftherlnd").read_bytes(), 14)[0]
         if hosted_turn != result["turn"] + 1:
@@ -362,8 +399,13 @@ def _build_trial(request, name, work, run, settings):
         progress("正在校验引擎日志和独立势力名单" if 0 in (attacker, defender) else "正在校验双方回放")
         result.update(read_result(save, log, attacker, defender, province, moved, leader_count,
                                   work / "battle.json.gz", request=request, terrain=terrain, targets=targets,
-                                  item_names=prepared.get("item_names"), independents=prepared.get("independents")))
+                                  item_names=prepared.get("item_names"), independents=prepared.get("independents"),
+                                  expected_units=prepared.get("expected")))
         result.update(turn=hosted_turn, held=held)
+        if original:
+            result.update(world_game=stem, original=True)
+            if stem != name:
+                generated.rename(config.maps_dir() / name)
         if capture is not None:
             result["combat"] = combat_journal.finish(
                 capture, run.cwd, work / "combat.json.gz", log, result, attacker, defender)

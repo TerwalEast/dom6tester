@@ -144,7 +144,6 @@ const TurnLibrary = (() => {
       const data=await api("turn-backups",{output});
       if (ticket!==revision) return;
       entries=data.entries;
-      backupOptions(entries,output);
       id("snapshot-query").title=data.path;
       if (!id("turn-library").hidden)
         id("archive-status").textContent=entries.length+" 份回合备份"+(data.skipped?" · "+data.skipped+" 份索引异常":"");
@@ -195,12 +194,11 @@ const TurnLibrary = (() => {
     action(async ticket=>{
       note("正在复制完整回合…");
       const result=await api("copy-turn",null,{output,snapshot:current.id,name:name.value});
-      registerMainCopy(result);
       if (ticket===revision) {
         form.hidden=true;
         note("已创建 "+result.path);
       }
-      status("已创建回合副本 "+result.name);
+      status("已创建回合副本 "+result.name+" · 可在更多来源中选择");
     });
   };
   return {open};

@@ -3,7 +3,7 @@
 const openArchive = (() => {
   const dialog = id("archive-dialog"), page = id("archive-page"), editor = id("notes-dialog");
   const selected = new Set(), unitCache = new Map();
-  const kind = {plan:"战术方案", auto:"自动结算", prebattle:"战前存档"};
+  const kind = {plan:"战术方案", auto:"自动结算", prebattle:"旧战前档"};
   const sides = ["player","enemy"];
   const longKeys = ["conjuration","alteration","evocation","construction","enchantment","thaumaturgy","blood"];
   const date = new Intl.DateTimeFormat("zh-CN", {month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
@@ -81,8 +81,11 @@ const openArchive = (() => {
     const start = id("start-series");
     start.disabled = running || !set.length || set.some(e=>!e.can_run) || !Number.isInteger(count) || count<1 || count>500;
     start.textContent = set.length > 1 ? "结算 "+set.length+" 组 · 共 "+fmt(set.length * count)+" 场" :
-      set.length ? (selected.size ? "结算勾选方案" : "按此快照结算") : "开始结算";
-    start.title = set.some(e=>!e.can_run) ? "缺少快照或 Mod，无法复测" : "使用保存时的回合、命令和 Mod，生成新的战斗存档";
+      set.length ? (selected.size ? "结算勾选项" : set[0].world ? "测试当前方案" : "按此快照结算") : "开始结算";
+    start.title = set.some(e=>!e.can_run) ? "档案缺失或正在编辑，无法复测" :
+      "方案使用当前保存的状态，测试记录使用当时的快照";
+    id("original-series-group").hidden=!set.length || !set.every(e=>e.world);
+    id("manage-archive").disabled=busy || turns;
     id("shelf-refresh").disabled = busy;
     id("close-archive").disabled = busy;
     id("series-controls").hidden = busy || turns;
@@ -109,7 +112,16 @@ const openArchive = (() => {
       branches.set(key,{key,label,parent:folder.parent,isTurn,turn:folder.turn});
       if (isTurn && !known.has(key) && (folder.turn ?? -1)<newest.get(folder.parent)) folded.add(key);
     }
-    for (const item of entries) branches.set(item.id,{key:item.id,item,parent:item.tree_parent});
+    for (const item of entries) {
+      let parent=item.tree_parent;
+      if(item.kind==="auto" && (get(parent)?.world || !get(parent))) {
+        const key="results-"+parent;
+        if(!branches.has(key)) branches.set(key,{key,parent,label:get(parent)?"测试记录":"直接测试记录",isBucket:true});
+        if (!known.has(key) && get(parent)) folded.add(key);
+        parent=key;
+      }
+      branches.set(item.id,{key:item.id,item,parent});
+    }
     for (const key of folded) if (!branches.has(key)) folded.delete(key);
   }
 
@@ -256,7 +268,7 @@ const openArchive = (() => {
     };
     const open = button("",()=>show(item.id),"open-volume");
     const heading = node("span","volume-name",title(item));
-    const label = item.stats ? item.completed + (item.completed<item.count?"/"+item.count:"") + " 场 · " + pct(item.stats.rate) :
+    const label = item.world ? (item.world.editing?"编辑中":"战术方案"+(item.world.revision?" · v"+item.world.revision:"")) : item.stats ? item.completed + (item.completed<item.count?"/"+item.count:"") + " 场 · " + pct(item.stats.rate) :
       kind[item.kind];
     const bottom = node("span","volume-line");
     bottom.append(element("small",date.format(item.time*1000)),element("span",label));
@@ -297,10 +309,10 @@ const openArchive = (() => {
     if (!busy) message(unfinished ? "已跳过 "+unfinished+" 个无结果的目录" : "");
   }
 
-  async function open(focus, folder=paths.output) {
+  async function open(focus, folder=paths.output, forCreation=false) {
     if (!folder || busy) return;
     if (output !== folder) {folded.clear();branches.clear();}
-    if (output !== folder || focus) {
+    if (output !== folder || focus || forCreation) {
       selected.clear();
       current = "";
     }
@@ -313,7 +325,17 @@ const openArchive = (() => {
     page.replaceChildren();
     id("shelf-list").replaceChildren();
     message("正在查阅档案…");
-    try { await reload(focus || current); } catch (error) { message(error.message,true); }
+    try {
+      await reload(focus || current);
+      if(forCreation){
+        const match=entries.find(e=>e.kind==="auto" || e.kind==="prebattle");
+        if(match){
+          id("shelf-filter").value=match.kind;
+          await show(match.id);
+          message("选择测试记录，点「创建战术方案」恢复战前配置");
+        }else message("暂无测试记录。可先选好双方部队，或从已有战术方案直接派生。");
+      }
+    } catch (error) { message(error.message,true); }
   }
 
   function intro(item) {
@@ -359,17 +381,23 @@ const openArchive = (() => {
       }
       actions.append(preview);
     }
-    if (item.kind==="prebattle" || item.kind==="plan") {
-      const row=item.rows[0];
-      const duplicate=button("复制到主存档",()=>openBackup(row?.game,output,{
-        item, label:title(item), subtitle:stamp(item)+(item.title ? " · "+match(item) : ""),
-        refresh:()=>reload(item.id)
-      }), "archive-copy");
-      duplicate.disabled = item.kind==="prebattle" ? !row.save : !item.can_run;
-      duplicate.title = duplicate.disabled ? (row ? "战前原档已缺失" : "方案快照或 Mod 缺失") :
-        row ? "从此战前原档创建独立副本" : "按方案快照生成战前存档并复制";
-      actions.append(duplicate);
+    if (item.world) {
+      const w=item.world;
+      const load=button("载入测试机",()=>PlanLibrary.open(item.id,output),"gilded");
+      const play=button("游戏内编辑",()=>PlanLibrary.edit(item.id,output));
+      const fork=button("派生方案",()=>PlanLibrary.branch(w,output));
+      load.disabled=fork.disabled=!item.can_run;
+      play.disabled=w.editing;
+      actions.prepend(load,play,fork);
+      if(w.undo)actions.append(button("撤销上次编辑",()=>PlanLibrary.undo(w,output)));
+      copy.append(node("div","volume-sub",w.editing?"游戏内编辑中 · 保存后退出窗口以刷新":w.error||
+        "测试局第 "+w.turn+" 回合 · "+(w.revision?"版本 "+w.revision:"当前状态尚未测试")+" · "+w.versions+" 个留存版本"));
+    } else {
+      actions.append(button("创建战术方案",()=>PlanLibrary.fromResult(item.id,output),"gilded"));
+      if (item.kind==="auto")copy.append(node("div","volume-sub", (item.original?"原局测试":"重建测试")+
+        (item.parent_revision?" · 方案版本 "+item.parent_revision:"")+(item.rows.every(r=>!r.save)?" · 回放已精简":item.compressed?" · 回放已压缩":"")));
     }
+    actions.append(button("管理与删除",()=>manage([item.id]),"manage-one"));
     head.append(emblems,copy,actions);
     head.title = item.id;
     page.append(head);
@@ -380,6 +408,21 @@ const openArchive = (() => {
       page.append(memo);
     }
     const related=node("div","bar");
+    if(item.created_from){
+      const original=get(item.created_from);
+      const text="来源测试 · "+(original?title(original):item.created_from)+
+        (item.created_from_battle?" · 第 "+item.created_from_battle+" 场":"");
+      if(original)related.append(button(text,()=>show(original.id),"parent-volume"));
+      else related.append(element("small",text+"（已移除）"));
+    }
+    for (const [side,src] of Object.entries(item.plan_links||{})) {
+      const origin=get(src.id);
+      if(side==="player" && item.world && src.id===item.parent && origin)continue;
+      const label=armies[side].label+" · "+(origin?title(origin):src.title)+" · 版本 "+src.revision;
+      if(origin)related.append(button(label,()=>show(src.id),"parent-volume"));
+      else related.append(element("small",label+"（已移除）"));
+    }
+    if(item.parent_revision && item.world && get(item.parent))related.append(button("派生自 "+title(get(item.parent))+" · 版本 "+item.parent_revision,()=>show(item.parent),"parent-volume"));
     if (item.parent && get(item.parent) && !path.some(b=>b.key===item.parent))
       related.append(button("原方案　"+title(get(item.parent)),()=>show(item.parent),"parent-volume"));
     if (item.series) {
@@ -466,9 +509,45 @@ const openArchive = (() => {
     parent.append(section);
     const facts=node("div","volume-facts");
     for (const line of [item.id,
+      item.world ? "方案状态　"+(item.turn_hash?.slice(0,12) ?? "未知") :
       "回合快照　"+(item.turn_hash?.slice(0,12) ?? "未知")+"　　 命令快照　"+(item.order_hash?.slice(0,12) ?? "无"),
       "Mod　"+item.mod_names.join(" · ")]) facts.append(element("p",line));
     parent.append(facts);
+  }
+  function referenceRows(item,parent,history) {
+    const items=history ? entries.filter(e=>e.kind==="auto" && (e.parent===item.id || e.plan_links?.player?.id===item.id)) :
+      entries.filter(e=>e.id!==item.id && ((e.world && e.parent===item.id) || e.plan_links?.enemy?.id===item.id));
+    if(!items.length) {
+      parent.append(node("p","hint",history?"尚未进行测试。可在下方设置场数并开始结算。":"暂无派生方案或引用此军队的其他记录。"));
+      return;
+    }
+    const host=node("div","plan-references");
+    for(const e of items){
+      const row=node("div","plan-reference");
+      const link=button(title(e),()=>show(e.id),"parent-volume");
+      const src=e.plan_links?.player?.id===item.id?e.plan_links.player:e.plan_links?.enemy;
+      const rev=src?.revision??e.parent_revision;
+      const text=e.stats ? e.completed+" 场 · 胜率 "+pct(e.stats.rate)+" · 场均损失 "+fmt(e.stats.player.gold_loss)+" 金" : "派生方案";
+      const info=node("div","");
+      info.append(link,element("small",[date.format(e.time*1000),rev?"版本 "+rev:"",e.original?"原局测试":"",e.plan_links?.enemy?.id===item.id?"取用敌方":"",text].filter(Boolean).join(" · ")));
+      const check=element("input");check.type="checkbox";check.checked=selected.has(e.id);
+      check.setAttribute("aria-label","加入对比 · "+title(e));
+      check.onchange=()=>{check.checked?selected.add(e.id):selected.delete(e.id);shelf();};
+      row.append(check,info,button("查看",()=>show(e.id)));
+      host.append(row);
+    }
+    parent.append(host);
+  }
+  function versions(item,parent){
+    const history=item.world.history;
+    parent.append(node("p","hint","首次测试或派生时保留当时的世界。同一状态只保留一次。"));
+    for(const row of [...history].reverse()){
+      const block=node("div","plan-reference"), copy=node("div","");
+      copy.append(element("strong","版本 "+row.number+(row.number===item.world.revision?" · 当前":"")),
+        element("small","第 "+row.turn+" 回合 · "+date.format(row.time*1000)));
+      block.append(copy,button("从此版本派生",()=>PlanLibrary.branch(item.world,output,row.number)));
+      parent.append(block);
+    }
   }
   async function show(key, tab="battles", trackIndex=0) {
     const token=++revision;
@@ -488,6 +567,7 @@ const openArchive = (() => {
     if (item.stats) summary(item);
     const tabs=node("div","bar volume-tabs"), content=element("div");
     const views=item.stats ? [["battles","逐场战报"],["config","参战配置"],["units","兵种损失"],["plot","战损趋势"]] : [["config","参战配置"]];
+    if(item.world)views.push(["history","测试记录"],["versions","历史版本"],["related","派生与引用"]);
     if (item.tracks?.length && item.rows.some(r=>r.tracking)) {
       KeyUnits.register(item.rows,item.tracks);
       views.splice(1,0,["tracks","★ 关键单位"]);
@@ -505,13 +585,15 @@ const openArchive = (() => {
       }
       else if (key==="units") unitTable([item],content);
       else if (key==="plot") lossPlot(item,content);
+      else if(key==="history"||key==="related")referenceRows(item,content,key==="history");
+      else if(key==="versions")versions(item,content);
       else configuration(item,content);
     }
     for (const [value,label] of views) {
       const b=button(label,()=>switchTab(value)); b.value=value; tabs.append(b);
     }
     page.append(tabs,content);
-    switchTab(item.stats?tab:"config");
+    switchTab(views.some(([key])=>key===tab)?tab:"config");
     animateIn(page,[{opacity:.68},{opacity:1}],190);
   }
 
@@ -816,11 +898,11 @@ const openArchive = (() => {
     }
   }
 
-  function edit(item=null) {
-    draft=item ? {item, ...context(item)} : {...sourceIds(),output:paths.output,request:structuredClone(request())};
-    id("notes-heading").textContent=item?"编辑档案":"保存战术方案";
+  function edit(item) {
+    draft={item,...context(item)};
+    id("notes-heading").textContent=item.world?"编辑方案信息":"编辑档案";
     id("entry-title").value=item?.title ?? "";
-    id("entry-title").required=!item;
+    id("entry-title").required=!!item.world;
     id("entry-tags").value=item?.tags ?? "";
     id("entry-notes").value=item?.notes ?? "";
     id("notes-hint").textContent="";
@@ -835,16 +917,12 @@ const openArchive = (() => {
     id("cancel-notes").disabled=true;
     try {
       id("notes-hint").textContent="正在保存…";
-      const result=await api(item?"annotate":"plan",null,{...payload,...values});
+      const result=await api("annotate",null,{...payload,...values});
       editor.close();
-      if (item) {
-        Object.assign(get(item.id),result);
-        await show(item.id,pane);
-        message("已保存档案信息");
-      } else {
-        await open(result.entry,payload.output);
-        message("方案已保存");
-      }
+      Object.assign(get(item.id),result);
+      if(item.world)PlanLibrary.renamed(item.id,result.title,output);
+      await show(item.id,pane);
+      message("已保存档案信息");
     } catch (error) { id("notes-hint").textContent=error.message; }
     finally {id("commit-notes").disabled=false;id("cancel-notes").disabled=false;}
   };
@@ -854,6 +932,7 @@ const openArchive = (() => {
     if (running || !set.length || !Number.isInteger(count) || count<1 || count>500) return;
     const engine=paths.engine;
     const groups=[], data={output,entries:set.map(e=>e.id),count,engine,compress:id("pack-replays").checked,
+      original:!id("original-series-group").hidden && id("original-series").checked,
       capture:capabilities.combat_capture && id("capture-series").checked};
     const progress=id("series-progress");
     const log=new RunLog(id("export-series-log"));
@@ -897,7 +976,13 @@ const openArchive = (() => {
   }
 
   id("open-archive").onclick=()=>open();
-  id("save-plan").onclick=()=>{try {edit();} catch(error) {status(error.message);}};
+  function manage(focus=[...selected]){
+    return PlanLibrary.manage(output,async (items,trim)=>{
+      if(!trim)for(const key of items)selected.delete(key);
+      await reload(current);
+    },focus);
+  }
+  id("manage-archive").onclick=guard(()=>manage());
   id("cancel-notes").onclick=()=>editor.close();
   editor.oncancel=e=>{if(id("commit-notes").disabled)e.preventDefault();};
   dialog.oncancel=e=>{if(busy)e.preventDefault();};

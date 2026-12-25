@@ -13,7 +13,7 @@ import zlib
 from threading import Lock
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from . import combat_journal, gamedata, lineage
+from . import arena_maps, combat_journal, gamedata, lineage
 from .portable_paths import basename, digest_names, filename, mod_name
 
 ENTRY = re.compile(r"(?:Arena|Plan)[0-9]{6}_[a-z0-9_]{8}")
@@ -34,10 +34,29 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def manifest(output, entry):
+def folder_for(output, entry):
     if not ENTRY.fullmatch(entry):
         raise ValueError("无效的档案编号")
-    job = checked(output, entry)
+    root = "plans" if entry.startswith("Plan") else "results"
+    job = checked(output, root, entry)
+    return job if job.is_dir() else checked(output, entry)
+
+
+def directories(output):
+    seen = set()
+    for root, prefix in (("plans","Plan"), ("results","Arena"), ("","")):
+        base = checked(output, root) if root else output
+        if not base.is_dir():
+            continue
+        for job in base.iterdir():
+            if (job.name.startswith(prefix) and ENTRY.fullmatch(job.name)
+                    and job.name not in seen and not job.is_symlink() and job.is_dir()):
+                seen.add(job.name)
+                yield job
+
+
+def manifest(output, entry):
+    job = folder_for(output, entry)
     plan = entry.startswith("Plan")
     data = read_json(checked(job, "plan.json" if plan else "batch_results.json"))
     settings = data["settings"]
@@ -106,6 +125,7 @@ def copy_replay(job, game, viewer):
             if not folder.is_dir() or any(p.is_symlink() for p in folder.rglob("*")):
                 raise ValueError("历史存档目录缺失或包含替身")
             shutil.copytree(folder, viewer / kind / game)
+    arena_maps.expand(viewer / "maps" / game)
     if not (viewer / "savedgames" / game / "ftherlnd").is_file() or not (viewer / "maps" / game).is_dir():
         raise ValueError("找不到试验存档或地图")
 
@@ -127,7 +147,7 @@ def notes_for(job):
 
 def annotate(output, payload):
     with LOCK:
-        job, _, _, rows = manifest(output, payload["entry"])
+        job, data, _, rows = manifest(output, payload["entry"])
         notes = notes_for(job)
         if "star" in payload:
             game = payload["star"]
@@ -138,6 +158,8 @@ def annotate(output, payload):
             notes["stars"] = sorted(stars)
         else:
             notes.update(clean_notes(payload))
+            if data.get("world") and not notes["title"]:
+                raise ValueError("请填写方案名称")
         write_notes(job, notes)
         return notes
 
@@ -200,6 +222,10 @@ def describe(output, entry, with_rows=False):
             return parts[0][1] if parts else None
         return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
+    if "origin_turn" in s and s.get("lineage"):
+        # The staging turn belongs to the arena. Group results under the
+        # campaign turn from which this plan was originally built.
+        source, header, turn = s["lineage"][-1]["name"], b"", s["origin_turn"]
     chain = lineage.campaign(source, header, chain=s.get("lineage"), fallback=hashes.get(s["turn_name"]) or entry)
     item = dict(id=entry, kind="plan" if plan else s["mode"], game=source,
                 campaign=chain[-1]["id"], lineage=chain,
@@ -214,6 +240,22 @@ def describe(output, entry, with_rows=False):
     if other:
         item["opponent"] = {k: other[k] for k in ("game", "source_turn", "turn_name", "observer")}
         item["can_run"] &= checked(job, "opponent", other["turn_name"]).is_file()
+    item.update(plan_links=s.get("plan_links", {}), original=s.get("original", False),
+                parent_revision=s.get("parent_revision"), compressed=s.get("compress", False))
+    if item["original"]:
+        item["can_run"] &= checked(job, "world.zip").is_file() and checked(job, "world_maps").is_dir()
+    if plan and data.get("world"):
+        from . import plans, plan_runs
+        world = plans.overview(job, data, detail=with_rows)
+        item.update(world=world, time=world["time"], turn_hash=data["world"]["hash"], order_hash=None,
+                    can_run=not world["editing"] and not data["world"].get("error"))
+        if with_rows and item["can_run"]:
+            try:
+                s = dict(s, **plan_runs.current(job, data))
+                item.update(tracks=s["tracks"], conditions=s["conditions"])
+            except (OSError, ValueError) as exc:
+                item["can_run"] = False
+                world["error"] = str(exc)
     if item["kind"] == "prebattle":
         folder = checked(job, "savedgames", rows[0]["game"])
         path = next(folder.glob("*.trn"), None)
@@ -228,7 +270,11 @@ def describe(output, entry, with_rows=False):
                       "picks": spec["picks"], "inherit": spec.get("inherit")}
     if with_rows:
         item["run_log"] = not plan and checked(job, "batch.log").is_file()
+        item["opening"] = next((r["battle"] for r in rows if r.get("opening")), None)
+        item["created_from"] = s.get("created_from")
+        item["created_from_battle"] = s.get("created_from_battle")
         for row in rows:
+            row.pop("opening", None)
             name = row["game"]
             row["packed"] = compressed_replay(job, name).is_file()
             row["save"] = row["packed"] or (checked(job, "savedgames", name, "ftherlnd").is_file()
@@ -250,14 +296,11 @@ def describe(output, entry, with_rows=False):
 def catalog(output):
     entries = []
     skipped = 0
-    if output.is_dir():
-        for job in output.iterdir():
-            if not ENTRY.fullmatch(job.name) or job.is_symlink():
-                continue
-            try:
-                entries.append(describe(output, job.name))
-            except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError, StopIteration):
-                skipped += 1
+    for job in directories(output):
+        try:
+            entries.append(describe(output, job.name))
+        except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError, StopIteration):
+            skipped += 1
     entries.sort(key=lambda e: e["time"], reverse=True)
     return {"entries": entries, "folders": lineage.index(entries), "skipped": skipped}
 
@@ -277,7 +320,7 @@ def plan_digest(output, entry):
     """Identify the frozen configuration, independent of editable shelf notes."""
     if not ENTRY.fullmatch(entry) or not entry.startswith("Plan"):
         raise ValueError("请选择战术方案")
-    return hashlib.sha256(checked(output, entry, "plan.json").read_bytes()).hexdigest()
+    return hashlib.sha256(checked(folder_for(output, entry), "plan.json").read_bytes()).hexdigest()
 
 
 def check_source(job, name, turn_name, digests):

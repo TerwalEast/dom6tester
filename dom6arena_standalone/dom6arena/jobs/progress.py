@@ -10,12 +10,14 @@ from .files import emit
 
 def record_cancellation(output, job):
     """Only append to an existing log of this job inside the given output."""
-    from ..chronicle import ENTRY, checked
+    from ..chronicle import ENTRY, checked, folder_for
 
-    if job.parent != output or not job.name.startswith("Arena") or not ENTRY.fullmatch(job.name):
+    if not job.name.startswith("Arena") or not ENTRY.fullmatch(job.name):
         return
     with suppress(OSError, ValueError):
-        path = checked(output, job.name, "batch.log")
+        if folder_for(output, job.name) != job:
+            return
+        path = checked(job, "batch.log")
         if path.is_file():
             with path.open("a", encoding="utf-8") as stream:
                 stamp = datetime.now().isoformat(sep=" ", timespec="milliseconds")

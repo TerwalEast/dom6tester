@@ -4,17 +4,17 @@ async function inspectTurn(sourceKey,turn,retain="") {
   const backup=archivedGames.get(sourceKey);
   if (!backup && sourceKey.startsWith("/")) throw new Error("回合备份已移走，请刷新目录");
   const output=paths.output;
-  const source=backup ? {snapshot:backup.id,output:backup.output} : {root:paths.root, game:sourceKey};
+  const source=backup?.kind==="plan" ? {plan:backup.id,output:backup.output} :
+    backup?.kind==="backup" ? {snapshot:backup.id,output:backup.output} : {root:paths.root, game:backup?.game ?? sourceKey};
   const loaded=await api("inspect",{...source,engine:paths.engine,turn,retain});
   try {
     Object.assign(loaded,await api("turn-history",null,{id:loaded.id,output}));
-    if (loaded.backup?.created) backupOptions((await api("turn-backups",{output})).entries,output);
   } catch (error) {
     loaded.backup_error=error.message;
   }
   if (loaded.backup_error) status("自动备份或历史读取失败 · "+loaded.backup_error);
   const src={...loaded,sourceKey,filename:turn};
-  SiteHistory.start(src,output);
+  if (!src.plan) SiteHistory.start(src,output);
   return src;
 }
 let researchMode="levels", researchBase=null;

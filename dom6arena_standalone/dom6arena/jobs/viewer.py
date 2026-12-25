@@ -25,12 +25,16 @@ def prepare_viewer(job, name, viewer):
     return run
 
 
-def open_save(job, name, engine=None):
+def open_save(job, name, engine=None, *, cleanup=False):
     if engine is None:
         engine = Path(json.loads(load(job / "request.json"))["engine"])
     viewer = Path(tempfile.mkdtemp(prefix="dom6-view-"))
-    run = prepare_viewer(job, name, viewer)
-    launch_viewer(viewer, run, name, engine)
+    try:
+        run = prepare_viewer(job, name, viewer)
+        return launch_viewer(viewer, run, name, engine, cleanup=cleanup)
+    except BaseException:
+        shutil.rmtree(viewer, ignore_errors=True)
+        raise
 
 
 def turn_loaded(log, name, *, require_menu=True):
@@ -42,13 +46,16 @@ def turn_loaded(log, name, *, require_menu=True):
     return bool(found and ("modechange: mode 5, oldmode 4" in rest or "Viewmessages player " in rest))
 
 
-def launch_viewer(viewer, run, name, engine, *, cleanup=False):
+def launch_viewer(viewer, run, name, engine, *, cleanup=False, local_maps=None):
     host = platforms.current()
+    options = host.launch_options(engine, run, viewer, viewer=True)
+    if local_maps is not None:
+        options["env"]["DOM6_LOCALMAPS"] = str(local_maps)
     with (run / "launch.log").open("wb") as stream:
         process = subprocess.Popen(
             [str(engine), "--window", "--nosteam", "--nocredits",
              "--dbgfile", "-d", name],
-            **host.launch_options(engine, run, viewer, viewer=True),
+            **options,
             stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT,
         )
     log_path = host.engine_log(run)
@@ -60,7 +67,7 @@ def launch_viewer(viewer, run, name, engine, *, cleanup=False):
                 raise ValueError("游戏启动失败" if cleanup else f"游戏启动失败，详见 {run}")
             if log_path.is_file():
                 log = log_path.read_text(encoding="utf-8", errors="replace")
-                if turn_loaded(log, name, require_menu=cleanup):
+                if turn_loaded(log, name, require_menu=cleanup or local_maps is not None):
                     break
             time.sleep(.3)
         else:
@@ -68,7 +75,7 @@ def launch_viewer(viewer, run, name, engine, *, cleanup=False):
                 raise ValueError("游戏未通过 Mod 校验，请核对存档对应的 Mod 版本")
             raise ValueError("游戏没有确认载入" if cleanup else f"游戏没有确认载入，详见 {run}")
     except BaseException:
-        if cleanup and process.poll() is None:
+        if (cleanup or local_maps is not None) and process.poll() is None:
             process.terminate()
             try:
                 process.wait(timeout=4)

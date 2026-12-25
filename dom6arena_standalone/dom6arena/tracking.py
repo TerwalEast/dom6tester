@@ -61,6 +61,7 @@ def before(save, prepared):
                 if com:
                     unit["cnr"] = com[0]
                     slots = struct.unpack_from("<5H", com[5][-commander_io.COM_TAIL:], commander_io.T_SPELL_SCRIPTS)
+                    slots = prepared.get("scripts", {}).get(uid, slots)
                     unit["orders"] = [s for s in slots if 0 < s < commander_io.T_SPELL_SLOT_MAX]
             units[f"{side}:{province}:{index}"] = unit
     return units

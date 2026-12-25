@@ -81,9 +81,7 @@ def _previous(root, output, branch, game):
             if not snap.is_symlink() and not (snap / game).is_symlink():
                 yield snap / game, "backup"
     # Older jobs already have read-only source turns, but not a complete save.
-    for job in sorted(output.glob("*"), reverse=True):
-        if job.is_symlink() or not job.name.startswith(("Plan", "Arena")):
-            continue
+    for job in sorted(chronicle.directories(output), reverse=True):
         try:
             request = chronicle.checked(job, "request.json")
             if not request.is_file() or request.stat().st_size > 4_194_304:
@@ -105,10 +103,12 @@ def collect(turn, info, output, main):
     branch = lineage.from_save(turn.parent, raw)[-1]
     root = chronicle.checked(output, "turn_backups", branch["id"])
     result = dict(history=[])
+    if info.get("plan"):
+        return dict(history=[], site_history=site_history.current(info, raw))
     if info.get("snapshot"):
         # Archived sources are always read-only, including with a custom save root.
         result["snapshot"] = info["snapshot"]
-    elif lineage.is_turn_copy(turn.parent, raw):
+    elif lineage.is_copy(turn.parent, raw):
         result["turn_copy"] = True
     elif turn.parent.parent.resolve() == main.resolve() and not turn.parent.is_symlink() and not turn.is_symlink():
         try:

@@ -125,10 +125,16 @@ def stage_request(req, output, prefix="Arena"):
         raise ValueError("测试场数须为 1–500")
     if prefix == "Arena" and req["mode"] == "auto" and req.get("capture") is True:
         platforms.require_capture().verify(engine)
-    output.mkdir(parents=True, exist_ok=True)
-    job = Path(tempfile.mkdtemp(prefix=prefix + time.strftime("%y%m%d") + "_", dir=output))
+    location = chronicle.checked(output, "results") if prefix == "Arena" else output
+    location.mkdir(parents=True, exist_ok=True)
+    job = Path(tempfile.mkdtemp(prefix=prefix + time.strftime("%y%m%d") + "_", dir=location))
     try:
-        return _freeze_request(req, job, prefix, turn, other, engine, enemy_hash)
+        result = _freeze_request(req, job, prefix, turn, other, engine, enemy_hash)
+        if req.get("plan_sources") or req.get("original"):
+            from .. import plan_runs
+            plan_runs.bind(req, output, job, turn, other)
+            dump(job / "request.json", portable_settings(req))
+        return result
     except Exception:
         # Only this newly created, unpublished snapshot belongs to the request.
         shutil.rmtree(job, ignore_errors=True)
@@ -148,7 +154,19 @@ def _freeze_request(req, job, prefix, turn, other, engine, enemy_hash):
     req["observer"] = research.file_nation(raw)
     req["lineage"] = lineage.from_save(turn.parent, raw)
     req["source_turn"] = int.from_bytes(raw[14:18], "little")
-    req["mods"] = stage_mods(raw, turn.parent.parent.parent, job / "mods", engine)
+    if req.get("original"):
+        from .. import plans
+        src = req.get("plan_sources", {}).get("player")
+        if not src or other != turn or req["mode"] != "auto":
+            raise ValueError("请在原局测试中使用同一份可编辑方案")
+        folder = plans.directory(job.parent.parent, src["id"])
+        cfg = plans.record(folder)["settings"]
+        req["mods"] = cfg["mods"]
+        plans.copy_files(chronicle.checked(folder, "mods"), job / "mods")
+        if cfg.get("mod_hash") and cfg["mod_hash"] != chronicle.mod_digest(job / "mods", req["mods"]):
+            raise ValueError("方案的 Mod 文件发生变化，无法在原局结算")
+    else:
+        req["mods"] = stage_mods(raw, turn.parent.parent.parent, job / "mods", engine)
     req["mod_hash"] = chronicle.mod_digest(job / "mods", req["mods"])
     if other != turn:
         metadata = {}

@@ -1,0 +1,80 @@
+/* Editable arena saves and their relationship to completed tests. */
+.welcome #more-games {display:none}
+.more-sources {flex:none;white-space:nowrap;font-size:13px;color:var(--gold);padding-inline:9px}
+.plan-ribbon {display:flex;align-items:center;justify-content:space-between;gap:9px 15px;
+  flex-wrap:wrap;padding:12px 17px;border-bottom:1px solid var(--line);
+  background:linear-gradient(100deg,#22413a69,transparent 85%),#171c1a;box-shadow:inset 3px 0 var(--player-mark)}
+.plan-ribbon small {display:block;color:var(--player-mark);font-size:12px;letter-spacing:.04em}
+.plan-ribbon>div:first-child {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.plan-ribbon strong {font:600 19px/1.6 var(--display);color:var(--pale)}
+.plan-ribbon .bar {gap:6px}
+.plan-ribbon button,.source-choice button {padding:6px 10px;font-size:13px}
+.plan-run-settings {gap:5px 15px}
+.plan-run-settings label,.manager-options label {gap:7px;cursor:pointer;white-space:nowrap}
+.plan-run-settings:has(>label:not([hidden])) {margin-block:6px}
+#original-hint {color:var(--gold);display:block;line-height:1.6}
+.plan-dialog {padding:0;width:min(550px,94vw);background:var(--plate);max-height:92dvh}
+.plan-dialog[open] {display:flex;flex-direction:column}
+.plan-dialog .scholar-heading {flex:none;gap:13px;padding:14px 20px}
+.plan-dialog .scholar-heading button,.plan-dialog .battle-header button,#plan-commit {margin-left:auto}
+.plan-dialog .battle-header {padding:18px 22px;margin:0;border-bottom:1px solid var(--line)}
+.plan-dialog :is(h2,.scholar-heading h2) {font-size:21px;letter-spacing:.1em}
+.plan-body {display:flex;flex-direction:column;gap:14px;padding:18px 22px;min-height:0;overflow:auto}
+.plan-body p {margin:0;line-height:1.75}
+.plan-body :is(input:not([type=checkbox]),select,textarea) {min-width:0;max-width:100%}
+.plan-body small,.plan-reference small {font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.plan-body small.error,#plan-name-status,#confirm-caution {color:var(--enemy-mark)}
+#plan-form label {align-items:stretch;flex-direction:column;gap:5px;color:var(--gold)}
+#plan-form :is(input,textarea) {width:100%;padding:9px 12px;font-size:14px;color:var(--paper)}
+#plan-form textarea {font:inherit;resize:vertical;min-height:72px;border:1px solid var(--line);background:#101413}
+#plan-input:focus {outline-color:var(--player-mark)}
+#source-dialog {width:min(820px,95vw)}
+#plan-manager {width:min(930px,95vw)}
+.source-kinds {gap:0;border-bottom:1px solid var(--line)}
+.source-kinds button {flex:1;border:0;border-radius:0;background:none;box-shadow:none;padding:8px;color:var(--muted);white-space:nowrap}
+.source-kinds button:is(:hover,[aria-pressed=true]) {background:linear-gradient(0deg,#e5bc751a,transparent);color:var(--pale);box-shadow:inset 0 -2px var(--gold)}
+#source-choices,#manager-list {overflow:auto;overscroll-behavior:contain;min-height:110px;height:min(50dvh,540px);
+  border:1px solid #68573988;background:#0d100f91;scrollbar-gutter:stable}
+#source-choices:empty::before,#manager-list:empty::before {content:"暂无记录";display:block;padding:28px;text-align:center;color:var(--muted)}
+.source-choice,.manage-row,.plan-reference {display:flex;gap:14px;align-items:center;padding:12px 13px;border-bottom:1px solid var(--fine)}
+.source-choice:hover,.manage-row:hover,.plan-reference:hover {background:#ffd68b09}
+.source-choice>div:first-child,.plan-reference>div {min-width:0;flex:1}
+.source-choice .bar {gap:5px;justify-content:flex-end}
+.source-choice strong,.manage-row strong,.plan-reference strong {color:var(--pale);font-weight:500;overflow-wrap:anywhere}
+.source-choice small,.manage-row span small,.plan-reference small {display:block;margin-top:3px;line-height:1.65}
+.manager-query input {flex:1}
+.manager-options {gap:9px 21px;font-size:13px;color:var(--paper)}
+.manage-row {display:grid;grid-template-columns:20px 68px minmax(0,1fr) 86px 84px;cursor:pointer;gap:10px;padding-block:9px;font-variant-numeric:tabular-nums}
+.manage-row:has(:checked) {background:#76d8c40d;box-shadow:inset 2px 0 var(--player-mark)}
+.manage-row:has(:disabled) {opacity:.58;cursor:default}
+.manage-row>b {color:var(--gold);font-size:13px;font-weight:500;text-align:right}
+#manager-list p {margin:25px;text-align:center;color:var(--muted)}
+.manager-actions,#plan-confirm .bar {justify-content:flex-end}
+.plan-dialog button.danger {background:linear-gradient(#542923,#361c19);border-color:#b16049;color:#ffc7ad}
+.plan-dialog button.danger:enabled:hover {border-color:var(--enemy-mark);color:white}
+.plan-editing .volume-actions {opacity:.52;pointer-events:none}
+#archive-page .volume-head {display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px 19px}
+#archive-page .volume-actions {grid-column:1/-1;flex-wrap:wrap;margin:1px 0 0;justify-content:flex-start}
+#archive-page .volume-actions .manage-one {margin-left:auto;color:var(--muted)}
+#archive-page .volume-actions :is(button,a) {padding:6px 10px;font-size:13px}
+#archive-page .volume-flags {align-self:start}
+#archive-dialog .plan-reference {padding-inline:4px;overflow-wrap:anywhere}
+#archive-dialog .plan-reference button:not(.parent-volume) {flex:none}
+#archive-dialog .plan-reference .parent-volume {text-align:left}
+@media(max-width:1240px) {
+  body:not(.welcome) .rail .top {gap:6px}
+  .rail .top .more-sources {padding-inline:6px}
+}
+@media(max-width:710px) {
+  .plan-body,.plan-dialog .scholar-heading,.plan-dialog .battle-header {padding:12px;gap:10px}
+  .plan-dialog :is(h2,.scholar-heading h2) {font-size:17px}
+  .source-kinds button {font-size:13px;padding-inline:3px}
+  .source-choice {align-items:stretch;flex-direction:column;gap:7px}
+  .manage-row {grid-template-columns:18px minmax(0,1fr) 80px;padding:10px 7px;gap:5px}
+  .manage-row>small {display:none}
+  .manager-query input {flex:1 1 100%}
+  .plan-ribbon {padding:10px}
+  .plan-ribbon .bar {flex:1 1 100%;display:grid;grid-template-columns:1fr 1fr}
+  .opponent-picker #opponent-turn {flex:1 1 100%}
+  #source-choices,#manager-list {min-height:160px}
+}

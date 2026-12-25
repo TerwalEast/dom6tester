@@ -58,7 +58,7 @@ macOS 的 [replay_controls.py](dom6arena/platforms/replay_controls.py) 在本次
 | 环境变量 | 用途 |
 | --- | --- |
 | `DOM6_DIR` | 游戏安装目录或可执行文件 |
-| `DOM6_SAVE` | 主存档目录，包括自动备份来源和战前副本的写入目标 |
+| `DOM6_SAVE` | 主存档目录，也是自动备份来源和历史回合副本的写入目标。方案编辑窗口使用自己的存档目录 |
 | `DOM6_APPDATA`、`DOM6_CONF` | 按顺序指定用户数据目录，默认 Windows 为 `%APPDATA%\Dominions6`，macOS 为 `~/.dominions6` |
 | `DOM6_LOCALMAPS`、`DOM6_MODS` | 额外的地图和 Mod 目录 |
 | `DOM6_DESKTOP_OUTPUT` | 指定输出位置，默认沿用工作区的 `arena_runs` 或使用 `~/Dom6Tester/arena_runs` |
@@ -72,7 +72,7 @@ macOS 的 [replay_controls.py](dom6arena/platforms/replay_controls.py) 在本次
 Windows 实机验证可用一份独立存档副本按以下顺序进行。
 
 1. 在含空格和中文的目录启动，检查默认存档、额外 Steam 库、地图和 Mod。
-2. 生成一场战前档，检查双方同回合的 `.trn` 和 `.2h`，核对原档和安装目录未被改写。
+2. 创建战术方案，检查双方同回合的 `.trn` 和 `.2h`，核对原档和安装目录未被改写。
 3. 单场结算后再并行运行两场，核对回合、种子、战报和独立的日志。
 4. 打开一场回放，取消另一项批量测试，确认回放窗口不受影响。
-5. 载入 Mac 上的旧档案，查看详细日志，打开压缩回放，复测方案并复制战前档。
+5. 载入 Mac 上的旧档案，查看详细日志，打开压缩回放，从战报创建方案，派生并在游戏里编辑，然后验证原局测试。

@@ -124,7 +124,7 @@ async function openRoster(side, pick) {
   const attacker = id("attacker").value;
   const autoAttack = side === attacker && id("mode").value !== "prebattle";
   const scout = pick.kind === "scout";
-  const origin = pick.formation ? "独立军推演" : scout ? "侦察估计" : pick.kind === "own" ? "现有军队" :
+  const origin = pick.formation?.base==="plan" ? "方案独立军" : pick.formation ? "独立军推演" : scout ? "侦察估计" : pick.kind === "own" ? "现有军队" :
     "战报 " + (pick.number ?? pick.seq + 1) + (pick.phase === "before" ? " · 战前" : " · 战后");
   rosterDialog.className = side;
   id("roster-side").textContent = [armies[side].label, side === attacker ? "进攻" : "防守", origin].join(" · ");
@@ -425,10 +425,10 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
     id("roster-count").textContent = "已选 " + selected.size + " / " + units.length +
       "　指挥官 " + leaders + " · 士兵 " + (selected.size - leaders);
     id("roster-warning").textContent = !selected.size ? "请至少选择一个单位，或在主界面移除本省" :
-      pick.formation && !leaders ? "推演的独立军至少需要一名指挥官" :
+      pick.formation && pick.formation.base!=="plan" && !leaders ? "推演的独立军至少需要一名指挥官" :
       autoAttack && !leaders ? "自动进攻需要至少一名指挥官，可从其他省份加入" :
       loose ? loose + " 名士兵没有随行指挥官，站位由游戏决定" : "";
-    id("roster-apply").disabled = !selected.size || !!pick.formation && !leaders;
+    id("roster-apply").disabled = !selected.size || !!pick.formation && pick.formation.base!=="plan" && !leaders;
     for (const page of views) {
       page.button.setAttribute("aria-pressed", String(page === current));
       page.badge.textContent = count(page.matches) + " / " + page.matches.length;

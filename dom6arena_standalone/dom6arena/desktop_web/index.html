@@ -34,6 +34,8 @@
   <link rel="stylesheet" href="archive.css">
   <script defer src="turn_library.js"></script>
   <script defer src="archive.js"></script>
+  <link rel="stylesheet" href="plans.css">
+  <script defer src="plans.js"></script>
   <link rel="stylesheet" href="pretenders.css">
   <script defer src="pretenders.js"></script>
   <link rel="stylesheet" href="tracking.css">
@@ -249,6 +251,7 @@
   </nav>
   <div class="top">
     <label class="game-choice">存档<select id="game" aria-label="存档" disabled><option>正在扫描存档…</option></select></label>
+    <button type="button" id="more-games" class="more-sources" title="选择战术方案、回合备份或存档副本" aria-haspopup="dialog">更多来源</button>
     <label>回合文件<select id="turn" aria-label="回合文件" disabled><option>选择回合</option></select></label>
     <button id="reload" aria-label="重读存档" type="button" title="重新读取存档和地图，清空双方选军"><svg class="icon"><use href="#refresh"/></svg><span>重读存档</span></button>
     <button type="button" id="refresh-orders" disabled title="重读双方现有军队的命令，保留参战筛选"><svg class="icon"><use href="#refresh"/></svg>刷新 .2h</button>
@@ -269,6 +272,15 @@
         <label class="force-toggle"><input type="checkbox" id="show-forces" checked> 显示兵力</label>
       </div>
 
+    </div>
+    <div class="plan-ribbon" id="plan-ribbon" hidden>
+      <div><small id="plan-path"></small><strong id="plan-title"></strong></div>
+      <div class="bar">
+        <button id="plan-play" class="gilded">游戏内编辑</button>
+        <button id="plan-fork">派生方案</button>
+        <button id="plan-reload">刷新方案</button>
+        <button id="plan-archive">查看档案</button>
+      </div>
     </div>
     <div id="map-campaigns" role="group" aria-label="切换选军地图" hidden>
       <button type="button" class="player" id="player-map"></button>
@@ -369,6 +381,7 @@
     <div class="opponent-picker">
       <label for="opponent-game">敌方存档</label>
       <select id="opponent-game" disabled><option value="">与我方相同</option></select>
+      <button type="button" id="more-opponents" class="more-sources" title="为敌方选择战术方案或回合备份" aria-haspopup="dialog" disabled>更多来源</button>
       <select id="opponent-turn" aria-label="敌方回合文件" hidden></select>
     </div>
     <div id="order-message" role="status" hidden></div>
@@ -382,9 +395,14 @@
           <select id="terrain"><option value="plains">平原</option><option value="forest">森林</option><option value="mountains">山地</option><option value="highland">高地</option><option value="swamp">沼泽</option><option value="waste">荒地</option><option value="farm">农田</option><option value="cave">洞穴</option><option value="sea">海洋</option><option value="deep">深海</option></select>
         </div>
         <label>进攻方 <select id="attacker"><option value="player">我方</option><option value="enemy">敌方</option></select></label>
-        <label hidden>模式 <select id="mode"><option value="prebattle">战前存档</option><option value="auto">自动结算</option><option value="batch">批量结算</option></select></label>
+        <label hidden>模式 <select id="mode"><option value="prebattle">创建战术方案</option><option value="auto">自动结算</option><option value="batch">批量结算</option></select></label>
         <label id="count-group" hidden>场数 <input id="count" type="number" min="1" max="500" value="30"></label>
       </div>
+      <div class="bar plan-run-settings">
+        <label id="original-group" hidden title="以当前方案的完整世界副本结算，保留游戏内调整"><input type="checkbox" id="use-original">原局测试</label>
+        <label id="compress-group" hidden title="只影响新生成的回放，仍可直接打开和补抓"><input type="checkbox" id="compress-run" checked>压缩回放</label>
+      </div>
+      <small id="original-hint" class="hint" hidden></small>
       <label id="capture-group" class="combat-opt" hidden>
         <input type="checkbox" id="capture-log">采集详细战斗日志 <small>含掷骰 · 耗时较长</small>
       </label>
@@ -415,11 +433,10 @@
           <button type="button" id="neutral-scales">天平全部归零</button>
           <button type="button" id="reset-conditions">恢复默认</button>
         </div>
-        <small id="condition-drift" hidden>战前存档继续过回合时，神域和天平仍会变化。</small>
+        <small id="condition-drift" hidden>在游戏里推进方案回合时，神域和天平仍会变化。</small>
       </details>
     </fieldset>
     <div class="bar run-actions">
-      <button id="save-plan" type="button" disabled><svg class="icon"><use href="#book"/></svg>保存方案</button>
       <button id="start" class="primary" type="button" disabled><svg class="icon"><use href="#swords"/></svg>生成测试</button>
       <button id="cancel" type="button" disabled>取消结算</button>
     </div>
@@ -428,7 +445,7 @@
 
 <section id="reports" class="results" aria-label="测试结果">
   <div class="panel-heading"><h2><svg class="icon"><use href="#scroll"/></svg>战报簿</h2>
-    <div class="bar"><button id="latest-archive" type="button" hidden>查看本批档案</button><button id="backup-list" type="button" disabled>备份战前存档</button></div>
+    <div class="bar"><button id="latest-archive" type="button" hidden>查看本批档案</button><button id="create-from-report" type="button" disabled>创建战术方案</button></div>
   </div>
   <div id="dispatch" hidden><progress id="completion"></progress><span></span><button id="stop-job" type="button">取消结算</button></div>
   <div id="run-diagnostics" hidden>
@@ -489,6 +506,7 @@
     <div class="book-seal"><svg class="icon"><use href="#volumes"/></svg></div>
     <h2 id="archive-heading">战役档案</h2><small id="archive-count"></small>
     <div id="archive-views" class="bar">
+      <button id="manage-archive" type="button" aria-haspopup="dialog">管理档案</button>
       <button id="view-entry" aria-pressed="true">档案详情</button>
       <button id="view-turns" aria-pressed="false">回合备份</button>
       <button id="view-compare" aria-pressed="false">方案对比 <span id="compare-count">0</span></button>
@@ -501,8 +519,8 @@
         <button id="shelf-refresh" title="刷新档案" aria-label="刷新档案"><svg class="icon"><use href="#refresh"/></svg></button>
       </div>
       <div class="bar shelf-filter"><select id="shelf-filter" aria-label="档案类型">
-        <option value="">全部档案</option><option value="plan">保存的方案</option><option value="auto">自动结算</option>
-        <option value="prebattle">战前存档</option><option value="stars">★ 有收藏的档案</option>
+        <option value="">全部档案</option><option value="plan">战术方案</option><option value="auto">自动结算</option>
+        <option value="prebattle">旧战前存档</option><option value="stars">★ 有收藏的档案</option>
         <option value="checked">已勾选</option></select>
         <button id="clear-comparison">清空勾选</button>
       </div>
@@ -560,14 +578,15 @@
     <button id="stop-series" hidden>取消结算</button>
     <div id="series-controls" class="bar">
       <label id="capture-series-group" hidden><input type="checkbox" id="capture-series">详细战斗日志</label>
-      <label title="将本次新生成的存档和地图逐场压缩。仍可逐场打开，不更改已有档案。"><input type="checkbox" id="pack-replays">压缩新回放</label>
+      <label id="original-series-group" hidden title="从当前完整世界副本出发，接管出战指挥官的战略行动，保留布阵、装备和战斗脚本"><input type="checkbox" id="original-series">原局测试</label>
+      <label title="逐场压缩新回放，仍可直接打开"><input type="checkbox" id="pack-replays" checked>压缩新回放</label>
       <label>每组 <input type="number" id="series-count" min="1" max="500" value="30"> 场</label>
       <button id="start-series" class="primary" disabled></button>
     </div>
   </div>
 </dialog>
 <dialog id="notes-dialog" aria-labelledby="notes-heading">
-  <header class="bar battle-header"><h2 id="notes-heading">保存方案</h2><button id="cancel-notes">取消</button></header>
+  <header class="bar battle-header"><h2 id="notes-heading">编辑档案</h2><button id="cancel-notes">取消</button></header>
   <form id="notes-form">
     <label>名称<input id="entry-title" maxlength="80" autofocus></label>
     <label>标签<input id="entry-tags" maxlength="150"></label>
@@ -823,23 +842,64 @@
   </div>
 </dialog>
 
-<dialog id="backup-dialog" aria-labelledby="backup-title">
-  <header class="bar battle-header"><h2 id="backup-title">复制到主存档</h2><button type="button" id="close-backup">关闭</button></header>
-  <form id="backup-form">
-    <div id="backup-origin" hidden><strong></strong><small></small></div>
-    <label id="backup-picker">战前原档<select id="backup-source" required></select></label>
-    <label>副本名称<input id="backup-name" required maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}" spellcheck="false" autocomplete="off"
-      title="以英文字母或数字开头，可用英文字母、数字、下划线和短横线"></label>
-    <p id="backup-target"></p>
-    <p id="backup-mods" class="hint"></p>
-    <button class="primary" id="copy-backup">创建副本</button>
-    <div id="backup-progress" class="bar" hidden>
-      <progress aria-label="生成战前存档"></progress>
-      <button id="backup-cancel" type="button">取消生成</button>
+<dialog id="source-dialog" class="plan-dialog" aria-labelledby="source-heading">
+  <header class="scholar-heading">
+    <div class="book-seal"><svg class="icon"><use href="#volumes"/></svg></div>
+    <h2 id="source-heading">更多来源</h2><button data-dismiss aria-label="关闭来源选择">关闭</button>
+  </header>
+  <div class="plan-body">
+    <div class="bar source-kinds" role="group" aria-label="存档来源">
+      <button data-source="live">主存档</button><button data-source="plan">战术方案</button>
+      <button data-source="backup">回合备份</button><button data-source="copy">存档副本</button>
     </div>
+    <input id="source-query" type="search" placeholder="搜索战役、方案、回合或国家…" aria-label="搜索存档来源">
+    <div id="source-choices"></div><small id="source-note" role="status"></small>
+  </div>
+</dialog>
+<dialog id="plan-name" class="plan-dialog" aria-labelledby="plan-name-heading">
+  <header class="bar battle-header"><h2 id="plan-name-heading">创建战术方案</h2><button data-dismiss>取消</button></header>
+  <form class="plan-body" id="plan-form">
+    <p id="plan-description"></p>
+    <label>方案名称<input id="plan-input" required autofocus maxlength="80" autocomplete="off"></label>
+    <label>标签<input id="plan-tags" maxlength="150"></label>
+    <label>备注<textarea id="plan-notes" maxlength="2500" rows="3"></textarea></label>
+    <div class="bar"><small role="status" id="plan-name-status"></small><button class="primary" id="plan-commit">创建方案</button></div>
   </form>
-  <p id="backup-status" role="status"></p>
-  <button id="export-backup-log" type="button" hidden>导出运行日志</button>
+</dialog>
+<dialog id="plan-manager" class="plan-dialog" aria-labelledby="manager-heading">
+  <header class="scholar-heading">
+    <div class="book-seal"><svg class="icon"><use href="#volumes"/></svg></div>
+    <h2 id="manager-heading">管理档案</h2><button data-dismiss>关闭</button>
+  </header>
+  <div class="plan-body">
+    <div class="bar manager-query">
+      <input type="search" id="manager-filter" placeholder="战役、名称、编号…" aria-label="筛选管理档案">
+      <select id="manager-kind" aria-label="记录类型">
+        <option value="records">全部测试记录</option><option value="auto">自动与批量</option><option value="incomplete">未完成</option>
+        <option value="plan">战术方案</option><option value="prebattle">旧战前存档</option><option value="">全部</option>
+      </select>
+      <select id="manager-age" aria-label="日期范围"><option value="">全部日期</option><option value="0">今天</option><option value="7">最近一周</option><option value="30">最近一个月</option><option value="-30">一个月以前</option></select>
+    </div>
+    <div class="bar manager-options">
+      <label><input id="manager-all" type="checkbox">全选当前列表</label>
+      <label><input id="manager-stars" type="checkbox">允许清理含收藏的记录</label>
+      <label id="manager-tree-label" hidden><input id="manager-tree" type="checkbox">包含派生方案及测试</label>
+    </div>
+    <div id="manager-list"></div>
+    <small id="manager-summary" role="status"></small>
+    <div class="bar manager-actions">
+      <button type="button" id="manager-trim">仅精简回放</button>
+      <button type="button" class="danger" id="manager-delete">删除所选</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="plan-confirm" class="plan-dialog" aria-labelledby="confirm-heading">
+  <header class="bar battle-header"><h2 id="confirm-heading">确认操作</h2></header>
+  <div class="plan-body">
+    <p id="confirm-info"></p>
+    <p id="confirm-caution"></p>
+    <div class="bar"><button data-dismiss autofocus>取消</button><button class="danger" id="confirm-go">确认删除</button></div>
+  </div>
 </dialog>
 <dialog id="track-dialog" aria-labelledby="track-title">
   <header class="bar"><h2 id="track-title">✧ 关键单位</h2><small>追踪不改变参战名单</small>

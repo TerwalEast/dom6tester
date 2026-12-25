@@ -367,7 +367,7 @@ button[aria-pressed=true]:is(#modes *, .battle-views *) {background:linear-gradi
 .condition-actions button {min-height:29px;font-size:12px;padding-inline:10px}
 #condition-drift {display:block;padding-top:8px}
 #battle-conditions {color:var(--gold);font-size:13px;margin:0 0 13px}
-.prebattle-conditions {display:block;white-space:normal;min-width:170px;max-width:240px;margin-top:4px}
+
 .run-actions {margin:0 14px 15px}
 #start {flex:1}
 #cancel:disabled {display:none}
@@ -460,15 +460,6 @@ dialog p:empty,#notes-hint:empty {display:none}
 .snapshot-status code {white-space:nowrap}
 .path-actions {margin-top:21px}
 #apply-paths {margin-left:auto;font-size:15px;min-height:36px}
-#backup-dialog {width:min(560px,94vw)}
-#backup-origin {display:grid;gap:5px;overflow-wrap:anywhere;border-left:2px solid var(--gold);padding:9px 14px;
-  background:linear-gradient(90deg,#b07b3821,transparent);margin:0 0 16px}
-#backup-origin strong {font:600 18px var(--display);color:var(--pale)}
-#backup-progress progress {flex:1;min-width:0}
-#backup-form label {display:grid;margin-bottom:12px}
-#backup-form label>* {width:100%}
-#backup-status:not(.error) {color:var(--player-mark)}
-#copy-backup {margin-top:8px;width:100%}
 #formation-dialog {width:min(1480px,96vw);max-height:95dvh;padding:16px 20px}
 #formation-dialog .battle-header {margin-bottom:12px;padding-bottom:10px}
 #formation-status:empty,#formation-notes:empty,#formation-loose:empty {display:none}

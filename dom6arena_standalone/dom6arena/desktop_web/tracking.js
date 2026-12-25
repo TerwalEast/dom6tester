@@ -607,5 +607,13 @@ window.KeyUnits = (() => {
     parent.append(wrapper);
   }
   refresh();
-  return {refresh,settings,star,register,report,battle,live,compare};
+  function restore(list, sides) {
+    groups=groups.filter(g=>!sides.includes(g.side));
+    for(const g of list.filter(g=>sides.includes(g.side))) {
+      const sources=g.sources.map(s=>({...s,pick:selections[g.side].find(p=>p.province===s.province)})).filter(s=>s.pick);
+      if (sources.length) groups.push({...g,sources});
+    }
+    refresh();
+  }
+  return {refresh,settings,star,register,report,battle,live,compare,restore};
 })();

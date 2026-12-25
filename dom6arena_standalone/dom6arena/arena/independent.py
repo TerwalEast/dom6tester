@@ -97,6 +97,30 @@ def members(pick):
     if (pick.get("kind") != "scout" or type(pick.get("nation")) is not int or pick["nation"] != 0
             or not isinstance(plan, dict) or plan.get("version") != 1):
         raise ValueError("推测编制仅适用于独立势力侦察报告")
+    if plan.get("base") == "plan":
+        # Nation zero has no .trn. The plan stores the exact roster of the
+        # independent province, including unassigned troops and promoted men.
+        units = []
+        rows = plan.get("units")
+        if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_UNITS:
+            raise ValueError("方案中的独立军名单无效")
+        for row in rows:
+            if not isinstance(row, list) or len(row) != 5:
+                raise ValueError("独立军单位记录无效")
+            kind, leader, slot, name, gear = row
+            if not isinstance(name, str) or len(name.encode()) > 64 or "\0" in name:
+                raise ValueError("独立军指挥官名称无效")
+            if not isinstance(gear, list) or len(gear) > 23:
+                raise ValueError("独立军装备无效")
+            if leader is not None:
+                if name or gear or type(leader) is not int:
+                    raise ValueError("独立军分队无效")
+                if leader != -1:
+                    if units[_number(leader, len(units)-1)].leader is not None:
+                        raise ValueError("独立军所属指挥官无效")
+                    _number(slot, 4)
+            units.append(Member(_unit(kind), leader, slot, name, tuple(_number(i, 65534) for i in gear)))
+        return units
     rows = {}
     for key, empty in (("base", "off"), ("extra", "none")):
         rid = plan.get(key)
@@ -152,7 +176,7 @@ def members(pick):
 
 def selected(pick, units):
     ids = roster.selected(pick, [u.identity() for u in units])
-    if not any(units[i].leader is None for i in ids):
+    if pick["formation"].get("base") != "plan" and not any(units[i].leader is None for i in ids):
         raise ValueError(f"省 {pick['province']} 的推测独立军至少需保留一名指挥官")
     return ids
 
