@@ -7,3 +7,6 @@ build/
 dist/
 *.log
 arena_runs/
+# Portable local extraction from the user's own game (copy with the tester).
+dom6arena_standalone/data/game-snapshot.sqlite3
+dom6arena_standalone/data/.game-data-*/

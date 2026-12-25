@@ -1,0 +1,71 @@
+/* The key shares the map artwork. Status text keeps the province card colours. */
+.site-known {--site:#76f1cc}
+.site-hidden {--site:#d6b0ff}
+.site-past {--site:#b7ad9a}
+#site-tools {display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;
+  align-items:center;gap:7px 14px;padding:0 15px 10px;font-size:13px}
+#site-tools label {gap:5px;white-space:nowrap;cursor:pointer;color:var(--paper)}
+#site-tools input {margin:0 1px 0 0}
+#site-tools canvas {display:block;width:22px;height:22px;object-fit:contain;filter:drop-shadow(0 1px 2px #000c)}
+#site-tools #hidden-site-key {width:27px}
+#site-tools b,.site-card b,.site-tip b {color:var(--site);font-weight:500;font-variant-numeric:tabular-nums}
+#site-tools label:has(input:not(:checked)) :is(b,canvas) {opacity:.45}
+#site-location {width:100%;min-width:0;min-height:30px;font-size:13px;padding-block:3px}
+#site-status {width:161px;text-align:right;white-space:nowrap}
+#site-status.partial {color:var(--enemy-mark)}
+@supports (grid-template-columns:subgrid) {
+  @container battle-map (min-width:641px) {
+    .map-keys {display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;column-gap:14px}
+    .map-keys :is(#landmark-tools,#site-tools) {grid-column:1/-1;grid-template-columns:subgrid}
+    #site-status {width:auto}
+  }
+}
+@container battle-map (max-width:640px) {
+  #site-tools {grid-template-columns:auto auto minmax(0,1fr);gap:7px 10px;padding-inline:10px}
+  #site-location {grid-column:1/-1;grid-row:2}
+  #site-status {width:auto;white-space:normal}
+}
+#province-sites {margin:10px 0 6px}
+.province-site-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:6px}
+#province-sites .site-card {display:flex;align-items:center;gap:10px;background:#0b1011ad;
+  border:1px solid #8774524d;border-left:2px solid var(--site);padding:6px 9px;
+  text-decoration:none;color:var(--paper);overflow-wrap:anywhere;min-width:0}
+#province-sites .site-card.cx-link:is(:hover,:focus-visible) {border-color:var(--site);background:#ffffff09;color:var(--pale)}
+.site-card>span {display:grid;gap:3px}
+.site-card>span>span {font:600 16px/1.15 var(--roman),var(--display)}
+.site-card small {font:12px/1.4 system-ui,sans-serif}
+.site-card img.cx-site-pic {width:40px;height:40px;flex:none}
+#province-sites details {margin-top:6px;color:var(--muted);font-size:12px;line-height:1.7}
+#province-sites summary {cursor:pointer;color:#d7c39f}
+#province-sites summary::marker {color:var(--gold)}
+#map-tip .site-tip {display:flex;align-items:center;gap:5px;font-size:12px;color:var(--paper);margin-top:4px}
+#map-tip .site-tip b {white-space:nowrap}
+#map-tip .site-tip img {width:24px;height:24px;float:none;margin:0}
+
+/* Magic sites in the field guide. Original game pictures have square borders. */
+img.cx-site-pic {width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.cx-site .cx-head .cx-portrait,#cx-list .cx-portrait:has(.cx-site-pic) {border-radius:3px;padding:2px;
+  background:#12100d;border:1px solid #a28351;box-shadow:0 2px 9px #000a}
+.cx-site .cx-head .cx-portrait::before {display:none}
+.cx-site:not(.cx-compact) .cx-head .cx-portrait {width:112px;height:112px}
+.cx-site:not(.cx-compact) .cx-head {min-height:116px;margin:6px 0 18px;gap:24px}
+.cx-site-effects .cx-badges>.cx-site-gem {color:var(--pale);border-color:#c8aa635e;background:#ba85381a}
+.cx-site-effects .cx-badges>.cx-site-troop {flex-wrap:wrap;gap:4px 10px}
+.cx-site-effects .cx-badges>.cx-site-troop .cx-unit-sprite {height:32px;width:30px}
+.cx-compact .cx-site-effects .cx-unit-sprite {display:none}
+.cx-compact .cx-site-effects .cx-badges>span {font-size:12px;padding:2px 6px}
+@media (max-width:930px) {
+  #cx-version {display:none}
+  #codex-dialog .cx-tabs {margin-right:auto}
+}
+@media (max-width:600px) {
+  #codex-heading {display:none}
+  .cx-site:not(.cx-compact) .cx-head {gap:15px;min-height:85px}
+  .cx-site:not(.cx-compact) .cx-head .cx-portrait {width:75px;height:75px}
+}
+@media (max-width:440px) {
+  #codex-dialog .scholar-heading {flex-wrap:wrap;gap:5px}
+  #codex-dialog .cx-tabs {order:1;width:100%}
+  #codex-dialog .cx-tabs button {flex:auto}
+  #codex-heading {display:flex;margin-right:auto}
+}

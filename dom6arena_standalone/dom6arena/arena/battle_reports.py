@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import struct
+from itertools import chain, count
 
 from .. import gamedata, roster, trn_parse, veterans
 from . import commander_io, layout
@@ -57,24 +58,25 @@ def _vcr_unit_type(raw: bytes, uid: int, lo: int, hi: int,
 def battle_com_candidates(raw: bytes, rep: dict) -> list[dict]:
     """Commander records carried in a report's VCR block.
 
-    A battle casualty has no 173-byte unit record, but the VCR still carries
-    its complete com record (name, squads, orders and equipment) next to the
-    surviving commanders.  The whole ``[vcr, bcd)`` segment is searched: on a
-    big battle the block is far larger than the 8 KiB window that used to be
-    scanned before the BCD head (province 61: 201 records spread over ~45 KiB),
-    and a narrow window left most commanders without a com record -- the host
-    then treated them as plain soldiers.
-
-    A strict pass accepts only names that look like a word (upper case then
-    lower case).  A few records in a real save carry a placeholder name in
-    lower case ("redmage") or with a space ("sss lock"); a second, relaxed
-    pass fills in the uids still missing, guarded by a valid comid and a
-    well-formed tail (see :func:`com_tail_ok`) so unrelated text cannot
-    qualify.
+    Match the replay's own unit and commander vectors by UID. This also
+    recovers casualties, renamed leaders and commanders with no squads.
+    For incomplete vectors, search the replay for plausible names and
+    validate each candidate's equipment and orders.
     """
     start = rep['vcr'] + 7
     end = rep['bcd']
     nations = (rep['attacker'], rep['defender'])
+    units = trn_parse.replay_unit_offsets(raw, start, end)
+    offsets = commander_io.commander_offsets(raw, units, end)
+    if offsets is not None:
+        types = {struct.unpack_from('<I', raw, p)[0]: struct.unpack_from('<H', raw, p + 32)[0]
+                 for p in units}
+        records = []
+        for uid, bounds in offsets.items():
+            com = commander_io.commander_at(raw, *bounds)
+            if commander_io.com_tail_ok(com['tail']):
+                records.append(dict(com, type=types.get(uid)))
+        return records
 
     def scan(relaxed: bool) -> dict[int, dict]:
         found: dict[int, dict] = {}
@@ -297,15 +299,112 @@ def selected_snapshots(raw: bytes, entry: dict) -> dict[int, dict]:
     return scan_vcr_snapshots(raw, rep['vcr'], rep['bcd'], rep[entry['copy']])
 
 
+def _default_commander(kind, uid):
+    """Preserve a reported leader even if there is no usable personal record."""
+    unit = gamedata.units()[kind]
+    tail = bytearray(commander_io.COM_TAIL)
+    tail[commander_io.T_PATHS:commander_io.T_PATHS + 10] = bytes(unit.paths)
+    struct.pack_into('<5h', tail, commander_io.T_SPELL_SCRIPTS, *([-1] * 5))
+    return dict(uid=uid, name=unit.name.encode('utf-8').decode('latin1'),
+                slots=[0xffffffff] * 5, squads=[], tail=bytes(tail), estimated=True)
+
+
+def roster_identity(kind, record):
+    """Only real UIDs belong in the preview and the saved roster key."""
+    uid = (record or {}).get('uid')
+    return kind, uid if uid and uid > 0 else None
+
+
+def _phase_records(raw, rep, phase, nation, army, snapshots, current, commanders, anonymous):
+    """Match a battle's commander and soldier counts separately within each type.
+
+    An ordinary soldier can be a commander in this battle. The replay identifies
+    the individual, while the BCD gives separate totals for each role at each
+    phase. Taking the first N matching units can resurrect a dead captain or
+    leave a surviving one behind. Preserve source order among the selected IDs.
+    """
+    province = rep['province']
+    quotas = rep['start_commanders' if phase == 'before' else 'end_commanders'][nation]
+    local = {c['uid']: c for c in commanders}
+    # Prefer current IDs (especially for survivors), then recover combatants
+    # missing from the national table from this replay alone.
+    groups = {}
+    for uid, record in current.items():
+        snap = snapshots.get(uid)
+        if snapshots:
+            if not snap or snap['type'] != record['type'] or snap['master'] > 0:
+                continue
+        elif record['province'] != province:
+            continue
+        groups.setdefault(record['type'], {})[uid] = record
+    for uid, snap in snapshots.items():
+        if snap['master'] <= 0:
+            groups.setdefault(snap['type'], {}).setdefault(uid, dict(
+                uid=uid, type=snap['type'], province=province, nation=nation, pos=None))
+    for com in commanders:
+        kind, uid = com['type'], com['uid']
+        if kind and uid not in snapshots:
+            groups.setdefault(kind, {}).setdefault(uid, dict(
+                uid=uid, type=kind, province=province, nation=nation, pos=None))
+
+    details = []
+    orphans = None
+    for kind, count in army.items():
+        group = groups.get(kind, {})
+        leaders = {uid: local[uid] for uid in group if uid in local}
+        required = quotas.get(kind, 0)
+        if phase == 'before':
+            required = min(count, max(required, len(leaders)))
+        if len(leaders) < required:
+            # Fall back to the same individual's national record only for
+            # missing commander slots. A later promotion cannot change a
+            # soldier's role in an earlier battle.
+            for uid in group:
+                if uid not in leaders and uid in current:
+                    com = commander_io.checked_trn_com(raw, uid)
+                    if com:
+                        leaders[uid] = dict(com, from_turn=True)
+                        if len(leaders) == required:
+                            break
+        if len(leaders) < required:
+            # Some partial reports have a commander with UID zero. A squad
+            # link establishes its side even when the unit ID is missing.
+            if orphans is None:
+                squads = {s['squad'] for s in snapshots.values()}
+                orphans = [c for c in _orphan_com_candidates(raw, rep)
+                           if squads.intersection(c['squads'])]
+            unassigned = [uid for uid in group if uid not in leaders
+                          and snapshots.get(uid, {}).get('squad') == 0xffffffff]
+            available = chain(unassigned, anonymous)
+            while len(leaders) < required:
+                uid = next(available)
+                group.setdefault(uid, dict(uid=uid, type=kind, province=province,
+                                           nation=nation, pos=None))
+                leaders[uid] = orphans.pop(0) if orphans else _default_commander(kind, uid)
+        troops = count - required
+        for uid, record in group.items():
+            if uid in leaders:
+                if not required:
+                    continue
+                record = dict(record, com=leaders[uid])
+                required -= 1
+            elif troops:
+                troops -= 1
+            else:
+                continue
+            if uid in snapshots:
+                record = dict(record, report_squad=snapshots[uid]['squad'])
+            details.append(record)
+        details.extend([None] * troops)
+    return details
+
+
 def report_details(raw: bytes, entries, side: str, manual_indices=None, origins=None) -> tuple[list[int], list[dict | None]]:
     """Units taken from ``battle_report`` entries, plus visible unit records.
 
-    The BCD block is the only source for a wiped-out side.  When the copied
-    side is still present in the province, however, its 173-byte unit records
-    carry the uids needed to transplant commander names, squads and equipment;
-    some reports (for example a defender that held the province) omit that
-    side from the BCD block entirely, so visible records are also the fallback
-    for an empty BCD side.
+    The BCD gives counts per role. The selected replay identifies the actual
+    participants, including casualties. Current province records alone are
+    a last resort for partial reports missing both sources.
 
     ``timing`` picks which BCD list is copied: ``'before'`` (default) is the
     army at battle start, ``'after'`` only the units left when the battle
@@ -318,6 +417,9 @@ def report_details(raw: bytes, entries, side: str, manual_indices=None, origins=
 
     units: list[int] = []
     all_details: list[dict | None] = []
+    # A single build can combine several partial reports. Keep temporary
+    # transfer keys distinct even when a manual selection skips earlier rows.
+    anonymous = count(-1, -1)
     default_raw = raw
     for br in entries:
         raw = br.get('_report_raw', default_raw)
@@ -344,203 +446,48 @@ def report_details(raw: bytes, entries, side: str, manual_indices=None, origins=
         # the visible records) from "every unit of that side died" (copy
         # nothing when the survivors are wanted).
         has_bcd = bool(rep['start'][side_nat] or rep['end'][side_nat])
-        # Some reports store the defender's start list as one sentinel type
-        # (aju p75: 258 x type 1, a Logrian Slinger, while the VCR holds 340
-        # Utgard units of 20+ types).  The VCR snapshot block is authoritative
-        # for who fought; when the BCD type is absent from it, rebuild the
-        # before-battle army from the snapshots instead of copying a bogus
-        # single-type stack.  "after" is never rebuilt: snapshots are the
-        # battle start, not the survivors.
-        snaps_for_side = scan_vcr_snapshots(raw, rep['vcr'], rep['bcd'],
-                                             side_nat)
-        if army and phase == 'before' and len(army) == 1 and snaps_for_side:
-            only = next(iter(army))
-            if not any(s.get('type') == only
-                       for s in snaps_for_side.values()):
-                rebuilt: dict[int, int] = {}
-                for snap in snaps_for_side.values():
-                    unit_type = snap.get('type')
-                    if unit_type:
-                        rebuilt[unit_type] = rebuilt.get(unit_type, 0) + 1
-                if rebuilt:
-                    print(f'  NOTE: battle report {prov} [{_report_label(seq, rep)}]: '
-                          f'BCD start list for {nation_text(side_nat)} is a '
-                          f'single type {only} that is absent from the VCR '
-                          f'snapshots; rebuilding {sum(rebuilt.values())} '
-                          f'unit(s) from the snapshots')
-                    army = rebuilt
-        side_records = [r for r in trn_parse.unit_records(raw)
-                        if r['province'] == prov and r['nation'] == side_nat]
-        cmdr_table = rep['end_commanders' if phase == 'after'
-                          else 'start_commanders']
-        if army:
-            picked_units = []
-            by_type: dict[int, list[dict]] = {}
-            for record in side_records:
-                by_type.setdefault(record['type'], []).append(record)
-
-            # Select the com records by the SIDE each belongs to, read from the
-            # VCR snapshot (uid -> nation), never by a positional slice.  The
-            # candidate list is ordered by byte position, which is
-            # attacker-first in this save, so the old "defender-first" offset
-            # grabbed the other side's commanders -- that is exactly why
-            # Meliath (the attacker's commander) got no com at all.
-            side_uids = set(snaps_for_side)
-            candidates = [c for c in battle_com_candidates(raw, rep)
-                          if c['uid'] in side_uids]
-            if not candidates:
-                # No usable snapshot block: keep the old positional split so
-                # behaviour is unchanged for older reports.
-                def_cmdrs = sum(
-                    cmdr_table[rep['defender']].values())
-                side_cmdrs = sum(
-                    cmdr_table[side_nat].values())
-                first = 0 if side_nat == rep['defender'] else def_cmdrs
-                candidates = battle_com_candidates(
-                    raw, rep)[first:first + side_cmdrs]
-
-            # A com record is aligned to a unit slot by unit TYPE, read from
-            # the VCR snapshot of that uid.  "No unit record in this province"
-            # does NOT mean "dead": the player's .trn only lists the player's
-            # own units plus enemies it can see, so every commander of the
-            # copied side is normally absent here even when it survived the
-            # battle (province 253: Nergash and Fritjof both lived).  Never
-            # hand a com record to a commander of another type: it carries
-            # that commander's name, magic paths and equipment.
-            used_uids = {r['uid'] for recs in by_type.values() for r in recs}
-            spare_by_type: dict[int | None, list[dict]] = {}
-            for c in candidates:
-                if c['uid'] not in used_uids:
-                    spare_by_type.setdefault(c.get('type'), []).append(c)
-            commander_types = cmdr_table[side_nat]
-            orphan_coms = _orphan_com_candidates(raw, rep)
-            orphan_uid = -1
-
-            segment = raw[rep['vcr']:rep['bcd']]
-            # VCR snapshot block: uid → {type, squad, province} for EVERY
-            # unit of side_nat that fought this battle, including ones the
-            # player cannot see (no .trn record).  We use it to fill the
-            # missing slots of invisible troops that would otherwise land
-            # as bare None entries and lose their unit identity AND their
-            # squad attachment when the formation is assembled below.
-            vcr_snaps = snaps_for_side
-            vcr_by_type: dict[int, list[int]] = {}
-            for uid, info in vcr_snaps.items():
-                vcr_by_type.setdefault(info['type'], []).append(uid)
-            vcr_used: set[int] = set()
-            for t, count in army.items():
-                picked_units += [t] * count
-                candidates_for_type = by_type.get(t, [])
-                if t in vcr_by_type:
-                    # On either side a visible unit of the same type may have
-                    # fought in a different battle. Its ID can also occur as
-                    # unrelated bytes in this report. Reserve missing slots
-                    # for the actual participants recorded in the snapshot.
-                    visible = [r for r in candidates_for_type
-                               if r['uid'] in vcr_snaps
-                               and vcr_snaps[r['uid']]['type'] == t]
-                else:
-                    mentioned = [r for r in candidates_for_type
-                                 if struct.pack('<I', r['uid']) in segment]
-                    visible = mentioned or candidates_for_type
-                picked = visible[:count]
-                detailed += picked
-                for r in picked:
-                    vcr_used.add(r['uid'])
-                missing = count - len(picked)
-                for _ in range(missing):
-                    # Troops, and own-side commanders, are filled from the VCR
-                    # snapshot block first: the snapshot carries the exact uid
-                    # that fought, so a commander keeps its own com record
-                    # (name, equipment, script) instead of a same-type one.
-                    # A common commander type (e.g. Fortune Teller) has many
-                    # instances, and type-only pairing attached "Meliath"'s com
-                    # to a different slot once the province's own records were
-                    # no longer copied.  Enemy commanders keep the spare-com
-                    # path: they are not visible in the .trn, so the VCR com
-                    # block is their only source.
-                    pool = [u for u in vcr_by_type.get(t, [])
-                            if u not in vcr_used]
-                    if pool and (t not in commander_types or side == 'own'):
-                        uid = pool.pop(0)
-                        vcr_used.add(uid)
-                        # The same commander must not also be taken from the
-                        # spare com pool below: it would produce two com
-                        # records pointing at one unit, which the host
-                        # rejects with "bc: twin commanders" (Dryops, MA
-                        # Phlegra's 6th Oppressor, was copied twice).
-                        for bucket in spare_by_type.values():
-                            bucket[:] = [c for c in bucket
-                                         if c['uid'] != uid]
-                        detailed.append({
-                            'uid': uid, 'type': t, 'province': prov,
-                            'nation': side_nat, 'pos': None,
-                            'hp': vcr_snaps[uid]['hp']})
-                        continue
-                    if t in commander_types:
-                        com = _take_spare_commander(spare_by_type, t)
-                        if com is None and orphan_coms:
-                            # The uid-less com's squad is still readable, so
-                            # it can be assigned to this side when any of its
-                            # squads fought here.  It carries the missing
-                            # commander's name, equipment and script.
-                            side_squads = {s['squad']
-                                           for s in snaps_for_side.values()}
-                            for k, orphan in enumerate(orphan_coms):
-                                if any(sq in side_squads
-                                       for sq in orphan['squads']):
-                                    com = orphan_coms.pop(k)
-                                    unit = gamedata.units().get(t)
-                                    print(f'  NOTE: {_report_label(seq, rep)}: '
-                                          f'paired uid-less com '
-                                          f'"{com["name"]}" with the '
-                                          f'unmatched {unit.name if unit else t}')
-                                    break
-                        if com is None:
-                            print(f'  NOTE: {_report_label(seq, rep)}: no com record '
-                                  f'of type {t} '
-                                  f'({gamedata.units()[t].name}) left to align '
-                                  f'with this commander; its name and '
-                                  f'equipment are not copied')
-                            detailed.append(None)
-                            continue
-                        record_uid = int(com['uid'])
-                        if record_uid == 0:
-                            record_uid = orphan_uid
-                            orphan_uid -= 1
-                        detailed.append({
-                            'uid': record_uid, 'type': t, 'province': prov,
-                            'nation': side_nat, 'pos': None, 'com': com})
-                        vcr_used.add(record_uid)
-                    else:
-                        detailed.append(None)
-        elif phase == 'after' and has_bcd:
-            # The side fought but has no survivors: copying the visible
-            # records here would reintroduce units the battle killed.
-            picked_units = []
-            print(f'  {side} battle report {prov} [{_report_label(seq, rep)}]: '
-                  f'no {copy} {nation_text(side_nat)} unit survived the '
-                  f'battle, nothing copied')
+        snaps_for_side = scan_vcr_snapshots(raw, rep['vcr'], rep['bcd'], side_nat)
+        has_vector = bool(snaps_for_side) or trn_parse.replay_unit_offsets(
+            raw, rep['vcr'] + 7, rep['bcd']) is not None
+        current = {r['uid']: r for r in trn_parse.current_unit_records(raw)
+                   if r['nation'] == side_nat}
+        candidates = battle_com_candidates(raw, rep)
+        if has_vector:
+            candidates = [c for c in candidates if c['uid'] in snaps_for_side]
+            if not snaps_for_side:
+                current = {}
         else:
-            picked_units = [r['type'] for r in side_records]
-            detailed += side_records
-            print(f'  battle report block has no {copy} entries; using '
-                  f'{len(side_records)} visible .trn record(s)')
-        local_com = {c['uid']: c for c in battle_com_candidates(raw, rep)}
-        for i, record in enumerate(detailed):
-            if record and phase == 'before' and record['uid'] in snaps_for_side:
-                # A visible unit may have changed squads after this battle.
-                record = {**record, 'report_squad': snaps_for_side[record['uid']]['squad']}
-            if record and record['uid'] in local_com:
-                record = {**record, 'com': local_com[record['uid']]}
-            detailed[i] = record
+            # Partial replays lack the vector that identifies the side of
+            # each commander. Retain the legacy section order in this case.
+            totals = rep['start_commanders']
+            first = 0 if side_nat == rep['defender'] else sum(totals[rep['defender']].values())
+            candidates = candidates[first:first + sum(totals[side_nat].values())]
+
+        # A missing or placeholder BCD list can be recovered from this
+        # battle's opening vector, never from another fight at the same site.
+        # The vector does not tell us who survived.
+        if phase == 'before' and snaps_for_side and (
+                not army or (len(army) == 1 and not any(s['type'] in army
+                                                       for s in snaps_for_side.values()))):
+            army = {}
+            for snap in snaps_for_side.values():
+                if snap['master'] <= 0:
+                    kind = snap['type']
+                    army[kind] = army.get(kind, 0) + 1
+        if army:
+            picked_units = [kind for kind, count in army.items() for _ in range(count)]
+            detailed = _phase_records(raw, rep, phase, side_nat, army, snaps_for_side,
+                                      current, candidates, anonymous)
+        elif has_bcd or has_vector:
+            picked_units = []
+        else:
+            # Only partial files without either source need a province fallback.
+            detailed = [dict(r, com=commander_io.checked_trn_com(raw, r['uid']))
+                        for r in current.values() if r['province'] == prov
+                        and struct.unpack_from('<i', raw, r['pos'] + 85)[0] <= 0]
+            picked_units = [r['type'] for r in detailed]
         if army and phase == 'before':
-            # Formation completeness.  The BCD start list can omit a squad
-            # leader (its count byte is 0 there even though its squad fought),
-            # so the copied troops keep a squad id that no copied commander
-            # claims -- the host then leaves them outside any formation.  The
-            # VCR com records still name the leader of every squad, so add the
-            # leaders of copied squads that the start list does not contain.
+            # A truncated start list can omit the leader of a copied squad.
             need = set()
             for r in detailed:
                 if not r:
@@ -548,8 +495,6 @@ def report_details(raw: bytes, entries, side: str, manual_indices=None, origins=
                 sq = r.get('report_squad')
                 if sq is None and r['pos'] is not None:
                     sq = struct.unpack_from('<I', raw, r['pos'] + 32)[0]
-                elif sq is None and r['uid'] in vcr_snaps:
-                    sq = vcr_snaps[r['uid']]['squad']
                 if sq is not None and sq != 0xFFFFFFFF:
                     need.add(sq)
             led = set()
@@ -568,7 +513,7 @@ def report_details(raw: bytes, entries, side: str, manual_indices=None, origins=
                 detailed.append({'uid': c['uid'], 'type': c['type'],
                                  'province': prov, 'nation': side_nat,
                                  'pos': None, 'com': c,
-                                 'hp': vcr_snaps.get(c['uid'], {}).get('hp')})
+                                 'hp': snaps_for_side.get(c['uid'], {}).get('hp')})
                 copied_uids.add(c['uid'])
                 led.update(c['squads'])
                 added.append(f'{c["name"]} ({gamedata.units()[c["type"]].name})')
@@ -579,15 +524,24 @@ def report_details(raw: bytes, entries, side: str, manual_indices=None, origins=
                       f'{"; ".join(added)}')
         # An ID can occur in multiple replays and in the current turn. Never
         # substitute the start snapshot for an unobserved survivor's state.
-        survivors = {r['uid']: r for r in trn_parse.current_unit_records(raw)
-                     if r['nation'] == side_nat} if phase == 'after' else {}
+        survivors = current if phase == 'after' else {}
         for i, (kind, record) in enumerate(zip(picked_units, detailed, strict=True)):
             if not record:
                 continue
             uid = record['uid']
+            snap = snaps_for_side.get(uid)
+            if snap:
+                record = dict(record, pretender=snap['pretender'])
+            elif record['pos'] is not None:
+                record = dict(record, pretender=struct.unpack_from(
+                    '<H', raw, record['pos'] + 46)[0] == 636)
+            else:
+                # Only an anonymous commander with no unit record needs a
+                # type-based estimate. A known soldier keeps its own role.
+                record = dict(record, pretender=bool(record.get('com'))
+                              and kind in gamedata.pretender_chassis())
             state = None
             if phase == 'before':
-                snap = snaps_for_side.get(uid)
                 if snap and snap['type'] == kind:
                     state = snap['veteran']
             elif uid in survivors and survivors[uid]['type'] == kind:
@@ -603,7 +557,7 @@ def report_details(raw: bytes, entries, side: str, manual_indices=None, origins=
         # Filter last: the VCR can restore omitted leaders during reconstruction.
         manual = br.get('selection') is not None
         if manual or (br.get('_track') and origins is not None):
-            identities = [(kind, (r or {}).get('uid'))
+            identities = [roster_identity(kind, r)
                           for kind, r in zip(picked_units, detailed, strict=True)]
             chosen = roster.selected(br, identities)
             if origins is not None and (refs := roster.tracking_refs(br, identities)):
@@ -625,15 +579,16 @@ def report_details(raw: bytes, entries, side: str, manual_indices=None, origins=
 
 
 def scan_vcr_snapshots(raw: bytes, vcr_start: int, bcd_start: int,
-                        nation: int) -> dict[int, dict]:
+                        nation: int, *, validate_province: int | None = None) -> dict[int, dict]:
     """Scan VCR snapshot records inside a battle report block.
 
     A VCR snapshot is a 173-byte ftherlnd-like unit record written before
     the BCD block.  Field offsets (verified against real saves):
         +0  u32 unit id
-        +28 u32 squad id (0xFFFFFFFF = commander)
+        +28 u32 squad id (0xFFFFFFFF = no squad)
         +32 u16 unit type
         +36 u16 province
+        +42 u16 pretender flag (636)
         +64 u16 owning nation
 
     The player's own .trn carries only its own units plus enemies it can
@@ -645,12 +600,16 @@ def scan_vcr_snapshots(raw: bytes, vcr_start: int, bcd_start: int,
     ``master`` is the 4-byte link at ``+81`` (positive = this record is a
     mount pointing at its rider's uid, ``-2`` = a rider) and ``rider`` is the
     ``0x80`` bit of ``+25``; both are needed to rebuild a mounted pair.
+
+    Arena validation checks both sides of the packed vector for live type
+    zero units before filtering by nation or known unit type.
     """
     out: dict[int, dict] = {}
     seg = raw[vcr_start:bcd_start]
     offsets = trn_parse.replay_unit_offsets(seg, 0, len(seg))
     if offsets is None:
         # Older or partial reports can lack the packed-vector marker.
+        validate_province = None  # Unaligned bytes cannot prove a unit exists.
         offsets = range(len(seg) - trn_parse.TRN_STRIDE + 1)
     for pos in offsets:
         uid = struct.unpack_from('<I', seg, pos)[0]
@@ -660,38 +619,19 @@ def scan_vcr_snapshots(raw: bytes, vcr_start: int, bcd_start: int,
         typ = struct.unpack_from('<H', seg, pos + 32)[0]
         prov = struct.unpack_from('<H', seg, pos + 36)[0]
         nat = struct.unpack_from('<H', seg, pos + 64)[0]
+        if (typ == 0 and prov == validate_province
+                and struct.unpack_from('<i', seg, pos + 66)[0] == -1):
+            raise ValueError(f'省份 {prov} 的回放中有 no one 占位单位参战（单位 ID {uid}）')
         if (typ in gamedata.units()
                 and 1 <= prov <= 5000
                 and nat == nation):
             out[uid] = {'type': typ, 'squad': sq, 'province': prov,
+                        'pretender': struct.unpack_from('<H', seg, pos + 42)[0] == 636,
                         'veteran': veterans.read(seg, pos),
                         'hp': struct.unpack_from('<H', seg, pos + 34)[0],
                         'master': struct.unpack_from('<i', seg, pos + 81)[0],
                         'rider': 1 if (seg[pos + 25] & 0x80) else 0}
     return out
-
-
-def _take_spare_commander(pool: dict[int | None, list[dict]],
-                          unit_type: int) -> dict | None:
-    """The com record of the unit slot of ``unit_type``, matched by type.
-
-    A commander of the copied side normally has no unit record in the player's
-    .trn (only the player's own units and visible enemies are listed), so its
-    .trn record cannot be used to pair the com record -- the unit is simply not
-    visible here, not necessarily dead.  The VCR snapshot of the uid carries
-    the type (see :func:`_vcr_unit_type`); matching on it keeps a commander's
-    com record -- name, magic paths and equipment -- from landing on a
-    commander of a different type.  Province 253 (battle report, attacker 9)
-    is the reference case: the Necromancer and the Captain were swapped.
-
-    A candidate whose snapshot record could not be found has type ``None`` and
-    is the only fallback.
-    """
-    for key in (unit_type, None):
-        bucket = pool.get(key)
-        if bucket:
-            return bucket.pop(0)
-    return None
 
 
 def copy_report_mounts(raw: bytes, entries: list[dict], specs: list[dict],
@@ -719,7 +659,8 @@ def copy_report_mounts(raw: bytes, entries: list[dict], specs: list[dict],
                          'veteran': info['veteran'] if before else None}
                 specs.append(mount)
             rider.update(src_uid=master, master=-2, rider=1)
-            mount.update(src_uid=uid, master=master, rider=0)
+            # A linked record can be another rider on the same mount.
+            mount.update(src_uid=uid, master=master, rider=info['rider'])
             linked.add(uid)
     if linked:
         print(f'  linked {len(linked)} battle report mount(s)')

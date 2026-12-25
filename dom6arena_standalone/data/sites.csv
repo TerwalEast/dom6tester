@@ -1,0 +1,1254 @@
+id	name	path	level	rarity	loc	nations	effects	look
+1	The Smouldercone	F	0	5	0	63	30=923 30=89 30=87 1=4 106=2	-1
+2	The Coral Towers	W	0	5	0	88	30=104 29=209 3=5	5
+3	Cathedral of the Spheres	S	0	5	0	56	30=41 29=51 5=5 2=2 3=1	5
+4	Swamps of Pythia	N	0	5	0	56	11=1840 29=1831 30=296	2
+5	Forest of Avalon	N	0	5	0	57	30=212 29=65 30=2128 29=64 7=3 100=5	0
+6	Tower of Avalon	N	0	5	0	57	30=153 8=2	3
+7	The Keep of Ulm	E	0	5	0	60	30=748 30=1973 30=1982 30=113 29=66	3
+8	The Forges of Ulm	E	0	5	0	60	635=2 4=5	3
+9	The Temple City	D	0	5	0	27	30=177 30=1366 29=783 6=4 7=2	5
+10	Tower of a Thousand Stars	S	0	5	0	50	30=301 29=747 5=4 7=1	3
+11	The Citadel of Frozen Crystal	W	0	5	0	71	103=2 29=2547 29=358 2=3 3=2	5
+12	Empoisoners Guild	N	0	5	0	75 113	29=503 30=502	5
+13	The House of Fiery Justice	H	0	5	0	61	30=222 30=223 68=50 1=4 5=1	8
+14	The Grove of Gaia	N	0	5	0	52	102=3 7=5 29=769	0
+15	The Halls of Andvare	E	0	5	0	78	30=323 29=463 4=3	8
+16	Iron Woods	N	0	5	0	80	30=3398 29=1310 6=2 5=1 8=1	1
+17	The Sunken City	S	0	5	0	89	5=3 3=2	5
+18	Ravens Vale	D	0	5	0	71	29=414	0
+19	Hidden Grove	N	0	5	0	52	30=516	0
+20	Surakid's Tower	S	1	5	0		5=4 6=2	3
+21	Mine of the Cyclops	E	0	5	0		635=2 4=2 6=2	-1
+22	Bolivar's Tower of Reflections	G	3	5	0		12=341 8=4	7
+23	The Unholy Sepulchre	D	0	5	0		6=5	5
+24	The Unholy Sepulchre	D	0	5	0		6=9	5
+25	The Unholy Sepulchre	D	0	5	0		6=13	5
+26	Starke's Ice Cave	W	1	5	0		3=4 103=2	6
+27	The Queen's Galley	D	1	5	0		6=3	-1
+28	Hoburg	N	0	5	0		20=75 7=1	-1
+29	The Ruined Keep	D	0	5	0	101	6=2 29=1020 30=2477	-1
+30	Temple of the Land	B	0	5	0	25	30=732 29=726 7=1	8
+31	Temple of the Rain	B	0	5	0	25	30=733 3=1	8
+32	Temple of the Moon	B	0	5	0	25	30=734 5=1	8
+33	High Temple of the Sun	B	0	5	0	25	29=725 30=735 9=3 1=2	8
+34	House of Fiery Justice	H	0	5	0		29=135 1=4 5=1 67=50	8
+35	Vanhalla	A	0	5	0	78	29=262 29=261 30=948 2=1 8=1	8
+36	Oleg's Alchemical Device	F	1	5	0		13=150	5
+37	The Deepest Cave of the Province	E	2	5	0		4=1	6
+38	Temple of the Everburning Pyre	F	0	5	0	104	30=1970 30=1966 29=990 1=1	5
+39	The Smouldercone	F	0	5	0	104	30=923 30=89 1=3 104=2	0
+40	The Citadel of Frozen Crystal	W	0	5	0	106	30=1004 29=2576 2=1 3=1	5
+41	Ravens Vale	E	0	5	0	106	30=1003 29=2548 29=1280 4=1 6=1	1
+42	Black Forest	G	0	5	0	101	8=1 5=1 30=1028 30=1011	2
+43	The Sacred Swamp	N	1	5	0	98	7=3 30=761 29=1859 29=1850	2
+44	The Black Temple	H	0	5	0	101	29=738 30=1237	8
+45	The Void Gate	S	0	5	0	89	57=20 30=332	4
+46	Niefelheim	A	2	5	0	33	29=845 30=844 3=4 6=2 377=999	8
+47	Well of Urd	S	0	5	0	117	6=1 5=2 8=1 30=281 29=784	0
+48	The Grove of Gaia	N	0	5	0		102=3 7=5 29=787	0
+49	The Grove of Gaia	N	0	5	0	97	100=3 7=3 4=1 29=704	0
+50	The Heavenly Gate	S	0	5	0	69	30=803 5=2 2=1 254=1	4
+51	The Celestial City	H	0	5	0	69	29=791 30=793 30=1892 4=1 3=1	1
+52	The Celestial City	H	0	5	0	109	29=1577 6=1 4=1	1
+53	The Bamboo Grove	N	0	5	0	22	30=940 29=1544	0
+54	The Gate of Spring and Autumn	S	0	5	0	22	30=941 5=2 1=1 3=2 6=1 254=1	4
+55	Temple of the Dead	D	0	5	0	55	29=1654 30=1655 6=3	5
+57	Swamps of Pythia	N	0	5	0	9	11=1840 29=1831 30=3660	2
+58	Vanhalla	A	0	5	0	115	29=262 30=263 30=264 2=2 4=1 8=1	8
+59	Helhalla	D	0	5	0	31	29=855 29=1503 30=1507 30=847 8=1	3
+60	God Forest	N	0	5	0	76	30=890 29=889 29=3097 7=1 1=1	0
+61	God Mountain	E	0	5	0	76	30=894 30=3652 30=891 30=877 29=876 4=2 8=1 261=1	0
+62	The Temple Marsh	N	0	5	0	75	29=164 30=2238 29=2236 29=2237 6=2 7=2 3=1	5
+63	The City of Tombs	D	0	5	0	113	6=3 1=1 30=1095 29=1166 29=3850	5
+64	Temple of the Spheres	S	0	5	0	55	30=670 5=1	5
+65	The Desert Eye	S	0	5	0		64=40 5=3	0
+66	Gold Mine	E	0	5	0		383=100	0
+67	Silver Mine	E	0	5	0		383=60	0
+68	Copper Mine	E	0	5	0		383=30	0
+69	Iron Mine	E	0	5	0		384=60	0
+70	The Royal Academy	E	0	5	0	103	30=3011 30=1030 30=3861 5=1 2=1	3
+71	House of Justice	H	0	5	0	103	29=2114 29=3868 30=2199 30=745 1=1 67=25	8
+72	Palace of Pearls	W	0	5	0	40	30=2397 29=2387 30=2805 3=4 7=2	5
+73	Mount Cephalos	A	0	5	0	5	30=1650 30=1075 29=1074 2=2 5=2	0
+74	Lykeion	E	0	5	0	5	4=2 30=1606	-1
+75	Akademeia	E	0	5	0	5	30=1070	-1
+76	Temple Sanguine	B	0	5	0	104	30=1967	5
+77	Temple of the Shroud	H	0	5	0	8	29=1108 30=3691 30=1111 1=3 5=3	0
+78	The Lotus Gardens	N	0	5	0	68	30=1144 29=1141 7=2 5=3	0
+79	The Carrion Grove	N	0	5	0		106=3 7=4 6=1 29=787 29=4026	1
+80	The Carrion Grove	N	0	5	0		106=3 7=6 6=1 29=787 29=4026	1
+81	The Carrion Grove	N	0	5	0		106=3 7=9 6=1 29=787 29=4026	1
+82	The Wheel of Pain	E	0	5	0	13	29=1157	2
+83	Irminsul	N	0	5	0	13	6=1 7=2 4=3 30=1161	4
+84	The Great Cauldron	B	0	5	0	9	29=1183 29=1176 30=1177 30=1178 9=2	4
+85	The Bitter Stream	D	0	5	0	9	29=1185 6=3 3=1	1
+86	Steppes of Sauromatia	D	0	5	0		29=1185	1
+87	High Temple of the Land	N	0	5	0	73	29=727 30=1190 30=1194 7=1	5
+88	High Temple of the Sky and the Rain	W	0	5	0	73	30=1191 30=1907 3=1 2=1	5
+89	Temple of the Moon	S	0	5	0	73	30=1192 5=1	5
+90	Temple of the Sun	F	0	5	0	73	29=725 30=1193 1=1	5
+91	Carnutes	N	0	5	0	12	29=1222 30=1223 30=1204 5=3 4=2 7=1	0
+92	Temple of the Pure War	H	0	5	0	110	29=1247 2=1	1
+93	Mountain of the Mystics	E	0	5	0	110	29=1248 4=1 7=1 1=1	0
+94	Palace of the Eagle Kings	A	0	5	0	24	30=1286 29=127 29=1289 2=3 3=1	5
+95	Mountain of the Oni Kings	E	0	5	0	23	30=1316 6=3 1=1 4=1 2=1 633=1	0
+96	Patala	E	0	5	0	108	29=1318 29=1319 4=1 3=2	6
+97	The Jeweled City	E	0	5	0	108	30=1320 30=1321 30=1322 5=1	8
+98	Mount Kailasa	E	0	5	0	20	29=1327 29=1328 4=2	-1
+99	The Lotus Garden	N	0	5	0	20	30=1329 30=1330 7=1 5=2 8=1	0
+100	Augurs' Circle	D	0	5	0		30=1115 6=1	-1
+101	The Grove of Aphros	N	0	5	0	41	30=2399 29=2401 7=4 3=1 8=1	10
+102	Temple of the Land	B	0	5	0	111	30=732 29=726 7=1	8
+103	High Temple of the Rain	B	0	5	0	111	29=1423 30=1421 30=1420 3=1	8
+104	Temple of the Moon	B	0	5	0	111	30=734 5=1	8
+105	Temple of the Sun	B	0	5	0	111	30=1424 9=1 1=1	8
+106	Mount Shinuyama	E	0	5	0	70	6=2 1=1 4=1 3=1 633=1	0
+107	Tombs of the Oracles	D	3	5	0	102	30=1438 6=2	6
+108	Mines of the Pale Ones	E	3	5	0	102	384=75 4=1 1=1	6
+109	Halls of the Oracles	E	3	5	0	15	72=1 30=1457 30=1467 30=1468	6
+110	Roots of the Earth	E	0	5	0	15 59	4=3 1=1	6
+111	Halls of the Oracles	E	0	5	0	59	72=1 30=2506 30=1459 29=2189 29=2188	6
+112	The Chamber of the Seal	D	0	5	0	15	6=1 29=1456	6
+113	Gnipahålan	D	0	5	0	31	6=4 4=1 30=1010	6
+114	Vanhalla	A	0	5	0	30	29=1513 30=948 2=2 8=1	8
+115	The Halls of Andvare	E	0	5	0	30	29=463 30=323 4=3	8
+116	The Gorge of Ancient Cities	W	0	5	0	44	30=1521 30=2883 29=1522 5=3 3=2 4=1	6
+117	The Carrion Grove	N	0	5	0		106=3 29=787 30=901 30=709 6=1	1
+118	The Grove of Gaia	N	0	5	0	7	104=3 7=6 29=769	0
+119	The Smouldercone	F	0	5	0	16	29=1661 30=1542 30=1538 30=1537 1=5 108=2	0
+120	Temple of the All-Consuming Flame	F	0	5	0	16	30=1536 29=1543 1=1	5
+121	Temple of the All-Consuming Flame	F	0	5	0	63	29=90 1=1	5
+122	The Sibylline Caves	S	0	5	0	95	72=1 30=1557 5=3 7=1	6
+123	The Cerulean Tower	W	0	5	0	95	29=1556 30=3172	3
+124	Gymnasium	W	0	5	0	95	29=747	3
+125	The Enchanted Isle	N	0	5	0	9	7=1	7
+126	The Coast of Ice and Bones	W	0	5	0	126	30=1618 29=1630 3=3 6=1	0
+127	The Forest of Avalon	N	0	5	0	100	30=1666 29=1648 7=1 8=1	0
+128	The Basalt City	E	0	5	0	43	30=1695 29=1690 4=3 1=1	8
+129	The Dark Crystal	W	0	5	0	43	30=1702 3=2	6
+130	The Heavenly Gate	S	0	5	0	109	30=1712 5=1 2=1	4
+131	Sri Pada	A	0	5	0	21	30=1739 30=1738 6=3 2=1	0
+132	Lanka	B	0	5	0	21	29=1745 29=1746 29=1747 7=2	1
+133	Tir na n'Og	A	0	5	0	11	29=1753 30=1754 30=1773 8=3	0
+134	Mag Mor	N	0	5	0	11	7=2 4=1	3
+135	Mound of Ancient Kings	G	0	5	0	58	29=849 30=856 8=3 7=2	4
+136	Isle of Balor	W	0	5	0	10	29=1817 29=1801 30=1802 3=1 2=2	7
+137	Rath Chimbaith	A	0	5	0	10	29=1790 30=1791 30=1792 8=1 6=2	3
+138	The Imperial Capital	H	0	5	0	98	29=763 30=765	0
+139	Temple of the Spheres	S	0	5	0	98	30=1874 5=1	5
+140	Grand Cathedral	H	0	5	0	116	30=1961 5=1	8
+141	Hall of Elders	S	0	5	0	116	30=1937 5=1 2=1 1=1	5
+142	Palace of the Sage King	H	0	5	0	107	30=2001 29=2000	0
+143	Temple of the Sage King	H	0	5	0	107	30=1987 5=2 1=1 4=1	2
+144	The Twin Cities	H	0	5	0	64	30=2011 30=2027 30=2028 29=2025 29=2026 6=1	0
+145	Mount Seir	E	0	5	0	64	4=2 1=1 5=1	-1
+146	Gomorrah	B	0	5	0	17	30=2031 30=2032 29=2030 9=2	3
+147	Mount Hermon	E	0	5	0	17	4=2 1=2 5=1	-1
+148	Campus Sceleris	D	0	5	0	55	29=809 6=1	-1
+149	The House of Water	W	0	5	0	19	29=2176 3=2 4=1	5
+150	The First City	H	0	5	0	19	30=2269 30=2181	0
+151	The Swamps of Ur	N	0	5	0	19	7=3 29=2962	2
+152	Temple of Storms and Flames	B	0	5	0	29	30=2266 29=2262 9=2 1=2 2=3	5
+153	Forest of Spider	N	0	5	0	28	30=2295 29=2301 29=2302 29=2308 7=1 6=1 8=1	0
+154	Great Mababwe	H	0	5	0	28	30=2297 30=2296 29=2309 4=2 1=1	3
+155	Novgård	A	0	5	0	79	29=2349 30=2342 2=1 1=1 8=1	8
+156	Pine of Skulls	N	0	5	0	79	29=2352 7=1 6=1	4
+157	Campus Sceleris	H	0	5	0		6=5	2
+158	Campus Sceleris	H	0	5	0		6=9	2
+159	Campus Sceleris	H	0	5	0		6=13	2
+160	Palace of Pearls	W	0	5	0	86	30=1061 30=1088 29=1059 30=2865 29=2863 3=4 7=1	5
+161	Palace of the Setting Sun	H	0	5	0	125	30=3043 30=3045 1=1 5=1	0
+162	The Grove of Aphros	N	0	5	0	87	30=2399 29=2401 7=3 3=1 8=1	1
+163	The Grove of Aphros	N	0	5	0		30=2399 29=2401 7=2 3=2	1
+164	The City of Unfullfilled Dreams	S	0	5	0	127	5=3 8=1	5
+165	The Chamber of the Broken Seal	D	0	5	0		6=5 103=3	6
+166	The Chamber of the Broken Seal	D	0	5	0	59	6=1 29=2508	6
+167	The Womb of the Earth	E	0	5	0	15	3=1 30=2493 29=2492	6
+168	Spire Horn Mountain	A	0	5	0	24	29=2558 2=1	-1
+169	Ravens Vale	E	0	5	0	24	30=2560 29=2559 4=1	-1
+170	Lake Urmia	W	0	5	0	105	29=2592 2=1 3=1 5=1	0
+171	Mountain of the Everburning Caverns	F	0	5	0	105	30=2629 29=2587 1=1	0
+172	Palace of the Sun Kings	H	0	5	0	72	1=1 2=1 5=1 30=2658 30=2659 29=2653	1
+173	Tombs of the Sun Kings	D	0	5	0	72	6=1 4=1 30=2663 29=2667	5
+174	Cavern of the Sun	F	0	5	0	26	1=3 4=1 30=2684 29=2672	6
+175	House of Knives	B	0	5	0	26	6=2 30=2736	8
+176	House of Jaguars	B	0	5	0		30=2736	8
+177	The Sacred Cenote	W	0	5	0	74	30=2732 29=2730 29=2731 3=1	4
+178	The Flooded City	W	0	5	0	74	30=2714 29=2729 3=2 4=1	5
+179	The Cave of Perpetual Darkness	D	0	5	0	74	30=2719 6=1	6
+180	The Flooded City	W	0	5	0	112	30=2749 29=2747 3=1 4=1	5
+181	The Obsidian Cavern	D	0	5	0	112	30=2754 29=2743 6=2	6
+182	Telkhinis	E	0	5	0	42	30=2833 30=2834 30=2836 29=2839 4=3 2=1 3=1 6=1	7
+183	Telkhinis	E	0	5	0		30=2833 30=2834 30=2836 29=2839 4=6 2=1 3=1 6=1	7
+184	Telkhinis	E	0	5	0		30=2833 30=2834 30=2836 29=2839 4=9 2=1 3=1 6=1	7
+185	Ker-Ys	W	0	5	0	85	3=1 4=2 8=2 30=2917 30=2919 30=2921 29=2915	6
+186	Great Temple of the Moon	H	0	5	0	66	5=2 30=2948 30=2952 29=2953	1
+187	The Swamps of Ur	N	0	5	0	66	7=1 29=2963	2
+188	The House of Water	W	0	5	0	66	3=1 4=1	5
+189	Pine of Skulls	N	0	5	0	32	29=2992 29=2997 7=1 5=1	4
+190	Oak of Storms	A	0	5	0	32	30=2999 2=1 7=1	4
+191	Hall of the Dawn	A	0	5	0	32	30=3000 30=3001 2=1 1=1	8
+192	The Royal Academy	E	0	5	0	61	30=3010	3
+193	The Red River	F	0	5	0	125	29=3052 1=1 3=1	4
+194	City of Gold and Marble	H	0	5	0	6	30=3112 30=3117 377=4 2=1 4=1	0
+195	Forge of the Cyclopes	F	0	5	0	6	30=3118 1=2 4=2 14=150	0
+196	The Burning Fields	F	0	5	0	51	377=2 30=3139 1=1 4=1 6=1	1
+197	Fortress of the Cyclopes	E	0	5	0	51	1=1 4=1 30=3138	3
+198	The Orichalcum Palace	H	0	5	0	77	30=3158 30=3157 29=3159 2=1 8=1	0
+199	Black Korkyra	W	0	5	0	77	3=1 4=1	7
+200	Gold Apple Tree	F	0	5	0	77	1=1 382=50 19=5	9
+201	Orichalcum Mine	F	0	5	516		383=200 384=150	0
+202	Shattered Volcano	F	0	5	0		373=96 375=3226 374=3227 1=1 6=1	1
+203	Telepylos	E	0	5	0	96	30=3225 30=3228 29=3216 4=1	3
+204	The Burning Mountain	F	0	5	223	96	102=2 1=3	0
+205	Sublime Palace	H	0	5	0	67	30=3289 29=3281 5=1 1=1 401=0	0
+206	The Great Mirror	S	0	5	0	67	30=3286 30=3285 72=1 73=3 29=3280 5=1	5
+207	The Onyx Court	H	0	5	0	67	30=3288 30=3287 29=3282 29=3283 22=4 4=1	1
+208	Fountain of Youth	W	0	5	0	67	3=1 382=50 19=5	4
+209	Jannah	N	0	5	0	65	30=3341 29=3342 2=1 4=1 1=1	0
+210	Great Dam	W	0	5	0	65	3=1 102=3	0
+211	The Vault of Incense and Marvels	A	0	5	0	65	13=150 8=1	0
+212	Thrymsheim	A	2	5	0	80	30=3399 29=3400 3=1 377=1	8
+213	The Iron Wood	N	0	5	0	118	30=3409 30=3414 29=3406 29=3421 29=3422 6=1 5=1 7=2	1
+214	The Three Deserts	F	0	5	0	18	1=1 2=1 6=1 100=2 630=2	1
+215	Iram of a Thousand Pillars	H	0	5	0	18	30=3468 30=3469 29=3463 29=3477 8=1 1=1	0
+216	Jannah	N	0	5	0		30=3466 29=3467 7=1 104=3	0
+217	City of Brass	F	0	5	0		30=3465 30=3472 29=3464 1=1	3
+218	Seminary of Magisters	E	0	5	0	100	2=1 4=1	3
+219	The Cathedral Cavern	E	3	5	0	14	4=1 30=3606 30=3595 29=3593	9
+220	Grand Dolmen	E	3	5	0	14	30=3602 30=3599 29=3597 29=3598 30=3605 4=2	1
+221	Mount Anboto	A	0	5	0	14	30=3603 2=2 7=1	0
+222	The Cathedral of the Emerald	H	0	5	0	62	30=3616 29=3613 1=1	8
+223	The Caves of Pyrene	E	3	5	0	62	29=3633 29=3587 29=3588 30=3589 30=3590 4=1	9
+224	The Pleasure Orchard	N	0	5	0	62	30=3622 7=1 2=1 9=2	0
+225	Fir Bolg Highlands	E	0	5	0	58	30=2469 30=1788 29=1785 29=1786 29=1787 29=3630 29=3634	3
+226	Nidakettil	D	0	5	0	81	30=3681 30=3685 29=3677 6=3 2=1 5=1	4
+227	The Sublime Palace	H	0	5	0	120	30=3795 5=1 4=1	0
+228	The Cerulean Cathedral	H	0	5	0	120	30=3801 29=3789 29=3790 29=3791 5=1 1=1	0
+229	The Veiled City	G	0	5	0	119	30=3816 30=3820 29=3819 8=2 1=1 5=1	3
+230	The Senate Palace	H	0	5	0	121	30=3923 30=3924 30=3925 1=1 4=1 7=1 5=1	0
+231	The Void Gate	S	0	5	0	127	57=20 30=3857	4
+232	The Hall of Mirrors	G	0	5	0	103	30=3860 8=1 72=1 73=3	3
+233	Great Mine of the Deep	F	0	5	516		383=150 384=100	0
+234	Great Mine of the Deep	F	0	5	516		383=75 384=50	0
+235	Bhuva Loka	A	0	5	16607		550=3668 5=2 2=1	0
+236	Muspelheim	F	0	5	0	34	29=3969 29=3970 30=3958 30=3959 30=3960 1=1 2=1	1
+237	The Rift of Surtr	F	0	5	0	34	29=3971 30=3961 1=2 6=1 112=2	0
+238	The Meltwater Gorge	W	0	5	0	34	3=1	1
+239	The Shrine Serene	H	0	5	0	121	30=3975 29=3974	0
+240	The Cambion Estates	B	0	5	0	123	30=4048 30=4051 29=4050 9=2 8=1	3
+241	Cathedral of the Crimson Emerald	H	0	5	0	123	1=1 4=1	8
+242	The Moonwood	N	0	5	0	124	30=4087 30=4086 30=4084 29=4077 29=4079 29=4073 7=2 8=1	4
+243	Fort Vedun	E	0	5	0	124	30=4089 29=4090 4=1	3
+300	The Cave of Storms	E	0	5	0		2=1	6
+301	The Healing Spring	W	0	5	0		7=1 70=10	4
+302	The Sacred Mountain	E	0	5	0		4=1	0
+303	The Grove of Irminsul	N	0	5	0		7=1	0
+304	The Crystal Cavern	G	0	5	0		8=1	0
+400	Lava Lake	F	0	1	735		1=1 3=1	4
+401	Tar Pits	F	1	0	219		1=1	4
+402	Sun Ridge	F	1	0	223		1=2	2
+403	Gold-Leafed Tree	F	2	1	223		1=2	9
+404	Bronze Pillar	F	3	0	735		1=1	2
+405	Smoking Mountain	F	0	1	223		1=1	0
+406	Plain of Perpetual Drought	F	0	0	8		1=1 102=2	1
+407	Magus Temple	F	1	1	223		12=480 15=1 1=1 5=1	3
+408	Alchemists Guild	F	1	1	223		12=551 1=1 4=1	3
+409	Smoke Forest	F	1	1	2		2=1 1=1	2
+410	Rage Wind Heath	F	1	1	9		2=1 1=1	1
+411	Candle Marsh	F	1	1	134		3=1 1=1	2
+412	Copper Cliff	F	1	1	197631		4=1 1=1	-1
+413	Stargazers Cliff	F	1	1	223		5=1 1=1	-1
+414	Desert of Bones	F	1	0	8		12=2245 6=1 1=1 102=2	1
+415	Lantern Forest	F	1	1	2		7=1 1=1	2
+416	Shimmering Haze	F	1	1	262169		8=1 1=1	2
+417	Orichalcum Mine	F	2	1	516		383=200 384=150 373=77 374=3159	0
+418	Volcano	F	0	2	223		100=2 1=3	0
+419	Solar Lens	F	1	2	223		250=3 1=1	4
+420	Solar Circle	F	2	2	223		62=20 1=1	4
+421	Tower of the Golden Order	F	1	2	223		12=101 15=1 1=3 5=2	3
+422	Tower of the Golden Order	F	1	2	223		12=101 15=1 1=2 5=3	3
+423	Tower of the Golden Order	F	1	2	223		12=101 15=1 1=2 5=2	3
+424	Academy of Magic	F	1	2	223		12=3493 12=3492 15=1 1=1	3
+425	Academy of High Magics	F	2	2	16607		12=3502 12=3493 12=3492 15=1 1=2 5=1	3
+426	Ashen Fields	F	1	2	9		60=20 1=1	1
+427	Fountain of Fire	F	1	2	735		1=3 102=2	4
+428	The Steel Ovens	F	0	1	541407		14=125 63=20	0
+429	High Temple of the Magii	F	1	1	16607		12=480 12=481 15=1 1=2 5=2	3
+430	The Citadel of Pyriphlegeton	F	2	1	541407		12=98 12=99 1=4 15=1	3
+431	The Fire Prison	F	2	1	803551		1=4 64=20	6
+432	The Temple of the Raging God	F	2	1	16607		12=389 12=98 12=241 1=2 103=0	5
+433	The Brass Door Hill	F	3	1	16607		1=2 8=1	2
+434	Prison of the Desert Sun	F	4	2	16392		102=2 102=2 1=5	5
+435	The Desert of Ptah	F	0	5	16392		1=2 4=2 6=2	1
+436	Fountain of Rubies	F	2	2	735		1=3 13=300	4
+437	Dragon Forest	F	2	2	16386		1=2 2=1	2
+438	Enchanted Pyre	F	1	0	262367		1=1	4
+439	Rageflame Tower	F	1	1	262367		1=1	3
+440	Steam Swamp	F	2	1	128		1=1 3=1	4
+441	Smoke Gorge	F	2	1	8		1=1 2=1	4
+442	Magma Pit	F	2	1	516		1=1 4=1	4
+443	Starfire Crystals	F	2	1	262148		1=1 5=1	-1
+444	Ash Valley	F	2	1	8		1=1 6=1	1
+445	Flame Forest	F	2	1	2		1=1 7=1	2
+446	Fiery Mirage	F	3	2	8		1=1 8=1	1
+447	City of Ashes	F	2	2	16392		12=2245 1=1 6=1	5
+448	Temple of the Solar Bull	F	2	2	223		1=2 12=1873	5
+449	Smoulderstone	F	1	0	223		1=1	4
+450	Wildfire Glade	F	1	0	2		1=1	2
+451	Caverns of Glowing Moss	F	1	0	516		1=1	6
+452	Glowing Fissure	F	1	1	4		1=1	4
+453	Smouldering Maze	F	1	1	223		1=1 250=2	4
+454	Scorched Tower	F	2	2	16607		1=2 24=3	3
+455	House of Embers	F	1	2	278751		1=1	3
+456	Heart of the Desert	F	3	2	16392		1=2 102=2 250=2	4
+457	Egg of the Phoenix	F	3	2	262367		1=2	2
+458	House of Aratron	F	2	2	16607		4=1 1=2 12=551	5
+459	Rune of Fire	F	2	1	223		250=2	4
+460	Maze of Frozen Flames	F	2	2	16591		252=2 250=2	4
+461	Devil's Furnace	F	3	1	16607		1=1 554=2286	0
+462	Isle of Rebirth	F	3	2	16416		1=1 6=1 70=10	-1
+463	Dragon Lair	F	3	2	16388		1=2 8=1	6
+464	Altar of Catharsis	F	4	5	16607		550=3714	5
+465	Wind Spire	A	0	0	223		2=1	3
+466	Thunder Oak	A	1	0	223		2=1 373=32 375=2988	4
+467	Canyon of Wild Winds	A	1	0	95		2=2	0
+468	Blasted Heath	A	2	1	223		2=2	1
+469	Cave of Clouds	A	3	0	524		2=1	6
+470	Mist Covered Highlands	A	0	0	4		2=1	0
+471	Desert of Sighs	A	1	0	8		12=2245 6=1 2=1	1
+472	Cypress Forest	A	1	0	32770		7=1 2=1	4
+473	Howling Gorge	A	1	1	223		2=1	6
+474	Canyon of Playful Winds	A	1	1	95		2=1	-1
+475	Elusive Lights	A	1	1	262879		1=1 2=1	1
+476	Ice Mists	A	1	1	223		3=1 2=1	0
+477	Thunder Stones	A	1	1	223		4=1 2=1	1
+478	Cloud Pillars	A	1	1	223		5=1 2=1	2
+479	Singing Stones	A	1	1	262879		4=1 8=1	1
+480	Lake of Perpetual Mists	G	2	1	223		12=341 8=1 3=2	1
+481	Dragon Cliff	A	1	2	223		60=20 2=1	0
+482	Tower of the Silver Order	A	1	2	223		12=100 15=1 2=3 5=2	3
+483	Tower of the Silver Order	A	1	2	223		12=100 15=1 2=2 5=3	3
+484	Tower of the Silver Order	A	1	2	223		12=100 15=1 2=2 5=2	3
+485	Academy of Magic	A	1	2	223		12=3496 12=3492 15=1 2=1	3
+486	Academy of High Magics	A	2	2	16607		12=3505 12=3496 12=3492 15=1 2=2 5=1	3
+487	Cloud Abode	A	2	2	223		12=93 12=92 15=1 2=2	2
+488	Stone Spires	A	1	2	8		2=2 251=2	3
+489	Tempest Spire	A	1	2	4		12=93 62=20 2=1	3
+490	Blizzard Valley	A	1	2	4		62=20 2=1 3=1 103=2	0
+491	Forest of Joy	A	1	1	49154		19=5 2=1	4
+492	The Cloven Mountain	A	1	1	16388		2=3 4=1	0
+493	Stairway Mountain	A	1	1	16388		2=2 4=1	0
+494	The Flailing Forest	A	2	1	16386		2=2 7=1	4
+495	The Whirlwind of Cyclon	A	2	1	16607		2=4	2
+496	The Doom Cloud	A	2	1	16607		2=2 6=2 103=4	5
+497	Dragon Mountain	A	0	2	16388		552=593 2=1	0
+498	Silver Forest	A	1	2	2		2=1 4=1 13=60	4
+499	Valley of the Roc	A	3	2	16388		13=300 4=1 1=1 2=1	0
+500	Enchanted Windmill	A	1	0	223		2=1 20=75 27=20	1
+501	Whisperwind Tower	A	1	1	223		2=1	3
+502	Scorchwind Waste	A	2	1	8		2=1 1=1	1
+503	Saltspray Cliffs	A	2	1	64		2=1 3=1	0
+504	Copper Mists	A	2	1	8		2=1 4=1	0
+505	Moonwind Marsh	A	2	1	128		2=1 5=1	4
+506	Plaguewind Waste	A	2	1	8		2=1 6=1	1
+507	Thunder Woods	A	2	1	223		2=1 7=1	4
+508	Shrieking Skies	A	3	2	262156		2=1 8=1	1
+509	Dragon Jaws	A	0	2	16388		551=593 2=1 1=1 4=1	0
+510	Tempest Hall	A	2	2	223		2=3	3
+511	Copper Idol	A	2	0	223		2=1	1
+512	Sparkling Fields	A	1	0	223		2=1	1
+513	Skysplit Oak	A	1	0	87		2=1	4
+514	Wailing Woods	A	1	1	16386		2=1 6=1 19=-3	4
+515	Nest of Obsidian Snakes	A	3	1	223		2=2	6
+516	Black Hawk Nest	A	2	1	6		2=1 557=517	4
+517	Ziggurat of Thunder	A	1	2	223		2=2 398=1	3
+518	The Highest Peak	A	2	1	16388		2=1 251=2 373=71 373=24 375=1286	0
+519	Pinnacle of Power	A	3	2	16607		262=0 2=1 251=3	3
+520	Rune of Air	A	2	1	255		251=2	2
+521	Translucent Tower	A	3	5	16607		12=93 15=1 251=2	3
+522	Well of White Water	W	1	0	735		3=1	4
+523	Mercury Pond	W	1	0	735		3=2	4
+524	Reverse Stream	W	2	1	735		3=2	1
+525	Weeping Stone	W	3	0	735		3=1	1
+526	Boiling Bog	W	1	0	134		1=1 3=1	2
+527	Lake of Mists	W	0	1	223		3=1	0
+528	Sinkmarsh	W	1	0	130		3=1	2
+529	Lantern Fens	W	1	0	130		1=1	2
+530	Geyser	W	1	1	223		3=1 1=1	4
+531	Pearl Beach	W	1	1	64		13=75 5=1	0
+532	Waterfall	W	1	1	525023		2=1 3=1	1
+533	Rockside Spring	W	1	0	4		4=1 3=1	1
+534	Well of Yesterdays Waters	W	1	1	525023		5=1 3=1	4
+535	Corpse Candles' Marsh	W	1	0	130		6=1 3=1	2
+536	Overgrown Lake	W	1	1	223		7=1 3=1	2
+537	Glittering Stream	W	1	1	223		8=1 3=1	0
+538	Lifeless Lake	W	1	1	787167		6=1	0
+539	River Fortress	W	1	2	223		17=3 3=1	3
+540	Bottomless Lake	W	1	2	735		60=20 3=1	0
+541	Mist Swamps	W	1	1	130		3=1 2=1	2
+542	Academy of Magic	W	1	2	223		12=3495 12=3492 15=1 3=1	3
+543	Academy of High Magics	W	2	2	16607		12=3504 12=3495 12=3492 15=1 3=2 4=1	3
+544	Frost Vale	W	2	2	4		12=309 3=1 103=2	4
+545	Azure Academy	W	1	1	16607		12=97 12=96 15=1 3=1 17=3	3
+546	Rustwater	W	1	1	16607		3=1 4=1 1=1	2
+547	The Ferry	W	1	1	16607		3=1 6=1	0
+548	Mount Frost	W	1	1	16388		554=511 3=2 103=2	4
+549	The Forest of the Lake	W	1	1	16386		3=2 7=1	2
+550	Stony Swamps	W	1	1	16514		4=1	2
+551	The Frozen Forest	W	2	1	16386		12=309 3=3 7=1 103=2	2
+552	The Sea of the Tears of Men	W	2	2	16607		6=2 3=2	0
+553	The Water Sphere	W	3	1	16607		3=3 252=2	4
+554	The Sea Underneath	W	4	2	17119		3=5	6
+555	Temple of the Turning Tide	W	1	2	64		61=20 3=1 12=529	5
+556	Black Ice Valley	W	1	2	4		62=20 6=1 3=1	0
+557	Frozen Fountain	W	2	2	735		3=3	1
+558	Frozen Lands	W	0	2	223		3=1 103=2	4
+559	Academy of the Crescent Moon	W	3	2	16607		12=999 15=1 3=2 5=2	3
+560	Well of All Waters	W	3	2	16607		72=1 3=3	4
+561	The Swamp of Dread	W	1	2	16512		6=2 3=1	2
+562	The Sunless Sea	W	3	2	16904		3=3	6
+563	Healing Spring	W	2	2	262367		3=1 7=1 70=10	4
+564	Enchanted Well	W	1	0	262879		3=1	4
+565	Icebrick Tower	W	1	1	223		3=1	3
+566	Steam Fountain	W	2	1	16		3=1 1=1	4
+567	Rain Ridge	W	2	1	4		3=1 2=1	0
+568	Meltwater Stream	W	2	1	4		3=1 4=1	1
+569	Moonlit Lake	W	2	1	4		3=1 5=1	0
+570	Oasis of the Dead	W	2	1	8		3=1 6=1	0
+571	Double Bottom Lake	W	2	1	2		3=1 8=1	0
+572	Rainbow Fountain	W	3	2	16		3=1 8=1	1
+573	Merman Village	W	0	0	64		11=1065 12=1067	0
+574	Turtle Village	W	0	0	64		11=1292 12=1294	0
+575	Ichtyid Enclave	S	1	2	96		3=1 5=1 11=974 12=2805	0
+576	Mermage Coven	W	1	2	96		3=2 11=1065 12=2815	0
+577	Isle of the Saoi	E	1	2	32		4=1 3=1 12=2832 11=2838	7
+578	Temple of the Sacred River	W	2	2	223		3=1 6=1 12=1877 12=1878	5
+579	Garden of Frozen Flowers	W	1	0	223		3=1 373=71 375=204	2
+580	Wellspring of Secrets	W	3	0	223		3=1	1
+581	Lake of Living Water	W	3	0	223		3=1	0
+582	Subterranean Lake	W	1	1	512		3=1	6
+583	Forgotten Oasis	W	1	1	8		3=1 20=15	-1
+584	Plaguewater Oasis	W	1	1	8		6=1 21=5	-1
+585	Frozen Glen	W	1	1	2		3=1	2
+586	Melting Cliffs	W	2	1	223		3=1 4=1	1
+587	Pool of Perpetual Night	W	3	1	16607		3=1	0
+588	Enchanted Glacier	W	1	1	4		3=1 552=2231	0
+589	Wellspring of the Virgins	W	1	2	16607		3=1 70=3	1
+590	Sign of Nodens	W	3	2	16450		3=2 70=3	4
+591	Rune of Water	W	2	1	255		252=2	4
+592	Pharos	W	1	2	16448		72=2 261=2 73=8	3
+593	Tower of Ice	W	3	2	16396		15=1 252=2 3=2	6
+594	Tomb of Ice	W	3	5	16607		3=1 103=2	6
+595	Wellspring of Abundance	W	4	5	16607		3=2 102=3 13=30 14=30	1
+596	The Golden City	W	0	2	17440		13=100 14=30 11=1056	5
+597	Mineral Cave	E	1	0	607		4=1	6
+598	Earth Blood Seepage	E	1	0	735		4=2	6
+599	Firbolg Fortress	E	2	1	223		17=4 4=2	3
+600	Iron Cliff	E	3	0	197631		4=1	0
+601	Canyon of Sand	E	0	1	197631		4=1	4
+602	Mine of Superior Iron	E	0	0	4		635=1 384=100	0
+603	Great Iron Mine	E	0	0	516		384=150	0
+604	Great Gold Mine	E	0	0	516		383=150	0
+605	Great Silver Mine	E	0	0	516		383=100	0
+606	Hidden Gold Mine	E	1	0	516		383=150	0
+607	Gem Deposits	E	1	0	262879		383=125	0
+608	Gorge	E	1	0	516		4=1	4
+609	Magma Cave	E	1	0	516		1=1 4=1	6
+610	Standing Stones	E	1	1	262367		2=1 4=1	1
+611	Water Filled Cave	E	1	1	223		3=1 4=1	6
+612	Starlight Chasm	E	1	0	516		5=1 4=1	4
+613	Chasm of Strange Lights	E	1	0	516		8=1 4=1	4
+614	Cave of the Pale Ones	E	1	1	735		6=1 4=1 11=1465	6
+615	Forest of Truffles	E	1	0	2		7=1 4=1	2
+616	Entrance	E	1	2	262879		60=20 4=1	4
+617	Tower of the Iron Order	E	1	2	223		12=477 15=1 4=3 5=2	3
+618	Tower of the Iron Order	E	1	2	223		12=477 15=1 4=2 5=3	3
+619	Tower of the Iron Order	E	1	2	223		12=477 15=1 4=2 5=2	3
+620	Academy of Magic	E	1	2	223		12=3494 12=3492 15=1 4=1	3
+621	Academy of High Magics	E	2	2	16607		12=3503 12=3494 12=3492 15=1 4=2 1=1	3
+622	Twice Walled Tower	E	1	2	223		12=344 4=1 5=1	3
+623	Archaic Fortress	E	1	2	223		17=3	3
+624	Lost Vale of the Elders	E	2	2	4		12=411 4=1 7=1	2
+625	Troll Pit	E	2	2	735		11=518	6
+626	Troglodyte Den	E	3	2	735		11=447 4=1	6
+627	Runaway Pit	E	3	2	735		5=2 4=1	6
+628	Steel Swamps	E	0	1	16512		14=50 3=1 4=1	2
+629	White Man Hill	E	0	1	16607		20=150 7=1 102=3	1
+630	The Forgotten Fortress	E	2	1	16607		17=3 4=2 8=1 6=1	3
+631	The Jervellan Wall	E	1	1	16607		17=3	3
+632	Ten Thousand Things	E	1	1	279263		4=1 1=1 2=1 3=1 7=1	2
+633	The Broken Maze	E	2	1	278751		4=2 5=1	4
+634	The Labyrinth	E	2	1	16607		11=234 5=2 4=2	4
+635	The Chasm of Black Roses	E	3	1	16388		6=2 4=1 7=1	4
+636	The Underworld	E	3	1	17119		4=3 11=447 12=411	6
+637	The Statues of the Overlords	E	0	2	16607		102=0 102=1 253=2	1
+638	The Cornerstone	E	3	2	278751		4=4 5=1 102=0	5
+639	The Factory	E	4	2	278751		552=532 4=3	3
+640	Castle Arcanum	E	1	1	16477		12=312 12=875 4=1 1=1 17=4	3
+641	Ancient Forge	E	1	2	787167		63=20 4=1	0
+642	Chamber of Changes	E	1	2	262879		61=20 4=1	6
+643	Circle of Standing Stones	E	1	2	262879		64=20 4=1	1
+644	Conjurer's Cave	E	3	2	516		60=30 4=1	6
+645	The Statue of the Sitting God	E	2	0	16607		102=0 64=20 5=1	5
+646	The Jade Pagoda	E	1	2	16607		12=1894 12=808 4=1 5=1 3=1	3
+647	The Imperial Quarry	E	1	0	214015		4=1	0
+648	Dolmen	E	1	1	17119		4=1	1
+649	Forest of Golden Leaves	E	0	2	16386		7=1 1=1 4=1	2
+650	The Vaults Beneath	E	3	2	16607		4=1 14=250	6
+651	The Deepest Mine	E	2	2	16900		4=4	6
+652	The Sun Below	E	4	2	541192		1=4 373=26 374=2672	6
+653	Endless Caverns	E	2	2	516		3=1 4=1	6
+654	Glowing Caverns	E	2	2	516		8=1 7=1 3=1	6
+655	The Mosaic Desert	E	2	2	16392		12=2245 4=1 1=1 2=1 8=1	1
+656	Villa of Ever Changing Fresques	E	2	2	16400		4=1 1=1 2=1 5=1 7=1 8=1	3
+657	Bear Mountain	E	0	2	16388		4=2	0
+658	The Cliff of Seven Directions	E	3	2	16388		4=1 5=1 102=5	5
+659	Enchanted Tower	E	1	0	262367		4=1	3
+660	Earthroot Tower	E	1	1	223		4=1	3
+661	Sulphur Cliffs	E	2	1	8		4=1 1=1	1
+662	Snowcap Mountain	E	2	1	4		4=1 3=1	0
+663	Thundertop Mountain	E	2	1	4		4=1 2=1	0
+664	Meteorite Cliffs	E	2	1	223		4=1 5=1	0
+665	Iron Tomb	E	2	1	262660		4=1 6=1	5
+666	Rock Forest	E	2	1	2		4=1 7=1	2
+667	Ctonian Gate	E	2	2	735		4=3	4
+668	Ravine of Perpetual Echoes	E	3	2	4		4=1 8=1	4
+669	Deep Crevasse	E	1	0	255		4=1	4
+670	Mud Field	E	1	0	223		4=1	1
+671	Quicksand	E	1	0	223		4=1	1
+672	Stone Tree Grove	E	2	1	18		4=1	2
+673	Flooded Mines	E	1	2	215		4=1 6=1	-1
+674	Underworld Entrance	E	3	2	223		4=2 14=30	4
+675	Abyss	E	1	2	255		4=1	6
+676	Heart of the Mountain	E	3	2	16388		4=2 253=3	6
+677	Basilisk Cave	E	2	2	223		4=1 61=20	6
+678	Rune of Earth	E	2	1	255		253=2	5
+679	Cavern of Marble Spheres	E	3	2	16900		4=1 5=2	-1
+680	Halls of the Mountain King	E	4	5	16388		4=1 383=75	6
+681	Ruined Halls of the Mountain King	E	4	5	16388			6
+682	City of the Ancients	E	2	5	16607		192=10	3
+683	The World Pillar	E	0	2	16388		4=4 2=1	5
+684	Library	S	0	1	223		12=478	3
+685	Painted Cave	S	1	0	735		5=1	6
+686	Maze	S	1	0	262879		5=2	6
+687	Monolith	S	2	1	262367		5=2	1
+688	Starflower Garden	S	3	0	262879		5=1	1
+689	Lake of Reflected Time	S	0	1	262367		5=1	2
+690	Strange Opening	S	1	1	262879		5=2 103=4	4
+691	Sages Guild	S	1	1	223		12=478 15=1 5=1	3
+692	Abandoned Laboratory	S	1	1	262879		15=1	3
+693	Crystal Flames	S	1	1	262879		1=1 5=1	1
+694	Mirror Palace	S	1	1	278751		2=1 5=1 20=40 13=40	3
+695	Caves of Passing Time	S	1	1	262879		4=1 5=1	6
+696	Scrying Pool	S	1	2	262879		72=1 73=4 3=1 5=1	2
+697	Pyramid of Life	S	1	1	262367		6=1 5=1	5
+698	Totem Collection	S	1	1	223		7=1 5=1 102=4	1
+699	Dream Collection	S	1	1	459775		8=1 5=1	1
+700	Gateway	S	1	2	262879		60=20 5=1	4
+701	Distortion	S	1	2	262879		65=20 5=1 261=2	1
+702	Void Alignment	S	1	2	262879		64=20 5=1 254=1	1
+703	Village of Strange Men	S	1	2	262367		61=20 5=1	0
+704	The Ancient Master	S	1	1	16607		22=8	0
+705	Citadel of the Lore Masters	S	2	1	16607		12=479 12=478 15=1 5=2	5
+706	The Metal Spires	S	3	2	16607		12=101 12=100 12=477 15=1 5=3	1
+707	Academy of Magic	S	1	2	223		12=3497 12=3509 15=1 5=1	3
+708	Academy of High Magics	S	2	2	16607		12=3506 12=3497 12=3509 15=1 5=2 8=1	3
+709	The Council of Sages	S	1	2	16607		12=479 5=1 2=1 4=1 3=1	5
+710	Moon Mages Circle	S	2	2	16607		12=342 5=2 6=1	0
+711	The Hidden Kingdom of Elludia	S	2	2	16607		12=630 12=629 5=2 8=1 6=1	5
+712	The Grey Tower of Nexus	S	3	5	278528		11=390 12=391 12=106 5=1	3
+713	The Ultimate Gateway	S	3	2	279263		60=40	4
+714	Library of Time	S	4	2	278751		12=106 5=4 262=999	5
+715	Temple of the All-Seeing Eye	S	3	2	17119		72=1	5
+716	Hall of Enlightenment	S	4	2	278532		5=2 64=30	5
+717	Moonlit Pond of Pearls	S	2	2	223		5=3	2
+718	Strange House in the Mist	S	3	2	16607		57=20 5=1	1
+719	The Cave of Souls	S	1	2	16900		5=2 6=1	6
+720	The Mountain of the Past	S	4	2	16392		5=4	1
+721	The Endless Field of Cubes	S	4	2	278536		5=4 24=2	1
+722	Enchanted Gate	S	1	0	262879		5=1	4
+723	Skywatch Tower	S	1	1	223		5=1	3
+724	Nightlight Fen	S	2	1	128		5=1 1=1	1
+725	Moon Mirror	S	2	1	223		5=1 8=1	0
+726	Voidwind Plain	S	2	1	262367		5=1 2=1	0
+727	Mooncatch Lake	S	2	1	223		5=1 3=1	2
+728	Mountain Crater	S	2	1	4		5=1 4=1	-1
+729	Painted Crypt	S	2	1	262879		5=1 6=1	5
+730	Moonvine Forest	S	2	1	2		5=1 7=1	2
+731	Huge Crater	S	0	5	197119		5=1 4=1	1
+732	The Forgotten City	S	3	2	278751		192=10 24=2	5
+733	Unfound Door	S	4	0	262399		5=1	4
+734	Starlit Pond	S	1	0	215		5=1	2
+735	Garden of Pearls	S	2	0	262359		5=2	-1
+736	Impossible Angle	S	2	1	262367		5=1 24=4	4
+737	Moonlit Halls	S	1	1	223		5=1	0
+738	Brook of Glimmering Pearls	S	1	1	262359		5=1 3=1	2
+739	Seer's Grave	S	2	2	262911		262=3 5=1	1
+740	Dreaming Stone	S	2	2	262911		262=3 254=2	1
+741	Sorcerer's Circle	S	2	2	262367		65=20 260=2	3
+742	Archaic Diagram	S	2	2	262399		62=20	1
+743	Chamber of Enchantment	S	2	2	262367		64=20 15=1	4
+744	Unsettling Pattern	S	2	2	262399		65=20 24=5	1
+745	Basalt Mirror	S	2	2	255		72=1	1
+746	Moonshimmer Swamp	S	3	2	128		5=1 8=1	2
+747	The Gnomon	S	2	2	16607		5=1 254=3	1
+748	Seventh House on the Left	S	3	2	16607		66=20 6=1	1
+749	The Halfway Inn	S	0	1	16607		13=10	3
+750	The Forgotten Astrolabium	S	3	2	16607		5=2 254=3	-1
+751	Citadel of the Mage King	S	6	2	16398		15=1 17=1 260=2 5=1	5
+752	Horror Cult	S	5	5	223		24=3	4
+753	Ancient Scriptorium	S	2	5	16607		15=1	3
+754	Secluded Village	S	1	5	223		552=971 555=970 552=968 552=969	0
+755	Guild of the Merchant Princes	S	0	2	17472		262=0 13=50	0
+756	Dragon Rune	S	2	2	16639		5=1 399=1	4
+757	Starfall Tower	S	3	2	223		12=3893 5=1 4=1	3
+758	Starfall Waste	S	1	2	16392		12=3893 5=1 4=1	1
+759	Battlefield	D	1	0	262879		6=1	1
+760	Burial Mound	D	1	0	262367		6=1	-1
+761	Graveyard of the Damned	D	1	0	223		6=2	-1
+762	Cave of Ghouls	D	2	1	735		554=198 6=2	6
+763	Well of Pestilence	D	3	0	223		21=5 6=1 103=3 255=2	6
+764	Haunted Village	D	0	1	223		6=1	0
+765	Gallows	D	1	1	223		6=1	0
+766	Broken Tower	D	1	1	262367		6=2	3
+767	Forest of the Dead	D	1	0	2		6=1	2
+768	Ashen Forest	D	2	1	10		6=1	2
+769	Banefire Braziers	D	1	1	735		1=1 6=1 103=3 102=2 373=113 375=1095	5
+770	Windswept Catacombs	D	1	1	223		2=1 6=1	-1
+771	Crypt in the Sand	D	1	1	223		4=1 6=1	5
+772	Witches Bog	D	1	0	134		3=1 6=1	2
+773	Catacombs	D	1	1	262879		5=1 6=1	5
+774	Overgrown Graveyard	D	1	1	223		7=1 6=1	5
+775	Nightmare Meadow	D	1	1	17		8=1 6=1 19=-5	1
+776	Marble Mausoleum	D	1	2	735		60=20 6=1	5
+777	Raven Oak	D	1	2	223		6=1 7=1	-1
+778	Black Tower	D	2	2	223		12=95 12=94 15=1 6=3	3
+779	Academy of Magic	D	1	2	223		12=3508 12=3499 15=3492 6=1	3
+780	Academy of Dark Magics	D	2	2	16607		12=3508 12=3499 12=3492 15=1 6=2 9=1	3
+781	Death Mound Downs	D	2	2	223		12=310 6=2	5
+782	Statue of Death	D	3	2	735		6=2	-1
+783	Chillsick Swamp	D	1	1	16514		21=5 3=1 6=1 7=1	2
+784	Leper Fens	D	1	1	16513		21=10 3=1 6=2	2
+785	Grayshade Forest	D	1	1	16386		12=3490 6=3	2
+786	Litter Skull	D	2	1	17119		554=197 12=310 6=4	1
+787	The Crypt Underneath	D	2	1	17119		6=3 60=20	6
+788	Flesh Garden of Mortal Remains	D	3	1	16607		6=2 7=1	1
+789	The Bowl of the Lost	D	3	1	16607		551=185 6=1	5
+790	Skull Temple	D	0	2	16607		553=535 551=189 6=1	5
+791	Tomb of the Ancients	D	3	2	278532		6=4	6
+792	The Shaded Lands	D	0	2	16607		552=676 19=-10 6=3	4
+793	The Shattered Lands	D	0	2	16392		552=3477 6=2 103=3	4
+794	The City of a Thousand Wonders	D	1	2	278751		17=4 6=2 1=1 103=3 192=10	5
+795	The Mausoleum of the Great Sarlah	D	2	2	16607		554=433 6=3	5
+796	The Charnel House	D	3	2	16607		6=2 5=1 2=1 103=0	5
+797	The Shadow Furnace	D	4	2	17119		6=4 1=1	5
+798	Halls of the Dead	D	1	2	735		64=20 6=1	5
+799	Banefire Forge	D	1	2	735		63=20 6=1 1=1	5
+800	Crown of Darkness	D	4	2	16388		65=40 6=3 21=10	3
+801	The Obsidian Sphere	D	3	2	16396		72=1	3
+802	The Draining Stone	D	3	2	16392		6=3 4=1 103=5 103=3	4
+803	Well of Darkness	D	2	2	262879		6=3	4
+804	Enchanted Tomb	D	1	0	735		6=1	5
+805	Bonedoor Tower	D	1	1	223		6=1	3
+806	Flaming Tomb	D	2	1	735		6=1 1=1	5
+807	Shademist Swamp	D	2	1	128		6=1 2=1	2
+808	Plaguewater Stream	D	2	1	735		6=1 3=1 21=3	2
+809	Valley of the Dead	D	2	1	8		552=625 6=1 4=1	1
+810	Silver Sarcophagus	D	2	1	735		6=1 5=1	5
+811	Carrion Thicket	D	2	1	2		552=715 552=716 6=1 7=1	1
+812	The City of the Damned	D	2	2	16607		192=7 71=1	5
+813	The Bleak Lands	D	2	2	16385		12=3490 8=1 6=2 103=3	3
+814	Labyrinth of Skulls	D	1	0	223		6=1	5
+815	Garden of Bones	D	1	0	223		6=1	1
+816	Lilium Vale	D	2	0	95		6=1	2
+817	Murder Bog	D	2	1	130		6=1	2
+818	Swamp of Shadows	D	1	1	128		6=1	2
+819	Murdering Mire	D	2	1	223		6=1	2
+820	Animal Cemetery	D	2	1	219		554=715 551=716	1
+821	Gloom Gate	D	3	1	255		6=2 8=1 255=2	6
+822	Tomb of the Grand Thaumathurg	D	3	2	16479		6=1 255=2	5
+823	Sigil of the Ancients	D	3	2	16639		255=3	4
+824	Circle of Sending	D	2	2	223		261=2 24=2	-1
+825	Nidus of Power	D	2	2	255		65=20	-1
+826	Conjurer's Circle	D	2	2	223		60=20	-1
+827	Plague Barrow	D	1	2	223		21=2 6=1	1
+828	Nightmare Swamp	D	3	2	128		6=1 8=1	2
+829	Pit of Despair	D	1	2	16607		19=-5 6=1 8=1	6
+830	Imperial Tomb	D	2	5	1247		6=1	5
+831	Blackrose Tower	D	1	1	16386		12=2362 6=1 7=1	3
+832	Dusk Spiral	D	1	1	16386		12=2361 6=1 7=1	3
+833	The Three Towers of Despair	D	3	2	214015		6=2 8=1 555=2125	-1
+834	Necromancer's Lair	D	3	2	16398		15=1 255=2 6=2	3
+835	Oath Stone	D	2	2	278751		231=2192 224=2190	6
+836	Withered Land	D	1	5	16607		6=1 103=3	2
+837	Hall of the Draugadrott	D	2	5	223			5
+838	Cult of Death	D	5	5	16607		103=3	0
+839	Spirit Pact	D	3	5	223		231=843 224=674 224=675	6
+840	Ruins of the Old Empire	D	0	1	1247		6=1	5
+841	Ancient Temple of C'tis	D	0	1	1152		6=1	5
+842	Cave of Dark Rites	D	2	1	735		6=2	6
+843	Temple of Darkness	D	2	1	735		551=675 551=676 6=1	5
+844	Inkpot End	D	0	1	16607		21=5 19=-5	2
+845	Flesh Eater's Isle	D	2	1	16607		559=198	7
+846	Tower of Seven Tombs	D	3	1	16607		550=1981 6=2	3
+847	Tenebrous Tower	D	2	1	16388		12=3491 8=2 6=1	3
+848	Tenebrous Cavern	D	2	1	16388		12=3491 8=1 6=1 4=1	6
+849	Glen of Verdant Greenery	N	1	0	223		7=1	0
+850	Forest of Delights	N	1	0	2		7=2	0
+851	Farm of Plenty	N	1	0	223		20=75 27=20	1
+852	Garden of Weeping Roses	N	2	1	223		7=2	0
+853	Grove of Evergreens	N	3	0	223		7=1	0
+854	Wild Forest	N	0	0	2		7=1	0
+855	Bile Marsh	N	1	0	128		11=1840 373=98 374=1859	2
+856	Hidden Forest	N	1	1	2		12=154 7=1	1
+857	Stone Circle	N	1	0	223		12=105 7=1	1
+858	Woodhenge	N	1	1	223		12=105 7=1	1
+859	Animist's Hut	N	1	1	2		12=552 7=1	8
+860	Fields of the Fire Flies	N	1	1	223		1=1 7=1	1
+861	Whisperwoods	N	1	2	2		8=1 7=1 12=363	1
+862	Hidden Valley	N	1	1	223		4=1 7=1	1
+863	Forest of a Thousand Streams	N	1	2	223		3=1 7=1 12=364	0
+864	Endless Forest	N	1	0	2		5=1 7=1	0
+865	Dying Forest	N	1	0	2		6=1 7=1 103=3	1
+866	Straywild Forest	N	1	0	2		8=1 7=1	1
+867	Cottage in the Woods	N	2	1	2		12=1182 7=1	8
+868	Wormwood Marsh	N	0	1	130		7=1	2
+869	Hall of Ancient Oaks	N	1	2	223		64=20 7=1	4
+870	Flower Swamp	N	1	1	128		7=1 12=363	2
+871	Mandrake Gallows	N	2	2	223		7=2 6=1	4
+872	Jungle Temple	N	2	2	2		551=394 7=2 4=1	5
+873	Maze of Thorn Hedges	N	3	2	223		7=1 5=2	1
+874	Horses Vale	N	0	1	49375		12=451 11=450 224=450 225=10	0
+875	The Cedar Pillars	N	1	1	16607		64=30 7=2 2=1	0
+876	The Mammoth Forest	N	0	1	16386		7=3	0
+877	The Flowering Forest	N	1	1	16386		20=150 7=1 12=363	0
+878	The Cedar Forest	N	1	1	49154		14=60 7=2	0
+879	Dreamwood Circle	N	2	1	16607		12=338 7=1 8=1	8
+880	The Crown Woods	N	1	1	16386		7=1 14=60	0
+881	Gateward Valley	N	1	1	16607		67=10 11=365	0
+882	The Motheroak	N	1	1	16607		12=154 7=2 256=2	4
+883	Forest of Avendron	N	2	1	16386		12=154 7=3 4=2	0
+884	Animist's Tower	N	2	1	16386		12=552 7=2	3
+885	Vale of the Silver Cattle	N	2	1	278751		20=200 13=100 102=3	1
+886	Forest of the Ape King	N	3	1	16386		7=1 13=75	0
+887	The Sacred Glen	N	3	1	16607		68=20 7=1	1
+888	The Shrouded Lands	N	3	1	16607		20=150 8=2 7=2 5=2 102=3	8
+889	The Land of Pleasures Unattained	N	3	2	278751		103=0 8=1 4=1 7=1	1
+890	Soul of the Wild	N	4	2	16607		7=5 65=20	1
+891	Wolven Gate	N	1	2	223		60=20 7=1	1
+892	Twisting Woods	N	1	2	2		61=20 7=1	1
+893	Ancient Forest	N	1	2	2		7=2	0
+894	The Vale of Unicorns	N	4	2	16386		7=2 8=1 373=57 375=2128 374=64	1
+895	Forest of Splendor	N	2	2	16386		7=1 8=1 19=5	0
+896	The Snake Collector	N	3	2	16512		6=1 7=1	5
+897	Shrine of the Wild	N	2	2	223		7=3	5
+898	Oak of Ages	N	3	2	16607		64=40 7=3	4
+899	The Valley of Shame	N	1	2	16607		7=1 103=0 103=1	1
+900	The Previous Forest	N	4	2	278536		7=4	1
+901	Thorn Wood Heights	N	1	1	16386		7=2 12=1182	1
+902	Poison Glades	N	1	1	16386		7=1 6=2 12=1182 12=310	2
+903	Lyfjaberg	N	0	5	16388		7=1 4=1 70=50	1
+904	Enchanted Field	N	1	0	262367		7=1 20=75 26=50	1
+905	Oakwood Tower	N	1	1	223		7=1	3
+906	Grove of Revelry	N	2	2	2		7=1 12=1880	1
+907	Tinderwood Forest	N	2	1	2		7=1 1=1	0
+908	Mist Forest	N	2	1	2		7=1 2=1	1
+909	Flowering Bog	N	2	1	128		7=1 3=1	2
+910	Evergreen Mountain	N	2	1	4		7=1 4=1	1
+911	Oak of Memories	N	2	1	2		7=1 5=1	4
+912	Maggot Woods	N	2	1	2		7=1 6=1	1
+913	Telesterion	N	2	2	2		7=1 4=1 12=1875 12=1876	5
+914	Unfound Paths	N	3	2	262146		7=1 8=1	1
+915	Wolf Oak	N	1	0	223		7=1	4
+916	Grove of Fertility	N	1	0	215		7=1	1
+917	Druid's Grave	N	2	0	223		7=1	4
+918	Lair of Spiders	N	1	2	2		7=1 555=782	5
+919	Skin Shifter's Barrow	N	1	2	223		7=1	8
+920	The Frogmarch	N	1	1	16512		7=1 555=2222	2
+921	Heart of the Forest	N	3	2	16386		7=2 256=3	4
+922	Field of Golden Rye	N	1	1	16		7=1 13=30	1
+923	Withering Woods	N	1	2	2		6=1 7=1	2
+924	Grove of Hooded Spirits	N	3	2	2		7=1 102=3 70=3	4
+925	Fungus Forest	N	1	1	719		7=1	6
+926	The Crone	N	2	2	16607		71=1 262=0	8
+927	Thorn Maze	N	2	1	95		7=1 256=2	1
+928	Earthroot Grove	N	1	2	18		7=1 256=2	6
+929	Starsong Grove	N	3	2	16386		5=1 254=2	1
+930	Tree of Life	N	2	2	16599		70=3	4
+931	Tree of Knowledge	N	2	2	16607		22=8 71=4	4
+932	Tower of the Moon	N	2	2	16607		551=1224	3
+933	Vale of Healing Herbs	N	2	2	199		70=2	1
+934	Moonvine Circle	N	2	1	16607		12=3999 7=1 5=1	8
+935	Hoburg Holdfast	N	0	2	3088		224=273 12=272 11=271 11=273	-1
+936	Hoburg Settlement	N	0	2	16		12=1198 11=483 102=3	-1
+937	Barbarian Warcamp	N	0	5	14		12=147 12=141 11=139 11=140	-1
+938	Ancient Ruin	N	0	1	223		555=2223	8
+939	Dusk Spiral	N	1	1	16386		12=2361 6=1 7=1	3
+940	Tower of Thorns	N	3	2	16386		15=1 256=2 7=2	8
+941	Toad Tribe Settlement	N	0	5	128		224=1613 12=1614 11=1613	5
+942	The Primal Forest	N	0	5	16386		550=932 7=3	1
+943	Grove Unpleasant	N	2	2	223		551=716 551=715 551=313 6=1 7=1	1
+944	Cursed Land	N	0	5	223		71=2 102=5	2
+945	Ivy Grove	N	2	1	2		7=1 397=1	2
+946	Hall of the Ivy King	N	3	2	16386		7=2 397=2 102=3	8
+947	Dancing Lights	G	0	0	262367		8=1	0
+948	Mist Shrouded Ruins	G	1	0	223		8=1	4
+949	Song of Birds	G	1	0	223		8=1	2
+950	Veiled Valley	G	1	0	223		8=1	5
+951	Gorge of Echoes	G	1	0	262367		8=1	5
+952	Shimmering Waterfall	G	1	0	223		8=1	0
+953	Fairy Circle	G	2	0	223		8=1	9
+954	Dreamlight	G	3	0	262367		8=1	0
+955	Crystal Garden	G	3	0	262879		8=1 4=1	1
+956	Perpetual Rainbow	G	0	0	16		8=1	0
+957	Mirage	G	1	0	8		8=1	1
+958	Singing Tree	G	1	0	223		8=2	6
+959	Crossroad	G	0	1	223		8=1	9
+960	Shop of Strange Items	G	0	1	262367		8=1	8
+961	Veiled Willow	G	1	1	223		8=1	6
+962	Hall of Merriment	G	1	1	223		8=1	3
+963	House of Otherworld Windows	G	1	1	223		8=1	8
+964	Circle of Strange Stones	G	1	1	223		8=1	4
+965	Cracked Tower	G	1	1	262367		8=2	3
+966	Inn of Strange Travelers	G	2	1	16		8=1	8
+967	Dream Roses	G	2	1	262367		8=2	5
+968	Mirrorlake	G	2	1	223		12=341 8=1 3=2	1
+969	Rune of Images	G	2	1	255		257=2	4
+970	Stardust Meadow	G	2	1	223		8=1 5=1	9
+971	Rainbow Tower	G	2	1	223		8=1 3=1	7
+972	Singing Stream	G	2	1	735		3=1 8=1	1
+973	Caer	G	2	1	262367		8=2 17=4	7
+974	The Gray Lodge	G	2	1	16385		12=3490 8=1 6=1	3
+975	Twin Spire Tower	G	1	2	223		12=343 8=1 5=1	3
+976	Rainbow Roses	G	1	2	223		8=1 3=1 7=1	5
+977	The Dream Gate	G	3	2	214015		8=2 257=3	-1
+978	Ivory Tower	G	2	2	223		12=3489 15=1 8=3 5=1	3
+979	Tower of the Hidden Order	G	1	2	223		12=3486 12=3487 12=3488 15=1 8=3 5=1	3
+980	Tower of the Hidden Order	G	1	2	223		12=3486 12=3487 12=3488 15=1 8=2 5=2	3
+981	Tower of the Hidden Order	G	1	2	223		12=3486 12=3487 12=3488 15=1 8=2 5=1	3
+982	Academy of Magic	G	1	2	223		12=3498 12=3509 15=1 8=1	3
+983	Academy of High Magics	G	2	2	16607		12=3507 12=3498 12=3509 15=1 8=2 2=1	3
+984	Sprite Woods	G	2	2	2		8=1 7=1 550=592	5
+985	Mirror Wall Palace	G	1	1	16607		12=343 8=3	3
+986	Fernglow Forest	G	2	1	16386		8=1 7=1	5
+987	Cedar of Seven Songs	G	2	1	16607		8=2	6
+988	The Glowing Hill	G	2	1	16607		11=849 8=2	4
+989	The Crystal Oak	G	2	2	16896		8=1 4=1 5=1	6
+990	Dreamscape Downs	G	2	2	278751		8=2 103=1 19=5	9
+991	Maze of Undreamt Dreams	G	2	2	278751		8=3	4
+992	Castle of the Sleeping Beauty	G	2	2	16386		8=2 7=1 103=1 102=3	7
+993	Mistwinter	G	2	2	16607		8=1 2=1 3=1 103=2	1
+994	Shimmerfall	G	2	2	16607		8=2 3=1	0
+995	Dreamtravel Grove	G	2	2	16386		8=1 5=1 262=3 254=2	2
+996	The Good Faery	G	3	2	16607		262=0	8
+997	The Wormwood Tower	G	3	1	16386		12=2358 6=1 7=1 8=1	7
+998	The Gate of Deeper Slumber	G	1	2	278751		103=1 8=2	4
+999	Cave of the Sleepers	G	4	2	16607		8=1	6
+1000	Glowing Mound	G	1	1	223		1=1	4
+1001	Elusive Mountain	G	1	1	4		4=1	5
+1002	Bog of Strange Lights	G	1	1	134		3=1 8=1	2
+1003	Rainbow Mist	G	1	1	128		2=1	0
+1004	Moon Mirror Moor	G	1	1	223		5=1	9
+1005	Shimmering Forest	G	1	0	2		7=1	2
+1006	Nightmare Tower	G	1	1	262367		6=1	7
+1007	Invisible Flame	G	2	1	262367		8=1 1=1	0
+1008	Mist Coast	G	2	1	64		8=1 3=1	1
+1009	Invisible Tower	G	2	1	262367		8=1 4=1	9
+1010	Mountain of Playful Sylphs	G	2	1	4		8=1 2=1	5
+1011	Slumber Woods	G	2	1	2		8=1 7=1	2
+1012	Nightmare Marsh	G	2	1	128		8=1 6=1	2
+1013	Leper Dreams	G	1	2	262367		21=2 6=1	2
+1014	Desert of Dreams	G	2	1	262152		8=1 5=1	0
+1015	House of Dreams	G	1	2	262879		60=20 8=1	8
+1016	Dreams Unleashed	G	1	2	262879		62=20 8=1	0
+1017	Everchanging Fields	G	1	2	262879		61=20 8=1	9
+1018	Gossamer Weaver	G	1	2	262879		63=20 8=1	8
+1019	Twisted Mirror	G	1	2	262367		65=20 8=1	4
+1020	Shrouded Glen	G	1	2	223		64=20 8=1	1
+1021	Elusive Birdsong	G	2	2	215		8=1 2=1	1
+1022	Twin Bottom Lake	G	2	2	215		8=1 3=1	1
+1023	The Crystal Citadel	G	2	1	16607		12=340 15=1 8=1 4=1 17=29	5
+1024	The Inverted Tower	G	3	1	541407		12=341 15=1 8=4	3
+1025	The Rainbow Shroud	G	3	1	16607		8=2 3=2 67=20	1
+1026	Birdsong Tower	G	1	2	17119		262=0 257=2	3
+1027	Hall of Horrible Memories	G	1	2	278751		8=1 19=-5	0
+1028	Dusk Spire	G	2	2	16607		64=20 8=1 6=1	7
+1029	Bard's College	G	2	2	16400		12=3694 8=2	7
+1030	Memory Collector	G	2	2	278751		8=1 5=1	8
+1031	House of Lies	G	3	2	16607		66=20 8=1	8
+1032	Twilight Academy	G	3	2	16607		12=3683 15=1 8=1 6=1	3
+1033	The Crystal Academy	G	3	2	541407		12=340 15=1 8=1 4=1	3
+1034	The Great Mirror of Maaki	G	3	2	16607		8=1 5=1 3=1 261=1	4
+1035	Palace of Dreams	G	4	2	278529		8=4 5=1	3
+1036	Arena	B	0	0	223		13=40	0
+1037	Brigand Lair	B	1	0	223		19=-5 11=482	0
+1038	Academy of War	B	0	1	223		22=4	5
+1039	Damned Merchant	B	1	1	223		9=1	0
+1040	Fields of Blood	B	1	1	1		6=1	4
+1041	Blood Henge	B	1	2	223		12=122 7=1	4
+1042	Ebony Tower	B	2	2	223		12=339 15=1 6=3 5=1	3
+1043	Summoning Circle	B	3	2	525023		66=30	4
+1044	Gore Swamps	B	1	1	16512		7=1 6=1	2
+1045	Mount Chaining	B	1	1	16607		66=30	1
+1046	The Vale of Infinite Horror	B	1	1	278751		24=1 19=-5 103=4	1
+1047	The Blood Keep	B	1	1	16388		12=1389 11=1353 9=1 17=4	3
+1048	Devil's Den	B	2	1	16607		550=304 19=-15	6
+1049	The Ebony Circle	B	2	2	16607		12=339 15=1 6=3 5=1 258=2	3
+1050	The Demon Gate	B	3	1	16607		550=88 19=-10	6
+1051	The Prison of Hearts	B	3	1	16607		19=-5 13=60	3
+1052	The Mountain of Power	B	2	2	16392		552=403 62=30 261=2 9=3	1
+1053	Hall of Flayed Skins	B	4	2	278751		5=2 6=2 24=5	3
+1054	Assassins Guild	B	1	2	223		12=428	3
+1055	Haunted Torture Chamber	B	2	2	735		6=1 71=5	3
+1056	The Blood Rock	B	3	2	16388		66=30	1
+1057	Forest of Pain	B	2	2	16386		7=1 19=-5 24=1	2
+1058	Red Forest	B	1	2	16386		7=1 1=1	2
+1059	Bloodleaf Forest	B	1	1	2		7=1	2
+1060	Bloodstone Mountain	B	1	1	4		4=1	1
+1061	Bloodwind Waste	B	1	1	8		2=1	4
+1062	Bloodsucker Fens	B	1	1	128		3=1	2
+1063	Bloodmarble Mausoleum	B	1	1	735		6=1	5
+1064	Bloodsplatter Pattern	B	1	1	735		5=1	4
+1065	Torture Tower	B	1	1	262160		17=2 24=3	3
+1066	Bloodshade Glen	B	2	2	16514		66=20 60=20 7=1	2
+1067	The Slaughterhouse	B	2	2	16607		550=460 550=198 550=435	0
+1068	The Lodge	B	2	2	16607		12=428 12=94 12=95 9=1	0
+1069	Pool of Unhealthy Rites	B	2	2	735		3=1 6=1 61=20 21=3	4
+1070	Bloodstone Mirror	B	2	2	223		72=1 65=20	4
+1071	Palace of Wicked Dreams	B	3	2	16		9=1 8=1	3
+1072	Tower of the Devil's Bride	B	1	1	16607		550=303 550=2286 550=2287 19=-5	3
+1073	Slave Market	B	0	1	525023		9=3 19=-2	0
+1074	Forgotten Village	B	1	0	2		9=1	0
+1075	Sacrificial Grove	B	1	1	18		66=20	2
+1076	Bleeding Tree	B	1	2	2		7=1	2
+1077	Stained Altar	B	1	2	16607		66=20 550=1736	4
+1078	Pentagram	B	2	1	223		258=2	4
+1079	The First Gate	B	1	1	541407		66=10	6
+1080	The Second Gate	B	2	1	541407		66=15	6
+1081	The Third Gate	B	4	2	541407		66=25	6
+1082	Tower of the Deformer	B	2	2	16607		551=468 551=460 551=455 61=20	3
+1083	House of Disfigurement	B	2	2	16607		552=460 61=20	0
+1084	Statue of Hideous Visage	B	1	5	223		24=4 65=20	3
+1085	Demon Gate	B	0	5	223		550=88 19=-10	6
+1086	Cliffside Abattoir	B	1	1	16388		2=1 398=2	1
+1087	Redcap Feeding Ground	B	1	2	223		19=-5 9=2 8=1	4
+1088	Ancient Temple	H	1	0	262879		5=1	2
+1089	Pool of Sanctity	H	2	1	735		68=5 3=1	4
+1090	Hidden Monastery	H	3	1	223		19=5 12=240	5
+1091	Monastery of Light	H	0	2	223		19=5 12=240 12=241	5
+1092	Convent	H	1	1	223		19=5 12=2248 12=2249	5
+1093	Abbey	H	1	2	223		19=5 12=2248 12=2249 12=2250	5
+1094	Temple of Time	H	4	2	262367		5=2 12=240 12=241	4
+1095	The Marble Temple	H	2	1	16607		19=5 13=75 12=241	0
+1096	The Empty Grave	H	3	1	279263		19=5 6=1	6
+1097	The Forgotten Crypt	H	3	1	279263		19=5 8=1 4=1 3=1	6
+1098	The Ward	H	4	2	16607		68=30 19=10	4
+1099	The Records of Mankind	H	3	2	278751		262=999 12=479	1
+1100	Order of the Secret Light	H	1	2	17631		12=478 12=23 11=22 224=22 5=1	4
+1101	Order of the Undying	H	1	2	17631		555=189	5
+1102	Shrine of the Outcast	H	1	1	735		551=456 551=459	2
+1103	Temple of the Spider God	H	1	2	525023		555=782 559=2223 373=76 375=890 374=889	3
+1104	Temple of the Hidden Flame	H	2	2	525023		551=527 1=1	2
+1105	Temple of Flying Monkeys	H	1	2	16607		551=1199 16=1	1
+1106	The Martyr's Grave	H	1	2	197631		277=1	6
+1107	Cradle of Faith	H	1	2	459775		277=2	4
+1108	Pillar of Life	H	1	2	214015		67=10	4
+1109	The Prophet's Sigil	H	1	2	459775		262=5	4
+1110	Oracle's Lair	H	1	2	459775		262=3	6
+1111	Mountain of Revelation	H	1	2	4		72=1 262=0	5
+1112	Place of Prophecy	H	1	2	197631		262=5	5
+1113	Stele of Law	H	1	2	255		19=10	3
+1114	Temple of Life and Death	H	1	2	16607		7=1 6=1 16=1	1
+1115	Garden of Longevity	H	2	2	16599		70=7	5
+1116	The Holy Crypt of Anre	H	0	5	16607		19=10 2=1 1=1 7=1 373=61 373=103 374=366	6
+1117	Knightly Order	H	0	5	223		12=23 11=22 102=0 224=22	8
+1118	Gorge of Glowing Fish	F	1	0	32		1=1	6
+1119	Glowing Sands	F	1	0	256		1=1	4
+1120	Sparkling Current	F	1	0	32		1=1	4
+1121	Crust of Molten Sulphur	F	1	0	256		1=1	4
+1122	Underwater Volcano	F	1	0	256		1=1	0
+1123	Smoldering Starfish Colony	F	1	0	32		1=1	4
+1124	Pond of Lava	F	1	1	256		1=1	4
+1125	Steaming Stone	F	1	1	256		1=1 2=1	4
+1126	Boiling Current	F	1	1	32		1=1 2=1 102=2	4
+1127	Fire Rift	F	1	1	256		1=2	4
+1128	Magma River	F	1	2	768		1=3	4
+1129	Thermal Vent	F	1	0	256		1=1	4
+1130	Underwater Cave	A	1	1	32		2=1	6
+1131	Imprisoned Zephyr	A	3	2	32		2=2	6
+1132	Pocket of Air	A	1	2	32		2=2	6
+1133	Diamond Corals	A	2	2	32		2=2	6
+1134	Floating Rock	A	1	0	131072		2=1	2
+1135	Bubbling Fissure	A	1	0	32		2=1	6
+1136	Foaming Waves	A	1	1	64		2=1	6
+1137	Island of Floating Stone	A	1	1	131072		2=1 4=1	-1
+1138	Scoriatic Cliffs	A	1	2	256		2=1	6
+1139	Coral Reef	W	0	0	131072		14=40 3=1	8
+1140	Clam Field	W	1	0	32		13=50 5=1	8
+1141	Coral Statue	W	1	1	32		3=1	8
+1142	Sunken Island	W	2	2	32		3=2 4=2	7
+1143	Man'o'War Breeding Ground	W	2	2	32		3=2	8
+1144	Sunken Tower	W	2	1	32		3=1	3
+1145	Troll Pit	W	2	2	32		11=564	6
+1146	Shrine of the Shark Lords	W	0	2	32		11=545	5
+1147	Tower of Pearls	W	3	2	32		3=1 5=2 12=103 11=545	5
+1148	Isle of Ice	W	1	1	16416		3=3	7
+1149	Academy Underneath	W	1	1	16416		17=6 15=1 12=103 12=529 11=577 3=2 252=1	5
+1150	The Hippocampoi Fields	W	2	2	16416		551=1058 7=1 3=1	0
+1151	Sentient Current	W	2	2	32		60=20 3=1	8
+1152	Kraken Pit	W	2	2	256		550=438	6
+1153	Cold Currents	W	0	0	256		3=1	8
+1154	Depths Unnamed	W	1	0	256		3=2	8
+1155	Whispering Waters	W	1	1	256		3=1	0
+1156	Glowing Depths	W	1	1	256		3=1 1=1	6
+1157	Falling Depths	W	1	1	256		3=2	8
+1158	Dark Waters	W	1	1	256		3=1 6=1	8
+1159	The Darkness	W	2	2	16640		65=20 3=1 4=1	6
+1160	The Gate in the Deep	W	2	2	16640		60=20 3=2	6
+1161	Cavern of Underwater Ice	W	1	0	256		3=1	6
+1162	Charmed Current	W	1	0	32		3=1	6
+1163	Sweet Water Current	W	1	0	32		3=1	6
+1164	Frozen Deeps	W	1	0	256		3=1 103=2	6
+1165	Tears of the Ancients	W	2	1	256		3=1 5=1	6
+1166	Ridge of Ice	W	1	0	288		3=1	6
+1167	Fathoms Deep	W	1	0	16640		3=1 102=5	6
+1168	Maelstrom	W	1	1	32		3=2	6
+1169	The Sunken Observatory	W	3	2	16672		3=2 5=1	-1
+1170	Underwater Cliff	E	1	0	288		4=1	11
+1171	Moving Sand Banks	E	1	0	32		4=1	10
+1172	Basalt Statue	E	2	1	288		4=2	11
+1173	Isle of the Sea Fathers	E	2	1	147456		3=2 12=529	7
+1174	Basalt Halls	E	2	2	256		4=3	11
+1175	City of Stones	E	2	1	16640		4=4	11
+1176	Caves in the Deep	E	0	0	256		4=1	6
+1177	Copper Clams	E	1	1	256		4=1	10
+1178	Mineral Fingers	E	1	1	256		4=2	2
+1179	Plateau of Shards	E	1	1	256		4=2	10
+1180	Long Lost Circle	E	2	2	256		4=1 5=1	-1
+1181	The Basalt Forge	E	2	2	16640		63=20 4=1	-1
+1182	Rock Crab Colony	E	1	0	32		4=1	10
+1183	Underwater Stalagmite	E	1	0	256		4=1	11
+1184	Ridge of Volcanic Glass	E	1	0	256		4=1 13=50	11
+1185	Meteorite Rock	E	1	0	256		4=1	11
+1186	Basalt Plateau	E	1	0	256		4=1	11
+1187	Mountain Underneath	E	1	1	256		4=1 384=50	11
+1188	Fossilized Conch	E	1	1	32		4=1	10
+1189	Forgotten Crevasse	E	2	1	256		4=1	10
+1190	Glowing Kelp Forest	N	0	0	65536		7=1	10
+1191	Kelp Fortress	N	1	0	131072		17=6 7=1	9
+1192	Amber Beach Island	N	1	2	131072		7=1 4=1 13=75	7
+1193	Floating Forest	N	1	2	131072		7=2	10
+1194	Kelp Grove	N	2	0	131072		7=1	10
+1195	Coral Garden	N	1	1	32		7=1	9
+1196	Sea Oak	N	2	1	32		7=2 2=1	9
+1197	The Amber Halls	N	2	2	16416		12=575 12=576 11=573 7=2 1=1	10
+1198	The Forest Beneath the Waves	N	2	2	16416		552=1062 7=2	10
+1199	Kelp Sea	N	0	2	65536		7=2 3=1 550=1062	10
+1200	Forest of Amber Kelp	N	2	2	81920		7=1 1=1 3=1 12=575	10
+1201	Fields of Glowing Algae	N	1	0	32		7=1	9
+1202	Giant Anemone	N	1	0	32		7=1	9
+1203	Ridge of Empty Shells	N	1	0	256		7=1	9
+1204	Wall of Living Kelp	N	1	0	65536		7=1	10
+1205	Monstrous Conch	N	1	0	32		7=1	9
+1206	Living Sediment	N	1	0	32		7=1	9
+1207	Lair of the Eel-King	N	1	1	256		7=1	10
+1208	Breeding Ground of Eels	N	1	1	256		7=1	9
+1209	Sunken Galley	D	1	0	32		6=1	8
+1210	Reef of Sunken Ships	D	1	1	131072		6=2	8
+1211	Dying Ground of the Whales	D	2	1	16416		6=1 3=2 7=1	8
+1212	Isle of Death	D	1	1	16416		6=3	7
+1213	Dark Depths	D	1	1	256		3=1 6=1	6
+1214	Ghoul Fish Cave	D	1	1	256		6=1 3=1	6
+1215	The Wasted Sea	D	0	1	16640		558=318 6=2	8
+1216	The Sea of Dead Memories	D	1	1	16640		551=676 6=1 8=1 3=1	8
+1217	Black Sands	D	1	0	32		6=1	1
+1218	Basalt Ruins	D	1	0	256		6=1	3
+1219	Submerged Catacombs	D	1	0	32		6=1	6
+1220	Stale Current	D	1	0	32		6=1 103=3	6
+1221	Black Coral Reef	D	1	0	32		6=1	8
+1222	Field of Undead Clams	D	1	1	32		6=1	8
+1223	Halls of the Drowned	D	1	1	16416		552=619 552=618 6=1	-1
+1224	Sunken Ship of Dread	D	2	2	17440		558=2241 6=1	8
+1225	Pearl Stairway	S	1	2	32		5=1	1
+1226	Arcane Gateway	S	3	2	288		5=1 60=20	4
+1227	The Water Solstice	S	2	2	16416		64=40 5=2 3=4	1
+1228	Basalt Pillars	S	1	1	256		5=1	1
+1229	Labyrinth of the Deeps	S	2	2	256		5=3	1
+1230	Gorge of Mystery	S	2	2	256		5=1 61=20	6
+1231	The Crater	S	3	1	16640		12=445 11=331 5=2	1
+1232	The Last Void	S	3	2	16640		65=30 102=5 5=2	1
+1233	The Iron Caverns	S	2	1	17152		4=1 3=1 5=1	6
+1234	Submerged Labyrinth	S	1	0	32		5=1	6
+1235	Displaced Tunnel	S	1	0	256		5=1	6
+1236	Arcane Vent	S	1	0	256		5=1	6
+1237	Shimmering Conches	S	1	0	32		5=1	0
+1238	Pearl Farm	S	1	0	32		5=1	0
+1239	Eye Pebble Plain	S	1	1	32		5=1	0
+1240	Abyss to the Beyond	S	2	1	256		5=2	1
+1241	Blasphemous Presence	S	1	1	256		5=1	1
+1242	Enchanted Current	S	1	1	16416		5=2 102=5	1
+1243	Shimmerfish Reef	G	1	0	32		8=1	12
+1244	Dream Kelp	G	1	0	32		8=1	13
+1245	Singing Sands	G	1	1	32		8=1 4=1	0
+1246	Lingering Corpusants	G	1	1	32		8=1	0
+1247	Slumbering Seaweeds	G	2	1	32		8=1 7=1	13
+1248	Witchfire Fog	G	2	0	32		8=1 2=1	0
+1249	Drowned Dreams	G	2	2	32		8=1 6=1	0
+1250	Isle of the Unaging	G	2	2	16416		8=1 3=1	0
+1251	Siren Cliffs	G	2	2	16416		12=1054 8=1 3=1	12
+1252	Faces Beneath the Waves	G	2	2	32		8=1 5=1 24=1	0
+1253	Whale Song Forest	G	1	1	32		8=1 7=1	13
+1254	Pearl Sphere	G	1	1	32		8=1 5=1 72=1	13
+1255	Dreamlands	G	3	2	16416		103=1 8=3	12
+1256	Ancient Temple of the Deeps	H	1	0	288		5=1 3=1	4
+1257	Knightly Order of the Deep	H	0	5	32		12=406 11=1060 102=0 224=1060	4
+1258	Shambler Reef	W	0	0	64		12=207 11=206	0
+1259	Navigators Guild	W	0	2	64		12=869 3=2	5
+1260	Wailwind Shores	A	1	1	64		8=1 2=1	2
+1261	Rain Forest	N	0	5	2		102=2 102=3	0
+1262	Tundra	W	0	5	8		103=2	-1
+1263	Desert	F	0	5	8		102=2 103=3	1
+1264	Oasis	W	1	0	8		20=75 3=1	-1
+1265	Great Oasis	W	1	2	8		20=125 7=1 3=1	-1
+1266	Date Oasis	N	1	1	8		20=75 13=40 7=1 26=50	-1
+1267	City of Dates	N	0	2	16392		20=250 17=1 13=75 3=1 7=1 26=100	-1
+1268	Oasis of Verdant Greenery	N	3	2	16392		20=150 3=1 7=2	-1
+1269	Chitterpalm Oasis	W	1	0	8		20=75 3=1 11=1116	-1
+1270	Cavern of Flames	F	0	1	512		1=1	6
+1271	Underground Lake	W	0	1	512		3=1	6
+1272	Air Shaft	A	0	1	512		2=1	6
+1273	Basalt Wall	E	0	1	512		4=1	6
+1274	Painted Cavern	S	0	1	512		5=1	6
+1275	Bone Filled Cave	D	0	1	512		6=1	6
+1276	Mushroom Forest	N	0	1	512		7=1	6
+1277	Cave of Glowing Mushrooms	G	0	1	512		8=1	6
+1278	Trapped Lights	F	1	0	512		1=1	6
+1279	Dripping Stones	W	1	0	512		3=1	6
+1280	Trapped Wind	A	1	0	512		2=1	6
+1281	Mineral Deposit	E	1	0	512		4=1	6
+1282	Spiral Shaft	S	1	0	512		5=1	6
+1283	Cavern Tomb	D	1	0	512		6=1	6
+1284	Moss Covered Cavern	N	1	0	512		7=1	6
+1285	Cavern of Dreams	G	1	0	512		8=1	6
+1286	Cavern of Rubies	F	1	2	512		383=150 4=1 1=1	6
+1287	Cavern of Magma	F	1	1	512		4=1 1=1 102=2	6
+1288	Magma Halls	F	2	2	512		4=1 1=2 550=640	6
+1289	Dripping Caverns	W	1	1	512		3=1	6
+1290	Mud Caverns	W	1	1	512		3=1 4=1	6
+1291	Ice Caverns	W	0	2	512		3=1 103=2	6
+1292	Stalagmite Cavern	W	1	1	512		3=1 4=1	6
+1293	Mist Caverns	W	1	1	512		3=1 2=1	6
+1294	Gold Deposit	E	0	0	512		383=100	6
+1295	Silver Deposit	E	0	0	512		383=60	6
+1296	Copper Deposit	E	0	0	512		383=30 384=30	6
+1297	Iron Deposit	E	0	0	512		384=60	6
+1298	Hidden Gold Deposit	E	1	0	512		383=150	6
+1299	Hidden Gem Deposits	E	1	0	512		383=125	6
+1300	Mammoth Cave	E	0	2	512		4=2	6
+1301	Earth Blood Vein	E	2	1	512		4=2	6
+1302	Crystal Cavern	E	1	0	512		383=40 4=1 8=1	6
+1303	Crystal Forest	E	2	1	512		4=1 8=1 5=1	5
+1304	Glittering Cavern	E	2	1	512		383=125 4=1 8=1	6
+1305	Buried Temple	E	2	2	512		5=1	9
+1306	Gemwall Cavern	E	3	2	512		383=150 4=2	6
+1307	Troglodyte Cave	E	3	2	512		11=447 4=1	6
+1308	The Storm Underneath	A	3	2	16896		2=3	6
+1309	Ancient Tomb	D	1	1	512		6=1	5
+1310	Opulent Tomb	D	2	2	512		6=2	5
+1311	Umbral Cave	D	3	2	512		6=1	6
+1312	Caveman Cavern	N	1	1	512		11=1615 20=40	6
+1313	Cavern of Ancient Mushrooms	N	0	0	512		7=1 4=1	6
+1314	Gemsparkle Gorge	G	1	1	512		8=1	6
+1315	Gorge of Silent Songs	G	2	2	512		8=2	5
+1316	Hidden Halls of Crystal	G	2	2	512		8=2 4=1 5=1	5
+1317	The Howling Abyss	G	2	1	16896		8=2 6=2	5
+1318	Nest of Bats	B	1	2	524800		551=1357 6=1	6
+1319	The Lesser Abyss	B	1	2	541184		550=88 19=-10	6
+1320	Splattermaid Gorge	B	2	2	541184		553=1357 2=1	6
+1321	Tomb of Seven Oracles	D	3	2	16896		550=1501 6=2 4=1	5
+1322	Infinite Cavern	E	3	2	16896		60=20 4=2	6
+1323	Riddle Dark	E	3	2	16896		6=2 4=2	6
+1324	The Umbral Conclave	D	3	2	16896		60=20 6=3	6
+1325	Subterranean City	E	0	2	17920		13=50 14=30	6
+1326	The Silent Sea	W	2	2	16896		3=3	6
+1327	The Olm Cavern	W	2	2	16896		3=1 4=1 7=1	6
+1328	Halls of Stalagmitic Splendor	W	2	2	512		3=2 4=1	6
+1329	Halls of Imprisoned Sunlight	F	3	2	16896		1=3 5=1	6
+1330	Undermirks	N	2	2	16896		7=2 6=1	6
+1331	Nexus	S	0	5	214015		5=4 652=1 651=2 653=1 61=20	1
+1332	The Throne of the Second Age	H	0	11	214015		278=3 276=1 277=2 1006=1	4
+1333	The Throne of War	H	0	11	214015		276=1 277=1 1001=1 1000=1 365=5	4
+1334	The Throne of Night	H	0	11	214015		291=1 276=1 277=1 1015=50	4
+1335	The Throne of Beasts	H	0	11	214015		292=1 276=1 277=1 1013=1 7=2	4
+1336	The Throne of Thorns	H	0	11	214015		292=1 276=1 277=1 1010=10 7=2	4
+1337	The Throne of Flames	H	0	11	214015		1=1 276=1 277=1 1007=5 1=2	4
+1338	The Throne of Ice	H	0	11	214015		3=1 276=1 277=1 1008=5 3=2	4
+1339	The Throne of Storms	H	0	11	16607		292=1 2=1 276=1 277=1 1009=5 2=2	4
+1340	The Throne of Might	H	0	11	214015		276=1 277=1 1006=2	4
+1341	The Throne of the Stars	H	0	11	214015		278=4 276=1 277=1 5=2 254=2	4
+1342	The Throne of Stability	H	0	11	214015		276=1 277=1 1003=1	4
+1343	The Throne of the Deeps	H	0	11	16640		276=1 277=1 550=438 1015=50	4
+1344	The Throne of Pearls	H	0	11	16640		276=1 277=1 5=3 12=2805	4
+1345	The Throne of Bones	H	0	11	214015		291=1 276=1 277=1 1004=3	4
+1346	The High Throne	H	0	11	214015		276=1 277=3	4
+1347	The Throne of Zeal	H	0	11	214015		276=1 277=2 1000=2 365=10	4
+1348	The Brass Throne	H	0	11	214015		276=1 277=1 1=1 4=1 13=100	4
+1349	The Coral Throne	H	0	11	16640		276=1 277=1 3=1 7=1 13=100 14=75 11=577	4
+1350	The Throne of Pestilence	H	0	11	214015		291=1 103=3 276=1 277=1 284=1 6=3	4
+1351	The Lower Throne	H	0	11	16607		291=1 276=1 277=1 9=5	4
+1352	The Mirror Throne	H	0	11	17119		276=1 277=1 257=1 8=3	4
+1353	The Throne of Twilight	H	0	11	16607		291=1 276=1 277=1 1002=1 8=2	4
+1354	The Rainbow Throne	H	0	11	16607		102=4 276=1 277=1 659=100 8=1 3=1	4
+1355	The Throne of Spring	H	0	11	16607		102=3 276=1 277=1 284=-1 2=1 12=2543 278=1	4
+1356	The Throne of Summer	H	0	11	16607		102=2 276=1 277=1 283=-1 1=1 12=2544 278=1	4
+1357	The Throne of Autumn	H	0	11	16607		103=3 276=1 277=1 284=1 4=1 12=2545 278=1	4
+1358	The Throne of Winter	H	0	11	16607		103=2 276=1 277=1 283=1 3=1 12=2546 278=1	4
+1359	The Throne of the First Age	H	0	12	214015		278=3 276=1 277=3 102=5 1003=1	4
+1360	The Throne of Law	H	0	12	214015		102=0 276=1 277=1 281=-1 365=10	4
+1361	The Throne of Gaia	H	0	12	16607		292=1 276=1 277=2 284=-2 7=2	4
+1362	The Crystal Throne	H	0	12	17119		276=1 277=2 4=1 8=1 12=340	4
+1363	The Iron Throne	H	0	12	16607		276=1 277=2 14=200 12=477	4
+1364	The Silver Throne	H	0	12	16607		276=1 277=2 659=200 12=100	4
+1365	The Golden Throne	H	0	12	16607		276=1 277=2 659=400 12=101	4
+1366	The Throne of Bureaucracy	H	0	12	214015		276=1 277=5 281=-1 659=-200 42=1 365=10	4
+1367	The Throne of Knowledge	H	0	12	16607		276=1 277=2 12=479 12=478	4
+1368	The Throne of Life	H	0	12	214015		102=3 276=1 277=2 284=-1 7=3	4
+1369	The Throne of Death	H	0	12	214015		291=1 103=3 276=1 277=2 284=1 6=5	4
+1370	The Throne of Fortune	H	0	12	214015		102=4 276=1 277=2 285=-1 8=2	4
+1371	The Throne of Misfortune	H	0	12	214015		103=4 276=1 277=2 285=1 5=4	4
+1372	The Throne of Chains	H	0	12	16607		291=1 276=1 277=3 19=5 281=-1 285=1 9=4 1018=25 1019=15	4
+1373	The Inner Throne	H	0	12	16607		276=1 277=2 281=-1 9=3 4=1	4
+1374	The Outer Throne	H	0	12	214015		276=1 277=2 286=-1 5=3	4
+1375	The Throne of the Moon	H	0	12	214015		278=4 276=1 277=2 284=-1 1016=3 3=1 5=1	4
+1376	The Throne of Dreams	H	0	12	214015		105=1 276=1 277=2 282=1 286=-1 8=3 5=1	4
+1377	The Throne of the Churning Ocean	H	0	12	16416		292=1 103=0 276=1 277=2 3=3 2=1 60=20	4
+1378	The Throne of the Artificer	H	0	12	16607		276=1 277=2 1=2 4=1 63=20 657=1	4
+1379	The Throne of Fire	H	0	12	16607		292=1 1=1 276=1 277=2 1001=3 1=2 278=2 12=99 250=1	4
+1380	The Throne of Earth	H	0	12	16607		292=1 4=1 276=1 277=2 1011=1 4=2 278=2 12=411 253=1	4
+1381	The Throne of Water	H	0	12	214015		292=1 3=1 276=1 277=2 1002=3 3=2 278=2 12=103 252=1	4
+1382	The Throne of Air	H	0	12	16607		292=1 2=1 276=1 277=2 1012=40 2=2 278=2 12=93 251=1	4
+1383	The Throne of Splendour	H	0	13	214015		276=1 277=3 1014=1	4
+1384	The Throne of the Pantokrator	H	0	13	214015		276=1 277=7 42=2 369=2	4
+1385	The Throne of Abundance	H	0	13	214015		276=1 277=3 1=1 2=1 3=1 4=1 5=1 6=1 7=1 8=1 659=500 282=2	4
+1386	The Throne of Eternal Suffering	H	0	13	214015		291=1 276=1 277=3 281=-1 282=-1 285=1 1000=2	4
+1387	The Throne of the Sun	H	0	13	214015		278=4 276=1 277=5 283=-1 281=-1 284=-1 1=5 1007=5	4
+1388	The Throne of Sorcery	H	0	13	214015		276=1 277=3 102=5 260=2 65=30 6=1 7=1 5=1 8=1	4
+1389	The Throne of Elements	H	0	13	214015		292=1 276=1 277=3 259=2 62=30 1=1 4=1 3=1 2=1	4
+1390	The Shattered Throne	H	0	13	214015		291=1 19=-10 24=5 71=1 102=5 103=4 276=1 285=1 277=3 9=4 5=2 66=30	4
+1391	The Throne of Creation	H	0	13	214015		103=0 276=1 277=3 281=1 362=1 60=30 63=20 14=150 657=1	4
+1392	The Throne of Destiny	H	0	13	214015		276=1 277=3 285=-2 281=-1	4
+1393	The Throne of Power	H	0	13	214015		276=1 277=3 261=2 1011=2 5=6	4
+1394	The Throne of Time	H	0	13	214015		276=1 277=3 5=5 104=5 286=-1 711=100 712=100 713=100 1020=75	4
+1395	The Throne of Lies	H	0	11	214015		291=1 8=1 103=0 276=1 277=1 281=1 8=3	4
+1396	The Throne of Vitality	H	0	11	214015		292=1 102=3 276=1 277=1 7=1 1005=3	4
+1397	The Throne of Gates and Conjunctions	H	0	12	16607		102=5 276=1 277=2 5=2 65=20	4
+1398	The Throne of the Fool	H	0	11	214015		103=0 276=1 277=1 8=3 1000=-1	4
+1399	The Throne of Pride	H	0	11	214015		276=1 277=1 1=1 1000=1 1005=2	4
+1400	The White Throne	H	0	11	214015		278=5 276=1 277=1 7=1 70=20	4
+1401	The Black Throne	H	0	11	214015		291=1 278=5 276=1 277=1 21=10 6=3	4
+1402	The Throne of Deeper Fires	H	0	11	541184		1=1 276=1 277=1 4=1 1=1	4
+1403	The Throne of Deeper Waters	H	0	11	16896		3=1 276=1 277=1 4=1 3=1	4
+1404	The Throne of Secrets	H	0	12	214015		276=1 277=2 102=5 262=3 5=1 8=1 9=2	4
+1405	The Throne of Violence	H	0	11	214015		276=1 277=1 1006=1 1004=2 19=-5	4

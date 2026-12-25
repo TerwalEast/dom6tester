@@ -11,7 +11,7 @@ from pathlib import Path
 import struct
 
 from .. import gamedata, trn_parse
-from . import army_sources, army_writer, battle_reports, commander_io, god_records
+from . import army_sources, army_writer, battle_reports, commander_io, god_records, independent
 
 
 @dataclass
@@ -39,7 +39,6 @@ class CommanderTransfer:
     stride: int
     count: int
     scrubbed: list[tuple[int, int, int]]
-    cmdr_counts: dict[int, int]
     player: Side
     enemy: Side
     enemy_god_index: int | None
@@ -149,10 +148,8 @@ class CommanderTransfer:
             for r in src_units:
                 if r['uid'] == god_uid or r['uid'] not in self.arena_uid:
                     continue
-                # Commander identity = has a com record (NOT master field —
-                # master==-2 means "rider", a unit that rides a mount).  The
-                # orders file proves the commander is alive (see the matching
-                # note above); the .trn alone only proves the name was mentioned.
+                # Both the orders file and the national turn can establish
+                # commander identity by UID, including a leader with no squad.
                 com = commander_io.source_com(self.player.orders, self.player.turn, r['uid'])
                 if com is None:
                     continue
@@ -199,8 +196,6 @@ class CommanderTransfer:
                               'type': cmdr_type, 'groups': groups,
                               'tail': bytes(tail)})
                 commander_io.claim_com(self.reserved, auid, r['uid'])
-                if self.cmdr_counts.get(r['type'], 0) > 0:
-                    self.cmdr_counts[r['type']] -= 1
 
             # The world and both orders files must use the same final squad ids.
             for plan in plans:
@@ -306,7 +301,7 @@ class CommanderTransfer:
                 auid = self.enemy_report_uid.get(r['uid'])
                 if auid is None:
                     continue
-                com = r.get('com') or commander_io.checked_trn_com(r.get('_report_raw', self.enemy.turn), r['uid'])
+                com = r.get('com')
                 if com is None:
                     continue
                 com_tail = com.get('tail') or b''
@@ -316,9 +311,7 @@ class CommanderTransfer:
                           f'(type {r["type"]}) has a {len(com_tail)}-byte com '
                           f'tail (expected 181); name and equipment not copied')
                     continue
-                # Plan the squads first; a com leading no unit would attach
-                # equipment to an empty leader, which the host rejects with
-                # "bad equip".
+                # A commander with no selected subordinates keeps its own record.
                 plan: list[tuple[int, list[int]]] = []
                 for sq in com['squads']:
                     members = [u for u in self.enemy_stamped.get(sq, [])
@@ -368,8 +361,7 @@ class CommanderTransfer:
                       f'{len(new_squads)} squad(s), {n_members} units, '
                       f'name + orders + equipment copied')
             if skipped:
-                print(f'  skipped {skipped} battle-report commander(s) that lead '
-                      f'no unit or carry a malformed com record')
+                print(f'  skipped {skipped} malformed battle-report commander record(s)')
             if copied + skipped != self.enemy.report_count:
                 raise RuntimeError(
                     f'enemy commander copy incomplete: {copied} copied + '
@@ -478,6 +470,7 @@ class CommanderTransfer:
 
 
     def scouts(self):
+        next_squad = None
         # Scouted commanders may have no source com record to copy. Give
         # each one a fresh record whose tail carries the requested final magic
         # paths (or the Inspector default when magic_paths is omitted).  The
@@ -515,14 +508,33 @@ class CommanderTransfer:
                         f'commander {spec["label"]}')
                 comid, c_start, c_uidpos = self.scrubbed.pop(0)
                 auid = (off - self.base) // self.stride + 1
-                tail = bytearray(commander_io.COM_TAIL)
+                slots = []
+                if 'squads' in spec:
+                    # Use the final army offsets, after mounts have been added.
+                    # Preserve slot 0 for bodyguards and merge "join" waves.
+                    if next_squad is None:
+                        ids = (struct.unpack_from('<I', self.raw, self.base + k * self.stride + 28)[0]
+                               for k in range(self.count))
+                        next_squad = max((s for s in ids if s != 0xFFFFFFFF), default=0)
+                    slots = [0xFFFFFFFF] * 5
+                    for slot, members in spec['squads'].items():
+                        next_squad += 1
+                        slots[slot] = next_squad
+                        for idx in members:
+                            if side == 'enemy' and self.enemy_god_index is not None and idx > self.enemy_god_index:
+                                idx -= 1
+                            struct.pack_into('<I', self.raw, used[1 + idx] + 28, next_squad)
+                    self.enemy_max_squad = max(self.enemy_max_squad, next_squad)
+                    tail = independent.commander_tail(typ, spec['gear'])
+                else:
+                    tail = bytearray(commander_io.COM_TAIL)
                 struct.pack_into('<I', tail, commander_io.T_PROV, province)
                 tail[commander_io.T_PATHS:commander_io.T_PATHS + 10] = bytes(spec['paths'])
                 struct.pack_into('<I', self.raw, off + 28, 0xFFFFFFFF)
                 self.com_splices.append((c_start, c_uidpos + commander_io.COM_BODY,
-                                    commander_io.com_record(comid, spec['name'], auid, [],
+                                    commander_io.com_record(comid, spec['name'], auid, slots,
                                                 bytes(tail))))
-                (self.player if side == "player" else self.enemy).new_orders.append((comid, spec['name'], auid, [],
+                (self.player if side == "player" else self.enemy).new_orders.append((comid, spec['name'], auid, slots,
                                        bytes(tail)))
                 commander_io.claim_com(self.reserved, auid, spec['label'])
                 print(f'  {side} extra commander "{spec["name"]}" '
@@ -631,7 +643,7 @@ class CommanderTransfer:
                 auid = report_uid.get(r['uid'])
                 if auid is None:
                     continue
-                com = r.get('com') or commander_io.checked_trn_com(r.get('_report_raw', self.player.turn), r['uid'])
+                com = r.get('com')
                 if com is None:
                     continue
                 com_tail = com.get('tail') or b''
@@ -643,9 +655,7 @@ class CommanderTransfer:
                           f'(type {r["type"]}) has a {len(com_tail)}-byte com '
                           f'tail (expected 181); name and equipment not copied')
                     continue
-                # Plan the squads this commander leads WITHOUT touching state yet.
-                # A com that leads no unit would attach equipment to an empty
-                # leader -- exactly what the host rejects as "bad equip".
+                # A commander with no selected subordinates keeps its own record.
                 plan: list[tuple[int, list[int]]] = []
                 for sq in com['squads']:
                     members = [u for u in stamped.get(sq, [])
@@ -697,8 +707,7 @@ class CommanderTransfer:
                       f'{len(new_squads)} squad(s), {n_members} units, '
                       f'name + orders + equipment copied')
             if skipped:
-                print(f'  skipped {skipped} battle-report commander(s) that lead '
-                      f'no unit or carry a malformed com record')
+                print(f'  skipped {skipped} malformed battle-report commander record(s)')
             if copied + skipped != self.player.report_count:
                 raise RuntimeError(
                     f'player commander copy incomplete: {copied} copied + '
@@ -773,26 +782,6 @@ class CommanderTransfer:
                 commander_io.h2_add_commanders(
                     self.save / f'{nation.file_name_base}.2h', records, god_unit,
                     god_tail=god_tail, god_slots=god_slots)
-
-        # Re-arm commander units.  In the source save these units carried com
-        # records; without one the host treats them as plain units, so hand them
-        # the com slots that were just freed.  Gods keep their original com.
-        for off in self.player.used[1:] + self.enemy.used[1:]:
-            if not self.scrubbed or not self.cmdr_counts:
-                break
-            uid = (off - self.base) // self.stride + 1
-            if uid in self.reserved:
-                continue
-            typ = struct.unpack_from('<H', self.raw, off + 32)[0]
-            if self.cmdr_counts.get(typ, 0) > 0:
-                comid, _c_start, cpos = self.scrubbed.pop(0)
-                struct.pack_into('<I', self.raw, cpos, uid)
-                _tail = bytearray(self.raw[cpos + 24:cpos + 205])
-                commander_io.sanitize_items(_tail, f're-armed com {comid}')
-                self.raw[cpos + 24:cpos + 205] = _tail
-                self.cmdr_counts[typ] -= 1
-                print(f'  com {comid} re-armed for unit {uid} '
-                      f'({gamedata.units().get(typ).name if typ in gamedata.units() else typ})')
 
         # The transplanted com records replace their scrubbed slots wholesale;
         # the name length differs, so this is a splice and must happen after

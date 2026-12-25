@@ -113,8 +113,9 @@ def trials(job, req, digests, source, *, started=None):
         attacker = req["attacker"]
         defender = "enemy" if attacker == "player" else "player"
         mods = ", ".join(Path(m).name for m in req.get("mods", ())) or "无"
+        engine = f" · 引擎 {Path(req['engine']).name}" if req.get("engine") else ""
         report(f"正在准备 {count} 场 · 并行 {min(4, count)} 场",
-               detail=f"{req[attacker]['nation']} 进攻 {req[defender]['nation']} · {req['terrain']} · Mod {mods}")
+               detail=f"{req[attacker]['nation']} 进攻 {req[defender]['nation']} · {req['terrain']}{engine} · Mod {mods}")
         _schedule(job, req, digests, source, count, report)
 
 

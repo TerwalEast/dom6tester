@@ -71,7 +71,8 @@ def unit_rows():
     """Keep type lookups and price estimates aligned when an ID moves."""
     from .inspector import additions
     rows = _split_rows(DATA_DIR / "units.csv")
-    extras = additions().get("unit", {})
+    overlay = additions()
+    extras = overlay.get("unit", {})
     if not extras:
         return rows
     header = rows[0]
@@ -84,7 +85,7 @@ def unit_rows():
     updated = original.copy()
     for n, entry in extras.items():
         current = original.get(n)
-        if current and entry["name"] == current[1]:
+        if current and entry["name"] == current[1] and not overlay.get("snapshot"):
             continue
         if "sprite_from" in entry:
             row = original[str(entry["sprite_from"])].copy()

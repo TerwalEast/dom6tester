@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key>
+  <string>Dom6Tester</string>
+  <key>CFBundleIdentifier</key>
+  <string>local.dom6tester.launcher</string>
+  <key>CFBundleName</key>
+  <string>Dom6Tester</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>读取桌面上的 Dom6Tester 程序和素材快照，并在指定输出目录保存测试结果。</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>读取文稿目录中的测试机文件或战役存档，并保存测试结果。</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>读取下载目录中的 Dom6Tester 程序和素材快照。</string>
+</dict>
+</plist>

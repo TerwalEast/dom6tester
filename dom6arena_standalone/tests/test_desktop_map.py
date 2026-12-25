@@ -45,6 +45,20 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual(indexed[155].mask, 1 << 59 | 4096)
         self.assertEqual(plane.anchors[2][2], indexed[155].mask)
 
+    def test_independent_scout_uses_local_population_and_current_observer_only(self):
+        self.text.write_text("#setland 3\n#population 11939\n")
+        anchors = maps.terrain_anchors(self.image, self.text, 153)
+        report = dict(units=[dict(id=18, count=20)])
+        provinces = {"153": dict(owner=61, scout_report=report), "154": dict(hidden=True, scout_report=report),
+                     "155": dict(owner=None, scout_report=report, population=12040)}
+        locations = {155: ("", "", (0, 1334, 65535), 1, None)}
+        raw = bytes(38) + b"TestO" + b"\0\x021\0\0\x02\x01\0" + bytes([8]) + bytes(22) + b"\x03\0"
+        inspection.independent_context(raw, provinces, anchors, locations)
+        self.assertNotIn("independent", provinces["153"])
+        self.assertNotIn("independent", provinces["154"])
+        self.assertEqual(provinces["155"]["independent"], dict(
+            era=3, strength=8, vp=1, original=hex(1 << 59 | 4096), initial=11930, sites=[1334]))
+
     def test_surface_and_caves_in_separate_roots_keep_save_priority(self):
         save = self.image.parent
         installed = save / "other" / "maps"
@@ -114,6 +128,22 @@ class RecipeTests(unittest.TestCase):
         self.entry["last"] = 156
         with self.assertRaisesRegex(ValueError, "省份数"):
             maps.plane_payload(info, 0)
+
+    def test_opt_in_relief_preserves_visible_changes_and_walls_without_editing_visibility(self):
+        info = {"planes": [self.entry], "provinces": {
+            "153": dict(terrain="forest", terrain_bits=hex(128), field={"cold": 3}),
+            "154": dict(hidden=True),
+            "155": dict(hidden=True, terrain="forest", field={"cold": 2}),
+        }}
+        normal = maps.plane_payload(info, 0)
+        data = maps.plane_payload(info, 0, relief=True)
+        header = json.loads(data[4:4 + struct.unpack_from("<I", data)[0]])
+        self.assertEqual(header["anchors"], [
+            [0, 1, ["forest"], hex(128), 3],
+            [1, 1, ["wall"], hex(maps.CAVE_WALL), 0],
+            [1, 0, ["cave"], hex(1 << 59 | 4096), 0]])
+        self.assertEqual(header["connections"], [[1, 3, 2]])
+        self.assertEqual(maps.plane_payload(info, 0), normal)
 
 
 class MapArtTests(unittest.TestCase):

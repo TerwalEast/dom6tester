@@ -103,7 +103,7 @@ const armyColor = { player: "#80dbcd", enemy: "#efa78e" };
 // same commander name, slot numbers or coordinates. Don't enlist reserves
 // when a previously automatic source becomes a manual selection.
 function formationSource(source, pick, side, label, right, auto) {
-  const active = rosterSelection(source.units, auto && !right, pick.selection);
+  const active = rosterSelection(source.units, auto && !right && !pick.formation, pick.selection);
   return {...source, pick, side, label, right, active, initial:active.size};
 }
 
@@ -135,7 +135,7 @@ function positionName(g) {
   if (g.loose) return g.label+" · 省 "+g.src.province+" · 未定位 "+g.loose.length+" 人";
   const first = g.marks[0];
   return g.label+" · ("+g.x+", "+g.y+") · "+(first.name || first.src.units[first.leader].unit)+
-    (g.marks.length > 1 ? " 等 "+g.marks.length+" 支" : first.kind==="squad" ? " · 小队 "+(first.slot+1) : "");
+    (g.marks.length > 1 ? " 等 "+g.marks.length+" 支" : first.kind==="squad" ? " · "+squadLabel(first.src.pick,first.slot+1) : "");
 }
 async function openFormation() {
   if (!info) return;
@@ -193,6 +193,10 @@ function applyFormation() {
   const edited = formation.sources.filter(s => s.active.size !== s.initial);
   if (edited.some(s=>!selections[s.side].includes(s.pick))) {
     id("formation-status").textContent = "来源已变化，请重新预览";
+    return;
+  }
+  if (edited.some(s=>s.pick.formation && s.active.size && !s.units.some(u=>u.commander && s.active.has(u.id)))) {
+    id("formation-status").textContent = "每支推演的独立军至少需要一名指挥官，请撤销移除或移除整支军队";
     return;
   }
   for (const src of edited) {
@@ -340,7 +344,7 @@ function formationCommander(group, mark) {
     if (!members.length) continue;
     troops.push(...members.map(u=>u.id));
     const key = [src.side,squad.x,squad.y].join("/");
-    card.append(formationSquad(src,members,"小队 "+(squad.slot+1),key,key===group.key));
+    card.append(formationSquad(src,members,squadLabel(src.pick,squad.slot+1),key,key===group.key));
   }
   if (src.active.has(leader)) {
     const remove = removeButton(src,[leader],troops.length ? "仅取消指挥官" : "取消参战",

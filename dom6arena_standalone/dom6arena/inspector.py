@@ -1,6 +1,5 @@
 """Read the locally packaged Inspector data, independent of the engine tables."""
 from collections import Counter
-from contextlib import closing
 from functools import lru_cache
 import base64
 import csv
@@ -10,12 +9,13 @@ import re
 import sqlite3
 import zlib
 
+from . import game_snapshot, map_landmarks
 from .armory import Armory
 from .config import DATA_DIR
 
 DATABASE = DATA_DIR / "inspector" / "library.sqlite3"
 PATHS = "FAWESDNGBH"
-IMAGE_KINDS = ("sprite", "item", "gem", "path")
+IMAGE_KINDS = ("sprite", "item", "gem", "path", "sitepic")
 NON_TRAITS = frozenset((
     "id name rt basecost rcost ressize rpcost holycost size hp prot mr mor str att def prec enc "
     "mapmove ap leader magicleader undeadleader startage maxage hand bow head body foot misc "
@@ -34,8 +34,16 @@ def trait_keys(raw):
     return keys
 
 
+def _library():
+    return game_snapshot.connect(game_snapshot.FILE if game_snapshot.manifest() else DATABASE)
+
+
 @lru_cache(maxsize=1)
 def additions():
+    if game_snapshot.manifest():
+        # The active book already includes all template updates. Only the
+        # arena CSV and the personal status decoder need the compact overlay.
+        return game_snapshot.document("additions", {})
     root = DATABASE.parent
     try:
         patch = json.loads((root / "game.json").read_text(encoding="utf-8"))
@@ -86,7 +94,7 @@ def path_odds(fixed, groups):
 
 @lru_cache(maxsize=1)
 def armory():
-    with closing(sqlite3.connect(DATABASE.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+    with _library() as db:
         return Armory(db)
 
 
@@ -107,12 +115,13 @@ def unit_traits():
     templates = {}
 
     try:
-        with closing(sqlite3.connect(DATABASE.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+        with _library() as db:
             for detail, in db.execute("SELECT detail FROM book WHERE kind='unit'"):
                 u = json.loads(detail)
                 templates[u["id"]] = u
-        for u in additions().get("unit", {}).values():
-            templates[u["id"]] = u
+        if not game_snapshot.manifest():
+            for u in additions().get("unit", {}).values():
+                templates[u["id"]] = u
         gear = armory()
         result = {}
         for n, u in templates.items():
@@ -128,7 +137,7 @@ def unit_traits():
 def items():
     """A missing optional catalogue must not prevent reading a save."""
     try:
-        with closing(sqlite3.connect(DATABASE.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+        with _library() as db:
             row = db.execute("SELECT content FROM source WHERE path='gamedata/BaseI.csv'").fetchone()
             if not row:
                 return {}
@@ -148,7 +157,7 @@ def item_descriptions():
     unique = {name: n for n, name in files.items() if counts[name] == 1}
     notes = {}
     try:
-        with closing(sqlite3.connect(DATABASE.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+        with _library() as db:
             for path, raw in db.execute("SELECT path, content FROM source WHERE path LIKE 'gamedata/itemdescr/%'"):
                 n = unique.get(path.rsplit("/", 1)[-1])
                 if n is not None:
@@ -156,6 +165,39 @@ def item_descriptions():
     except (sqlite3.Error, ValueError, zlib.error):
         return {}
     return notes
+
+
+@lru_cache(maxsize=1)
+def legacy_site_pictures():
+    """Only used without the local site image pack. Match both ID and name."""
+    with game_snapshot.connect(DATABASE) as db:
+        record = db.execute("SELECT content FROM source WHERE path='gamedata/MagicSites.csv'").fetchone()
+    if not record:
+        return {}
+    rows = csv.DictReader(io.StringIO(zlib.decompress(record[0]).decode("utf-8-sig")), delimiter="\t")
+    table = map_landmarks.sites()
+    return {int(r["id"]): int(r["sprite"]) for r in rows
+            if r["sprite"] and table.get(int(r["id"]), {}).get("name") == r["name"]}
+
+
+def site_entry(number, row):
+    return dict(row, id=number, paths={row["path"]: row["level"]},
+                nations=row.get("nations", []))
+
+
+def site_image(number, row):
+    if game_snapshot.manifest().get("counts", {}).get("site_images"):
+        image = game_snapshot.asset(f"site/{map_landmarks.site_sprite(row)}")
+        if image:
+            return image
+    sprite = legacy_site_pictures().get(number)
+    if sprite is not None:
+        with game_snapshot.connect(DATABASE) as db:
+            old = db.execute("SELECT content FROM source WHERE path=?",
+                             (f"images/sites/sites_{sprite:04}.png",)).fetchone()
+            if old:
+                return old[0]
+    raise ValueError("该魔法地点没有对应图像")
 
 
 def catalogue(content, patch):
@@ -169,6 +211,7 @@ def catalogue(content, patch):
         data["supplement"] = True
     traits = unit_traits()
     data["relic"] = armory().catalogue
+    data["site"] = [site_entry(n, r) for n, r in map_landmarks.sites().items()]
     for unit in data["unit"]:
         extra = traits.get(unit["id"])
         if extra:
@@ -182,15 +225,23 @@ def catalogue(content, patch):
 
 @lru_cache(maxsize=256)
 def lookup(kind, number=0, frame="1"):
-    if kind not in ("index", "unit", "spell", "relic", *IMAGE_KINDS) or not 0 <= number < 100000:
+    if kind not in ("index", "unit", "spell", "relic", "site", *IMAGE_KINDS) or not 0 <= number < 100000:
         raise ValueError("无效的图鉴条目")
     if frame not in ("1", "2", "rider_1", "rider_2"):
         raise ValueError("无效的图鉴图像")
+    if kind in ("site", "sitepic"):
+        row = map_landmarks.sites().get(number)
+        if not row:
+            raise ValueError("魔法地点未收录")
+        if kind == "sitepic":
+            return site_image(number, row)
+        return json.dumps(site_entry(number, row), ensure_ascii=False).encode()
     if kind == "relic":
         record = armory().item(number)
         record["description"] = item_descriptions().get(number, "")
         return json.dumps(record, ensure_ascii=False).encode()
-    patch = additions()
+    snapshot = game_snapshot.manifest()
+    patch = {} if snapshot else additions()
     local = patch.get("unit" if kind=="sprite" else kind, {}).get(str(number))
     if local:
         if kind == "unit":
@@ -204,9 +255,11 @@ def lookup(kind, number=0, frame="1"):
             return base64.b64decode(image, validate=True)
         number = local.get("sprite_from", number)
     try:
-        with closing(sqlite3.connect(DATABASE.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+        with _library() as db:
             if kind in IMAGE_KINDS:
                 if kind == "sprite":
+                    if snapshot:
+                        return game_snapshot.portrait(db, number, frame)
                     image = f"images/sprites/{number:04}_{frame}.png"
                 elif kind == "item":
                     image = f"images/items/item{number}.png"

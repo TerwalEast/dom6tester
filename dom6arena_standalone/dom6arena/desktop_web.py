@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -9,11 +10,12 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+from threading import Event, Lock, Thread
+from time import monotonic
 import zlib
-from threading import Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 
-from . import chronicle, inspector, map_art, turn_archive
+from . import chronicle, game_snapshot, inspector, map_art, turn_archive
 from .desktop_jobs import Job, call
 from .desktop_map import plane_payload
 from .battle_views import battle_view
@@ -28,16 +30,26 @@ ASSETS = {
     "api.js": ("api.js", "text/javascript; charset=utf-8"),
     "run-log.js": ("run-log.js", "text/javascript; charset=utf-8"),
     "codex.js": ("codex.js", "text/javascript; charset=utf-8"),
+    "codex-sites.js": ("codex-sites.js", "text/javascript; charset=utf-8"),
     "armory.js": ("armory.js", "text/javascript; charset=utf-8"),
     "codex-icons.js": ("codex-icons.js", "text/javascript; charset=utf-8"),
     "codex-help.js": ("codex-help.js", "text/javascript; charset=utf-8"),
     "codex-icons.png": ("codex-icons.png", "image/png"),
     "codex-costs.png": ("codex-costs.png", "image/png"),
     "codex.css": ("codex.css", "text/css; charset=utf-8"),
+    "independent.json": ("independent.json", "application/json; charset=utf-8"),
+    "independent_rules.js": ("independent_rules.js", "text/javascript; charset=utf-8"),
+    "independent.js": ("independent.js", "text/javascript; charset=utf-8"),
+    "independent.css": ("independent.css", "text/css; charset=utf-8"),
+    "independent_scout.js": ("independent_scout.js", "text/javascript; charset=utf-8"),
+    "independent_planner.js": ("independent_planner.js", "text/javascript; charset=utf-8"),
+    "independent_planner.css": ("independent_planner.css", "text/css; charset=utf-8"),
     "": ("index.html", "text/html; charset=utf-8"),
     "app.js": ("app.js", "text/javascript; charset=utf-8"),
     "battle_costs.js": ("battle_costs.js", "text/javascript; charset=utf-8"),
     "battle_costs.css": ("battle_costs.css", "text/css; charset=utf-8"),
+    "site-history.js": ("site-history.js", "text/javascript; charset=utf-8"),
+    "site-history.css": ("site-history.css", "text/css; charset=utf-8"),
     "replay.js": ("replay.js", "text/javascript; charset=utf-8"),
     "combat_review.js": ("combat_review.js", "text/javascript; charset=utf-8"),
     "combat_metrics.js": ("combat_metrics.js", "text/javascript; charset=utf-8"),
@@ -59,6 +71,9 @@ ASSETS = {
     "night-sky.js": ("night-sky.js", "text/javascript; charset=utf-8"),
     "map-render.js": ("map-render.js", "text/javascript; charset=utf-8"),
     "map-layers.js": ("map-layers.js", "text/javascript; charset=utf-8"),
+    "map-landmarks.js": ("map-landmarks.js", "text/javascript; charset=utf-8"),
+    "map-thrones.png": ("map-thrones.png", "image/png"),
+    "map-sites.png": ("map-sites.png", "image/png"),
     "map-flags.js": ("map-flags.js", "text/javascript; charset=utf-8"),
     "map-armies.js": ("map-armies.js", "text/javascript; charset=utf-8"),
     "crosspaths.js": ("crosspaths.js", "text/javascript; charset=utf-8"),
@@ -107,6 +122,8 @@ def games_in(root):
 
 class DesktopServer(ThreadingHTTPServer):
     daemon_threads = True
+    # Give reloads, history restores and EventSource reconnects time to arrive.
+    disconnect_grace = 4.0
 
     def __init__(self, default_game):
         self.token = secrets.token_urlsafe(24)
@@ -117,6 +134,10 @@ class DesktopServer(ThreadingHTTPServer):
         self.state_lock = Lock()
         self.picker_lock = Lock()
         self.trace_lock = Lock()
+        self.closing = Event()
+        self.windows = self.operations = 0
+        self.close_at = None
+        self.stopping = False
         super().__init__(("127.0.0.1", 0), Handler)
 
     def task_for(self, token):
@@ -127,6 +148,40 @@ class DesktopServer(ThreadingHTTPServer):
     @property
     def origin(self):
         return f"http://127.0.0.1:{self.server_port}"
+
+    @contextmanager
+    def operation(self):
+        # Don't exit midway through a copy, archive write or worker launch.
+        with self.state_lock:
+            if self.closing.is_set():
+                raise ValueError("测试机正在退出")
+            self.operations += 1
+        try:
+            yield
+        finally:
+            with self.state_lock:
+                self.operations -= 1
+
+    def busy_reason(self):
+        if self.replay and not self.replay.done:
+            return "请先完成或取消回放补抓"
+        if self.job and not self.job.done:
+            return "请先完成或取消正在运行的批次"
+        if self.trace_lock.locked():
+            return "请先完成或关闭正在采集的回放"
+        return None
+
+    def service_actions(self):
+        # Called by serve_forever even when there is no HTTP traffic.
+        with self.state_lock:
+            if self.stopping or self.windows or self.operations or self.busy_reason():
+                return
+            if not self.closing.is_set() and (self.close_at is None or monotonic() < self.close_at):
+                return
+            self.closing.set()
+            self.stopping = True
+        # shutdown() waits for the serve_forever loop and must run off it.
+        Thread(target=self.shutdown, daemon=True).start()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -145,11 +200,46 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.end_headers()
+            self.wfile.write(data)
+        except ConnectionError:
+            # A tab can close while a map is loading or a save is being copied.
+            self.close_connection = True
 
     def failure(self, error, code=400):
         self.reply({"error": str(error)}, code=code)
+
+    def watch_window(self):
+        """Watch the page's actual connection, independent of background JS timers."""
+        server = self.server
+        if (self.headers.get("Origin", server.origin) != server.origin
+                or "text/event-stream" not in self.headers.get("Accept", "")):
+            return self.failure("请求不来自当前 Dom6Tester 窗口", 403)
+        with server.state_lock:
+            if server.closing.is_set():
+                self.send_response(204)
+                self.end_headers()
+                return
+            server.windows += 1
+            server.close_at = None
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(b"retry: 750\n\n")
+            while not server.closing.wait(1):
+                self.wfile.write(b":\n\n")
+            self.wfile.write(b"event: quit\ndata: ok\n\n")
+        except OSError:
+            pass  # Normal disconnect on navigation, closing a tab or browser exit.
+        finally:
+            with server.state_lock:
+                server.windows -= 1
+                if not server.windows:
+                    server.close_at = monotonic() + server.disconnect_grace
 
     def route(self):
         parsed = urlsplit(self.path)
@@ -181,16 +271,18 @@ class Handler(BaseHTTPRequestHandler):
         if action is None:
             return
         try:
-            if action in ASSETS:
+            if action == "window":
+                self.watch_window()
+            elif action in ASSETS:
                 name, kind = ASSETS[action]
-                self.reply((STATIC / name).read_bytes(), kind)
+                self.reply(game_snapshot.web_asset(name) or (STATIC / name).read_bytes(), kind)
             elif action == "codex":
                 kind = args["kind"][0]
                 n = 0 if kind == "index" else int(args["id"][0])
                 value = inspector.lookup(kind, n, args.get("frame", ["1"])[0])
                 self.reply(value, "image/png" if kind in inspector.IMAGE_KINDS else "application/json; charset=utf-8")
             elif action == "settings":
-                self.reply({**desktop_settings(self.server.game),
+                self.reply({**desktop_settings(self.server.game), "game_data": game_snapshot.manifest(),
                             "flags": sorted(int(path.stem) for path in FLAGS.glob("*.png")
                                             if path.stem.isascii() and path.stem.isdecimal())})
             elif action.startswith("flags/"):
@@ -227,7 +319,8 @@ class Handler(BaseHTTPRequestHandler):
                 root, _ = save_root(args["root"][0])
                 self.reply(games_in(root))
             elif action == "inspect":
-                path, params, info = inspect_source(args)
+                with self.server.operation():
+                    path, params, info = inspect_source(args)
                 token = secrets.token_urlsafe(12)
                 with self.server.state_lock:
                     # Keep the opposite map available while browsing other campaigns.
@@ -241,20 +334,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply({**info, "planes": planes, "id": token})
             elif action in ("map-units", "map-flags"):
                 _, info = self.server.turns[args["id"][0]]
-                engine = info["engine_args"]
                 bundle = map_art.flag_bundle if action == "map-flags" else map_art.army_bundle
-                data = bundle(info, int(args["index"][0]), engine[-1] if engine else None)
+                data = bundle(info, int(args["index"][0]))
                 self.reply(data, "application/octet-stream")
             elif action in ("plane", "map-art"):
                 _, info = self.server.turns[args["id"][0]]
-                engine = info["engine_args"]
-                source = map_art.manifest(engine[-1] if engine else None)
                 if action == "plane":
-                    data = plane_payload(info, int(args["index"][0]), map_art.revision(source))
-                elif source:
-                    data = map_art.bundle(*source)
+                    data = plane_payload(info, int(args["index"][0]), game_snapshot.manifest().get("revision"),
+                                         relief=args.get("relief") == ["1"])
                 else:
-                    raise ValueError("未找到所选游戏的地图素材")
+                    data = game_snapshot.terrain()
+                    if not data:
+                        raise ValueError("未找到地图快照，请用 --update-game-data 启动")
                 self.reply(data, "application/octet-stream")
             elif action == "progress":
                 job = self.server.task_for(args.get("task", [None])[0])
@@ -285,6 +376,13 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("请求内容无效")
+            with self.server.operation():
+                self.post_action(action, data)
+        except (OSError, ValueError) as error:
+            self.failure(error)
+
+    def post_action(self, action, data):
+        try:
             if action == "paths":
                 self.reply(normalize_paths(data))
             elif action == "lldb-check":
@@ -311,6 +409,9 @@ class Handler(BaseHTTPRequestHandler):
                 path, info = self.server.turns[data["id"]]
                 output = local_path(data["output"])
                 self.reply(turn_archive.collect(path, info, output, default_save_root()))
+            elif action == "turn-sites":
+                path, info = self.server.turns[data["id"]]
+                self.reply(turn_archive.backfill_sites(path, info, local_path(data["output"])))
             elif action == "turn-trace":
                 path, info = self.server.turns[data["id"]]
                 index = data["index"]
@@ -435,27 +536,55 @@ class Handler(BaseHTTPRequestHandler):
                 call("open", directory, game, *params, timeout=35)
                 self.reply({"ok": True})
             elif action == "quit":
-                if self.server.replay and not self.server.replay.done:
-                    raise ValueError("请先完成或取消回放补抓")
-                if self.server.job and not self.server.job.done:
-                    raise ValueError("请先完成或取消正在运行的批次")
-                self.reply({"ok": True})
-                Thread(target=self.server.shutdown, daemon=True).start()
+                with self.server.state_lock:
+                    reason = self.server.busy_reason()
+                    if reason:
+                        raise ValueError(reason)
+                    self.reply({"ok": True})
+                    self.server.closing.set()
             else:
                 self.failure("未知操作", 404)
         except (AttributeError, IndexError, KeyError, OSError, TypeError, ValueError, StopIteration, subprocess.SubprocessError) as error:
             self.failure(error)
 
 
-def main():
-    parser = argparse.ArgumentParser()
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Dom6Tester 本地战斗测试机", allow_abbrev=False)
     parser.add_argument("--game", default="")
     parser.add_argument("--no-browser", action="store_true")
-    args = parser.parse_args()
+    parser.add_argument("--update-game-data", nargs="?", const="start", choices=("start","only"),
+                        help="从游戏重建数据和图片快照后启动。加 only 只更新并退出")
+    parser.add_argument("--engine", metavar="PATH", help="更新快照使用的游戏程序或安装目录")
+    args = parser.parse_args(argv)
+    if args.engine and not args.update_game_data:
+        parser.error("--engine 仅用于 --update-game-data")
+    if args.update_game_data:
+        import sqlite3
+        import struct
+        from .snapshot_build import refresh
+        try:
+            meta = refresh(args.engine, report=lambda msg: print(msg, flush=True))
+        except (OSError, ValueError, KeyError, IndexError, struct.error, sqlite3.Error, zlib.error) as exc:
+            parser.exit(1, f"更新失败，原有快照未替换。{exc}\n")
+        c = meta["counts"]
+        print(f"快照已更新 · {c['units']} 个单位 · {c['items']} 件物品 · {c['spells']} 条法术 · "
+              f"{c['sprites']} 帧兵模\n{game_snapshot.FILE}", flush=True)
+        if c.get("sites"):
+            print(f"已更新 {c['sites']} 个魔法地点 · {c['site_images']} 帧地点图像"
+                  f" · {c['site_markers']} 枚地图标记", flush=True)
+        if meta["fallback_units"] or meta["missing_units"]:
+            print(f"图鉴沿用底库图片 {len(meta['fallback_units'])} 个单位，"
+                  f"保留无图条目 {len(meta['missing_units'])} 个。", flush=True)
+        if args.update_game_data == "only":
+            return
     with DesktopServer(args.game) as server:
         url = f"{server.origin}/{server.token}/"
         print(f"Dom6Tester  {url}", flush=True)
         if not args.no_browser:
+            # A Finder launch has no console to fall back to if Safari never
+            # connects. Console and --no-browser launches can wait indefinitely.
+            if os.environ.get("DOM6_WINDOWLESS") == "1":
+                server.close_at = monotonic() + 90
             Thread(target=open_frontend, args=(url,), daemon=True).start()
         try:
             server.serve_forever()

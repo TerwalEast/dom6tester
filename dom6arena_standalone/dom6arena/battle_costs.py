@@ -10,7 +10,6 @@ from . import inspector, recruitment_cost, research, savecrc, trn_parse
 from .arena import commander_io, layout
 
 _END = research.VECTOR_END
-_NATIONAL_ARMY = b"\x86\x22" + _END
 
 
 @dataclass(frozen=True)
@@ -86,7 +85,7 @@ def _army(raw, marker, start, stop):
 
 def current_army(raw):
     stop = raw.find(trn_parse.VCR_MAGIC)
-    return _army(raw, _NATIONAL_ARMY, 0, stop if stop >= 0 else len(raw))
+    return _army(raw, trn_parse.NATIONAL_ARMY, 0, stop if stop >= 0 else len(raw))
 
 
 def starting_army(raw, report):

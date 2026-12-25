@@ -7,7 +7,7 @@ import shutil
 import struct
 import time
 
-from ..arena import army_writer, battle_reports, builder, commander_io, god_records, map_setup
+from ..arena import army_writer, battle_reports, builder, commander_io, god_records, independent, map_setup
 from .. import battlelog, config, research, runner, savecrc, scenario, trn_parse
 from .. import battle_costs, battle_details, battlefield, desktop_map, tracking
 from .. import combat_journal, platforms, prebattle_orders, veterans
@@ -88,6 +88,8 @@ def finish_rosters(save, request, prepared, values):
         province = prepared[f"{side}_province"]
         expected = sum(len(p["selection"]["ids"]) for p in request[side]["picks"]
                        if p.get("selection") is not None)
+        expected += sum(len(independent.members(p)) for p in request[side]["picks"]
+                        if "formation" in p and p.get("selection") is None)
         present = 0
         for uid in prepared["manual_units"][nation]:
             offset = base + (uid - 1) * stride
@@ -150,7 +152,7 @@ def finish_rosters(save, request, prepared, values):
                 turn.write_bytes(savecrc.fix(bytes(buf)))
 
 
-def deploy(save, nation, origin, destination, placeholder, manual=(), pretender=None):
+def deploy(save, nation, origin, destination, placeholder, manual=(), pretender=None, *, progress=None):
     world = save / "ftherlnd"
     raw = bytearray(world.read_bytes())
     base, stride, count = god_records.ftherlnd_unit_table(raw)
@@ -198,6 +200,12 @@ def deploy(save, nation, origin, destination, placeholder, manual=(), pretender=
             tail = commander[2] + commander_io.COM_BODY - commander_io.COM_TAIL
             struct.pack_into("<I", raw, tail + commander_io.T_PROV, destination)
     world.write_bytes(raw)
+    if progress:
+        # The replay validator needs every UID, while the roster counts a
+        # rider, mount and crew as one selection.
+        linked = sum(uid in moved for group in dependents.values() for uid in group)
+        extra = f" · 另有坐骑及乘员 {linked}" if linked else ""
+        progress(f"进攻方出战 {len(moved) - linked} · 其中指挥官 {len(leaders)}{extra}")
     return moved, len(leaders), len(units) - len(moved)
 
 
@@ -217,7 +225,8 @@ def read_result(save, log, attacker, defender, province, moved, leader_count, de
             view = research.file_nation(raw)
             if view in reports:
                 raise ValueError(f"国家 {view} 的回放中存在重复战报")
-            snapshots = battle_reports.scan_vcr_snapshots(raw, report["vcr"], report["bcd"], attacker)
+            snapshots = battle_reports.scan_vcr_snapshots(
+                raw, report["vcr"], report["bcd"], attacker, validate_province=province)
             actual = {uid for uid, unit in snapshots.items() if unit["province"] == province}
             if actual != moved or sum(report["start_commanders"][attacker].values()) != leader_count:
                 raise ValueError("回放的进攻名单与编队不一致")
@@ -333,10 +342,11 @@ def _build_trial(request, name, work, run, settings):
         attacker, defender = prepared[f"{side}_nation"], prepared[f"{other}_nation"]
         origin, province = prepared[f"{side}_province"], prepared[f"{other}_province"]
         moved, leader_count, held = deploy(save, attacker, origin, province, prepared["placeholder_gods"][attacker],
-                                           prepared["manual_units"][attacker], prepared["present_gods"][attacker])
+                                           prepared["manual_units"][attacker], prepared["present_gods"][attacker],
+                                           progress=progress)
         targets = tracking.before(save, prepared) if request.get("tracks") else None
         capture = platforms.require_capture() if request.get("capture") is True else None
-        progress(f"正在结算战斗 · {attacker} 进攻 {defender} · 省份 {province} · 出战 {len(moved)}")
+        progress(f"正在结算战斗 · {attacker} 进攻 {defender} · 省份 {province}")
         started = time.perf_counter()
         log, _ = runner.host_turn(name, mods=prepared["mods"], capture=capture)
         result["host_seconds"] = round(time.perf_counter() - started, 3)

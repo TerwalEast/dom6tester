@@ -89,11 +89,25 @@ def battle_mask(key):
 class TerrainAnchor:
     coordinates: bytes
     mask: int
+    population: int | None = None
 
 
 def _overrides(text):
     return {int(i): int(value) for i, value in re.findall(
         r"^\s*#terrain[ \t]+(\d+)[ \t]+(\d+)\b", text, re.M)}
+
+
+def _populations(text):
+    """Explicit opening populations, keyed by the map plane's local numbers."""
+    populations = {}
+    current = None
+    for cmd, value in re.findall(
+            r"^[ \t]*#(setland|land|population)[ \t]+(\d{1,9})\b", text, re.I | re.M):
+        if cmd.lower() != "population":
+            current = int(value)
+        elif current and int(value) <= 327670:
+            populations[current] = int(value) // 10 * 10
+    return populations
 
 
 def terrain_anchors(image, map_path, first):
@@ -109,8 +123,10 @@ def terrain_anchors(image, map_path, first):
     if len(records) != count * ANCHOR.size:
         return {}
     # Arena copies share .d6m geometry but change #terrain in the text map.
-    overrides = _overrides(Path(map_path).read_text(encoding="latin1"))
-    return {first + i - 1: TerrainAnchor(struct.pack("<HH", x, y), overrides.get(i, lo | hi << 32))
+    text = Path(map_path).read_text(encoding="latin1")
+    overrides, populations = _overrides(text), _populations(text)
+    return {first + i - 1: TerrainAnchor(struct.pack("<HH", x, y), overrides.get(i, lo | hi << 32),
+                                         populations.get(i))
             for i, (x, y, lo, hi) in enumerate(ANCHOR.iter_unpack(records), 1)}
 
 
@@ -258,7 +274,7 @@ class Plane:
         return b"".join(rows)
 
 
-def plane_payload(info, index, art=None):
+def plane_payload(info, index, art=None, *, relief=False):
     """Length-prefixed JSON followed by aligned little-endian u16 IDs and i16 heights."""
     if not 0 <= index < len(info["planes"]):
         raise ValueError("无效的位面")
@@ -268,9 +284,13 @@ def plane_payload(info, index, art=None):
         raise ValueError("地图省份数与回合记录不一致")
     anchors = []
     visible = set()
-    for num, (x, y, mask) in enumerate(plane.anchors, plane.first):
+    for num, (x, y, base) in enumerate(plane.anchors, plane.first):
         province = info["provinces"].get(str(num), {})
-        types, mask, cold = _province_view(mask, province)
+        types, mask, cold = _province_view(base, province)
+        # A second, optional raster supplies the terrain behind the veil.
+        # Keep known, dynamic terrain intact and never turn rock into land.
+        if relief and mask & UNKNOWN:
+            types, mask, cold = _province_view(base, {})
         if not mask & (CAVE_WALL | UNKNOWN):
             visible.add(num - plane.first + 1)
         # A double cannot safely represent these masks. Flags above bit 32

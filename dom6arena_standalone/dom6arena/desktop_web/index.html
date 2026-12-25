@@ -9,6 +9,8 @@
   <script defer src="run-log.js"></script>
   <script defer src="night-sky.js"></script>
   <script defer src="map-layers.js"></script>
+  <script defer src="map-landmarks.js"></script>
+  <script defer src="site-history.js"></script>
   <script defer src="map-flags.js"></script>
   <script defer src="map-armies.js"></script>
   <script defer src="app.js"></script>
@@ -19,6 +21,7 @@
   <script defer src="codex-icons.js"></script>
   <script defer src="codex-help.js"></script>
   <script defer src="armory.js"></script>
+  <script defer src="codex-sites.js"></script>
   <script defer src="codex.js"></script>
   <script defer src="views.js"></script>
   <script defer src="roster.js"></script>
@@ -39,12 +42,20 @@
   <link rel="stylesheet" href="crosspaths.css">
   <script defer src="crosspaths.js"></script>
   <link rel="stylesheet" href="codex.css">
+  <link rel="stylesheet" href="site-history.css">
+  <link rel="stylesheet" href="independent.css">
+  <script defer src="independent_rules.js"></script>
+  <script defer src="independent.js"></script>
+  <link rel="stylesheet" href="independent_planner.css">
+  <script defer src="independent_scout.js"></script>
+  <script defer src="independent_planner.js"></script>
 </head>
 <body class="welcome">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
  <defs>
   <path id="spark" d="M0-7 1.1-1.2 6 0 1.1 1.2 0 7-1.1 1.2-6 0-1.1-1.2Z"/>
   <symbol id="codex-seal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m12 1 2.5 8.5L23 12l-8.5 2.5L12 23l-2.5-8.5L1 12l8.5-2.5Z M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/></symbol>
+  <symbol id="wild-shield" viewBox="0 0 24 24"><path d="M12 2 21 5v6q0 6-9 11-9-5-9-11V5zM12 6v12M8 11l4-5 4 5M7 15l5-5 5 5"/></symbol>
   <symbol id="crown" viewBox="0 0 24 24"><path d="M3 7l5 5 4-8 4 8 5-5-2 11H5zM5 15h14M5 21h14"/><circle cx="12" cy="3" r="1"/><circle cx="3" cy="6" r="1"/><circle cx="21" cy="6" r="1"/></symbol>
   <symbol id="volumes" viewBox="0 0 24 24"><path d="M2 4h5v17H2zM7 2h5v19H7zM13 5l5-1 4 16-5 1zM2 8h5m0-2h5M2 17h10m2-8 5-1m-3 9 5-1"/></symbol>
   <symbol id="book" viewBox="0 0 24 24"><path d="M12 8C9 5 5 5 2 5v14c4 0 7 0 10 2 3-2 6-2 10-2V5c-3 0-7 0-10 3v13M5 9l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1M12 1v3"/></symbol>
@@ -223,7 +234,7 @@
   </section>
   <div class="utilities">
     <button id="settings" aria-label="路径设置" title="路径设置" disabled><svg class="icon"><use href="#gear"/></svg>路径设置</button>
-    <button id="quit" title="退出" aria-label="退出"><svg class="icon"><use href="#power"/></svg></button>
+    <button id="quit" title="退出测试机并关闭页面" aria-label="退出"><svg class="icon"><use href="#power"/></svg></button>
   </div>
 </header>
 <div class="rail">
@@ -232,6 +243,7 @@
     <button id="open-research" type="button" aria-haspopup="dialog" disabled><svg class="icon"><use href="#book"/></svg>诸国科研</button>
     <button id="open-gods" type="button" aria-haspopup="dialog" disabled><svg class="icon"><use href="#crown"/></svg>神祇祝福</button>
     <button id="open-codex" type="button" aria-haspopup="dialog"><svg class="icon"><use href="#codex-seal"/></svg>万物图鉴</button>
+    <button id="open-independent" type="button" aria-haspopup="dialog"><svg class="icon"><use href="#wild-shield"/></svg>独立军谱</button>
     <button id="open-archive" type="button" aria-haspopup="dialog" disabled><svg class="icon"><use href="#volumes"/></svg>战役档案</button>
     <a href="#reports"><svg class="icon"><use href="#scroll"/></svg>战报簿<span id="total" hidden></span></a>
   </nav>
@@ -274,6 +286,36 @@
       </form>
 
     </div>
+    <div class="map-keys">
+      <div id="landmark-tools" role="group" aria-label="首都、王座与战争迷雾" hidden>
+        <label title="显示各国的开局首都，旗帜仍表示当前归属"><input type="checkbox" id="show-capitals" checked>
+          <span id="capital-key" aria-hidden="true"></span>首都 <b id="capital-count"></b>
+        </label>
+        <label title="显示王座。亮起表示已宣称，悬停可查看王座等级与宣称国"><input type="checkbox" id="show-thrones" checked>
+          <span id="throne-key" aria-hidden="true"></span>王座 <b id="throne-count"></b>
+        </label>
+        <select id="landmark-location" aria-label="跨位面定位首都或王座"></select>
+        <label class="map-fog" title="半透明或关闭迷雾可查看未探索省份的初始地形、首都和王座，可能剧透">
+          迷雾
+          <select id="map-fog" aria-label="战争迷雾" aria-describedby="fog-note">
+            <option value="full">完整遮罩</option>
+            <option value="soft">半透明 · 全图</option>
+            <option value="off">关闭 · 全图</option>
+          </select>
+        </label>
+        <small id="fog-note" role="status" class="sr-only"></small>
+      </div>
+      <div id="site-tools" role="group" aria-label="魔法地点图层与定位" hidden>
+        <label class="site-known" title="本回合省份资料中已发现的魔法地点，每处显示一幅原画">
+          <input id="show-known-sites" type="checkbox" checked><canvas id="known-site-key" width="64" height="64" aria-hidden="true"></canvas>已发现 <b id="known-site-count"></b>
+        </label>
+        <label class="site-hidden" title="真视之眼表示最近一次战报中有记录、本回合尚未发现的地点。数字为隐藏地点数量，可能剧透。">
+          <input id="show-hidden-sites" type="checkbox" checked><canvas id="hidden-site-key" width="58" height="26" aria-hidden="true"></canvas>隐藏 <b id="hidden-site-count"></b>
+        </label>
+        <select id="site-location" aria-label="跨位面定位魔法地点"></select>
+        <small id="site-status" role="status"></small>
+      </div>
+    </div>
     <div id="viewport">
       <canvas id="map-night" aria-hidden="true"></canvas>
       <canvas id="map" aria-label="可点击的省份地图"></canvas>
@@ -302,7 +344,9 @@
           <select id="phase"><option value="before">战前</option><option value="after">战后</option></select>
         </label>
       </div>
+      <section id="province-sites" aria-label="魔法地点与战报记录" hidden></section>
       <section id="scout-report" aria-label="侦察报告与兵种配比估计" hidden></section>
+      <section id="independent-hint" aria-label="独立军编制推测" aria-live="polite" hidden></section>
       <div id="sources"></div>
       <p id="pick-status" role="status" hidden></p>
     </section>
@@ -435,6 +479,11 @@
   <a href="#summit">返回顶部 ↑</a>
 </footer>
 
+<dialog id="exit-notice" aria-labelledby="exit-heading" closedby="none">
+  <h2 id="exit-heading"><svg class="icon"><use href="#power"/></svg>Dom6Tester 已退出</h2>
+  <p>浏览器保留了这个标签页，按 <kbd id="exit-shortcut"></kbd> 即可关闭。</p>
+</dialog>
+
 <dialog id="archive-dialog" aria-labelledby="archive-heading">
   <header class="scholar-heading">
     <div class="book-seal"><svg class="icon"><use href="#volumes"/></svg></div>
@@ -527,6 +576,149 @@
     <button id="commit-notes" type="submit" class="primary">保存</button>
   </form>
 </dialog>
+<dialog id="independent-planner" aria-labelledby="ip-title">
+  <header class="scholar-heading">
+    <span class="book-seal"><svg class="icon"><use href="#wild-shield"/></svg></span>
+    <h2 id="ip-title">独立军推演</h2>
+    <span id="ip-place"></span>
+    <button type="button" id="ip-atlas"><svg class="icon"><use href="#book"/></svg>查阅军谱</button>
+    <button type="button" id="ip-close" aria-label="关闭独立军推演"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5 19 19M5 19 19 5"/></svg></button>
+  </header>
+  <div id="ip-status" role="status" hidden></div>
+  <div id="ip-main" hidden>
+    <details id="ip-context">
+      <summary><span id="ip-facts"></span><span>调整条件</span></summary>
+      <form id="ip-conditions">
+        <label>时代<select name="era"><option value="1">早期</option><option value="2">中期</option><option value="3">晚期</option></select></label>
+        <label>推测地形<select name="terrain"></select></label>
+        <label class="ip-coast"><input name="coast" type="checkbox">沿海</label>
+        <label>人口类型<select name="poptype"></select></label>
+        <label>开局人口<input name="population" type="number" min="0" max="327670" required></label>
+        <label>全局强度<input name="strength" type="number" min="0" max="25" required></label>
+        <label>胜利点<select name="vp"><option value="0">无</option><option value="1">一级</option><option value="2">二级</option><option value="3">三级</option></select></label>
+        <label>守卫属性<select name="trait"><option value="plain">普通</option><option value="evil">邪恶</option><option value="wild">荒野</option><option value="both">邪恶与荒野</option><option value="sea" disabled>海域</option></select></label>
+        <div class="ip-condition-actions"><small id="ip-origin"></small>
+          <button type="button" id="ip-reset">还原省情</button>
+          <button type="submit">重新推测</button>
+        </div>
+      </form>
+    </details>
+    <div id="ip-panels">
+      <aside id="ip-candidates" aria-label="侦察情报与候选编制">
+        <div id="ip-intel"></div>
+        <div class="ip-list-title"><h3>候选编制</h3><span id="ip-found"></span></div>
+        <input id="ip-search" type="search" aria-label="检索候选编制" placeholder="按兵种、指挥官、编制或 #编号查找" autocomplete="off">
+        <div id="ip-list"></div>
+      </aside>
+      <section id="ip-desk" aria-label="人数与编制调整"></section>
+    </div>
+    <div id="ip-commit">
+      <div id="ip-summary" aria-live="polite"></div>
+      <p id="ip-error" role="alert" hidden></p>
+      <div id="ip-actions"></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="independent-dialog" aria-labelledby="ig-title">
+  <header class="scholar-heading">
+    <span class="book-seal"><svg class="icon"><use href="#wild-shield"/></svg></span>
+    <h2 id="ig-title">独立军谱</h2>
+    <div class="cx-tabs" id="ig-modes" role="group" aria-label="查看范围">
+      <button data-mode="pairs" aria-pressed="true">完整组合</button>
+      <button data-mode="base" aria-pressed="false">基础野兵</button>
+      <button data-mode="extra" aria-pressed="false">额外守卫</button>
+      <button data-mode="index" aria-pressed="false" title="不限定省份，按名称或编号查找全部编制">编制索引</button>
+    </div>
+    <span id="ig-version"></span>
+    <button id="ig-help" aria-haspopup="dialog"><svg class="icon"><use href="#book"/></svg>生成规则</button>
+    <button id="ig-close" aria-label="关闭独立军谱"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5 19 19M5 19 19 5"/></svg></button>
+  </header>
+  <div id="ig-loading" role="status"></div>
+  <div id="ig-body" hidden>
+    <aside id="ig-controls" aria-labelledby="ig-controls-heading">
+      <div class="ig-section-head">
+        <h3 id="ig-controls-heading">省份条件</h3>
+        <button id="ig-reset" title="恢复默认条件并清除检索"><svg class="icon"><use href="#refresh"/></svg>重置</button>
+      </div>
+      <div id="ig-index-tools">
+        <label>编制类别<select id="ig-category"></select></label>
+        <label>人口类型<select id="ig-index-pop"></select></label>
+        <small>跨时代与地形查找编制。下方强度、人口和胜利点只用于演算人数。</small>
+      </div>
+      <div class="ig-grid ig-local">
+        <label>时代<select id="ig-era"><option value="1">早期 EA</option><option value="2" selected>中期 MA</option><option value="3">晚期 LA</option></select></label>
+        <label>地形<select id="ig-terrain"></select></label>
+      </div>
+      <label class="ig-local" id="ig-coast-field"><input id="ig-coast" type="checkbox">沿海陆地<small id="ig-coast-odds"></small></label>
+      <label class="ig-local">人口类型<select id="ig-poptype"></select></label>
+      <small class="ig-local" id="ig-pop-note"></small>
+      <div class="ig-grid">
+        <label>全局强度 I<input id="ig-strength" type="number" min="0" max="25" value="5" inputmode="numeric"></label>
+        <label>开局人口<input id="ig-population" type="number" min="0" max="327670" value="8000" inputmode="numeric"></label>
+      </div>
+      <div id="ig-victory">
+        <span>胜利点 V</span>
+        <div id="ig-vp" class="cx-tabs" role="group" aria-label="胜利点等级">
+          <button data-vp="0" aria-pressed="true">无</button>
+          <button data-vp="1" aria-pressed="false">一级</button>
+          <button data-vp="2" aria-pressed="false">二级</button>
+          <button data-vp="3" aria-pressed="false">三级</button>
+        </div>
+      </div>
+      <label class="ig-local">王座地点<select id="ig-throne"></select></label>
+      <label class="ig-local">守卫属性<select id="ig-trait">
+        <option value="plain">普通</option><option value="evil">邪恶</option>
+        <option value="wild">荒野</option><option value="both">邪恶与荒野</option>
+      </select></label>
+      <small class="ig-local" id="ig-vp-note"></small>
+      <div id="ig-strength-note"></div>
+    </aside>
+    <section id="ig-choices" aria-label="编制查询">
+      <input id="ig-query" type="search" autocomplete="off" autofocus placeholder="搜索单位、专名、地点、道具或 #编号" aria-label="搜索编制">
+      <div class="ig-grid">
+        <select id="ig-feature" aria-label="编制特征">
+          <option value="">全部特征</option><option value="named">指挥官专名</option>
+          <option value="site">绑定地点</option><option value="fixed">指定道具</option>
+          <option value="roll">随机配装</option>
+        </select>
+        <select id="ig-sort" aria-label="排列方式"><option value="odds">概率优先</option><option value="number">编制编号顺序</option></select>
+      </div>
+      <small id="ig-scope"></small>
+      <div id="ig-list" aria-label="查询结果"></div>
+      <div class="cx-pager">
+        <button id="ig-prev" aria-label="上一页">‹</button>
+        <small id="ig-count" role="status"></small>
+        <button id="ig-next" aria-label="下一页">›</button>
+      </div>
+    </section>
+    <section id="ig-detail" tabindex="-1" aria-label="编制详情"></section>
+  </div>
+</dialog>
+<dialog id="ig-guide" aria-labelledby="ig-guide-title">
+  <header class="scholar-heading"><h2 id="ig-guide-title">独立军生成规则</h2>
+    <button id="ig-guide-close" aria-label="关闭生成规则"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5 19 19M5 19 19 5"/></svg></button>
+  </header>
+  <article>
+    <h3>先选地区，再看编制</h3>
+    <p>本谱收录原版自动生成的开局独立军。地图指定的驻军、模组改动、后续事件和战损不在此列。悬浮单位或道具可预览，点击可翻阅万物图鉴。</p>
+    <p>混合地形先判海域和洞穴。地表陆地依次判定农田、森林、高地、沼泽、荒地，其余按平原处理。单独的山地标记不等于高地。沿海陆地在早、中、晚期分别有 5%、4%、3% 的机会改用沿海编制。</p>
+    <h3>有效强度 S</h3>
+    <p>全局强度大于零时，S 等于全局强度加人口修正，再加胜利点等级的三倍，最低为 1。开局人口按十人向下取整。</p>
+    <div class="ig-thresholds"><span>不足 1,500 <b>−2</b></span><span>1,500 至 3,490 <b>−1</b></span><span>3,500 至 10,000 <b>0</b></span>
+      <span>10,010 至 15,000 <b>+1</b></span><span>15,010 至 20,000 <b>+2</b></span><span>20,010 起 <b>+3</b></span></div>
+    <p>全局强度为零时，S 固定为 0，普通基础守军不出场。枢纽有自己的固定编制，胜利点仍可能追加守卫。</p>
+    <h3>胜利点与额外守卫</h3>
+    <p>一级有一半机会不追加守卫。陆地二级有 15% 进入强力守卫，三级必定进入。其余陆地守卫先判邪恶，再判荒野，每项符合的属性各有 90% 机会生效，最后才选通用守卫。水下只选海域守卫。</p>
+    <p>可以直接选王座带入等级和属性。征服模式也可能保留生成时的胜利点效果，因此两项都能单独指定。绑定地点表示该编制会尝试放置的特殊地点。</p>
+    <h3>概率与人数</h3>
+    <p>限定人口类型后，基础编制按该类型内的比例重算。组合概率等于基础编制概率乘额外守卫概率。关键词与特征筛选只缩小列表。编制索引可跨条件查阅所有条目。</p>
+    <p>5d4 表示投五枚四面开放骰。单枚掷到最大值时减一并续掷，直至不再掷中最大值。2S 是有效强度的两倍，floor 和 ceil 分别向下和向上取整，U 表示区间内等概率取整。</p>
+    <p>护卫每次限制为 0 至 5 人，每位指挥官最多四个编队。均值用于比较规模，实际人数随骰点变化。展开「兵力合计」可按单位编号查看汇总。</p>
+    <p>指定道具按标注概率尝试配发。随机配装的等级表示图鉴中的锻造等级，每次单独判定。已有装备、槽位与可装备条件会影响最终携带的物品。</p>
+    <p>带有随机配装的指挥官还会按实际魔法道等级获得相应的宝石或血奴。将鼠标悬停在随机配装说明上可查看每级的数量范围。</p>
+  </article>
+</dialog>
 <dialog id="codex-dialog" aria-labelledby="codex-heading">
   <header class="scholar-heading">
     <span class="book-seal"><svg class="icon"><use href="#codex-seal"/></svg></span>
@@ -535,6 +727,7 @@
       <button id="cx-unit" aria-pressed="true">单位</button>
       <button id="cx-spell" aria-pressed="false">法术</button>
       <button id="cx-relic" aria-pressed="false">魔法物品</button>
+      <button id="cx-site" aria-pressed="false">魔法地点</button>
     </div>
     <span id="cx-version"></span>
     <button id="cx-back" disabled>‹ 返回</button>
@@ -544,9 +737,9 @@
     <aside>
       <input id="cx-query" type="search" autocomplete="off" placeholder="搜索名称、编号、特质或魔法道" aria-label="搜索图鉴">
       <div class="cx-filters">
-        <select id="cx-category" aria-label="单位分类、法术学派或物品类型"></select>
+        <select id="cx-category" aria-label="单位分类、法术学派、物品或地点类型"></select>
         <select id="cx-path" aria-label="魔法道"></select>
-        <select id="cx-scope" aria-label="招募国家、法术类别或锻造等级"></select>
+        <select id="cx-scope" aria-label="招募国家、法术类别、锻造或搜索等级"></select>
         <button id="cx-reset">重置</button>
       </div>
       <div id="cx-list" aria-label="查询结果"></div>
@@ -668,7 +861,7 @@
   <p id="roster-status" role="status"></p>
   <div id="roster-editor" hidden>
     <div class="bar roster-tools">
-      <input type="search" id="roster-search" placeholder="单位、指令、法术、装备…" aria-label="查找姓名、兵种、指令、目的省、编号、伤病、脚本、法阵、装备或宝石">
+      <input type="search" id="roster-search" placeholder="单位、雇佣兵、指令、装备…" aria-label="查找姓名、兵种、雇佣兵、指令、目的省、编号、伤病、脚本、法阵、装备或宝石">
       <select id="roster-order" aria-label="按本回合指令与目标省份筛选" hidden></select>
       <select id="roster-inventory" aria-label="按指挥官携带物品筛选">
         <option value="">携带不限</option>
@@ -890,6 +1083,10 @@
     <label for="output">输出目录</label>
     <input id="output" spellcheck="false">
     <button type="button" data-pick="output" hidden>选择目录…</button>
+  </div>
+  <div class="snapshot-status">
+    <strong id="game-data-status">游戏快照</strong>
+    <span>游戏更新后，给启动命令加上 <code>--update-game-data</code> 即可刷新。更换游戏路径不会自动更新。</span>
   </div>
   <p id="path-status" class="hint" role="status" hidden></p>
   <div class="bar path-actions">

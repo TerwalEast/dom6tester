@@ -7,7 +7,7 @@ import shutil
 import tempfile
 import time
 
-from ..arena import arena_mods
+from ..arena import arena_mods, independent
 from .. import config, research
 from .. import battlefield, chronicle, desktop_map, lineage, tracking
 from .. import platforms, veterans
@@ -112,6 +112,9 @@ def stage_request(req, output, prefix="Arena"):
         raise ValueError("双方需选择不同的国家")
     for side in ("player", "enemy"):
         research.normalize_levels(req[side].get("research", {}))
+        for pick in req[side]["picks"]:
+            if "formation" in pick:
+                independent.selected(pick, independent.members(pick))
         if "inherit" in req[side]:
             req[side]["inherit"] = veterans.options(req[side]["inherit"])
     engine = engine_file(req["engine"])

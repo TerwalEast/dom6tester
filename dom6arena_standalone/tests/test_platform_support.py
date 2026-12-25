@@ -60,18 +60,41 @@ class PlatformPathsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             desktop.normalize_paths(dict(output=str(game / "early.trn")))
 
-    @patch.object(sys, "platform", "darwin")
-    def test_bundle_executable_and_assets(self):
-        app = self.root / "Dominions 6.app"
-        binary = app / "Contents/MacOS/dom6_mac"
+    def mac_bundle(self, name, executable):
+        app = self.root / name
+        binary = app / "Contents/MacOS" / executable
         binary.parent.mkdir(parents=True)
         binary.touch(mode=0o755)
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": binary.name}))
+        return app, binary
+
+    @patch.object(sys, "platform", "darwin")
+    def test_bundle_executable_and_assets(self):
+        app, binary = self.mac_bundle("Dominions 6.app", "dom6_mac")
         data = app / "Contents/Resources/data"
         data.mkdir(parents=True)
         self.assertEqual(paths.engine_file(app), binary)
         self.assertEqual(paths.engine_file(self.root), binary)
         self.assertEqual(current().engine_environment(self.root, binary)["DOM6_DATA"], str(data))
+
+    @patch.object(sys, "platform", "darwin")
+    def test_tester_launcher_is_never_the_game(self):
+        launcher, binary = self.mac_bundle("Dom6Tester.app", "Dom6Tester")
+        steam = self.root / "Steam/Dominions6"
+        steam.mkdir(parents=True)
+        (steam / "dom6_mac").touch(mode=0o755)
+        with patch.object(paths, "engine_candidates", return_value=[self.root, steam]):
+            self.assertEqual(paths.default_engine(), str(steam / "dom6_mac"))
+        for wrong in (launcher, binary, self.root):
+            with self.subTest(path=wrong), self.assertRaises(ValueError):
+                paths.engine_file(wrong)
+
+        # A real game can also be installed next to the tester.
+        app, game = self.mac_bundle("Dominions 6.app", "Dominions6")
+        data = app / "Contents/Resources/data"
+        data.mkdir(parents=True)
+        (data / "res.trs").touch()
+        self.assertEqual(paths.engine_file(self.root), game)
 
     @patch.object(sys, "platform", "win32")
     def test_secondary_library_and_workshop(self):

@@ -319,29 +319,38 @@ def trait_help(data, unit):
     return pairs
 
 
-def leadership_ranks(data):
+def leadership_ranks(data, count=None):
     # The five banner variants follow the leadership flags, not current capacity.
     _, start = tables(data)
-    if (name_at(data, start+4135*UNIT_SIZE), name_at(data, start+4138*UNIT_SIZE)) != ("Brine Bull", "end"):
+    if count is None:
+        count = next((n for n in range(4138, 65536)
+                      if name_at(data, start+n*UNIT_SIZE) == "end"), 0)
+    if not count or name_at(data, start+count*UNIT_SIZE) != "end":
         raise ValueError("请核对单位表和统率标志")
     ranks = []
-    for n in range(4138):
+    for n in range(count):
         flags = data[start+n*UNIT_SIZE+0x373]
         rank = (1 if flags & 3 else 2) + bool(flags & 4) + 2*bool(flags & 8) + 3*bool(flags & 16)
         ranks.append(str(min(rank, 5)))
     return "".join(ranks)
 
 
+def icon_strip(data, indices, size):
+    """Encode a compact, lossless strip of original square misc.trs frames."""
+    frames = [frame(data, i) for i in indices]
+    if not frames or any((w,h) != (size,size) or not any(rgba[3::4]) for w,h,rgba in frames):
+        raise ValueError("地图或招募图标尺寸异常")
+    row = 4 * size
+    image = b"".join(b"\0" + b"".join(rgba[j:j+row] for _,_,rgba in frames)
+                     for j in range(0,row*size,row))
+    return (b"\x89PNG\r\n\x1a\n" +
+            png_chunk(b"IHDR", struct.pack(">IIBBBBB", len(frames)*size, size, 8, 6, 0, 0, 0)) +
+            png_chunk(b"IDAT", zlib.compress(image, 9)) + png_chunk(b"IEND", b""))
+
+
 def cost_atlas(data):
     """The two recruitment icons use misc.trs, distinct from res.trs."""
-    frames = [frame(data, i) for i in (160,161)]
-    if any((w,h) != (32,32) for w,h,_ in frames):
-        raise ValueError("招募消耗图标尺寸异常")
-    image = b"".join(b"\0" + b"".join(rgba[j:j+128] for _,_,rgba in frames)
-                     for j in range(0,4096,128))
-    return (b"\x89PNG\r\n\x1a\n" +
-            png_chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 32, 8, 6, 0, 0, 0)) +
-            png_chunk(b"IDAT", zlib.compress(image, 9)) + png_chunk(b"IEND", b""))
+    return icon_strip(data, (160,161), 32)
 
 
 def atlas(data, icons):

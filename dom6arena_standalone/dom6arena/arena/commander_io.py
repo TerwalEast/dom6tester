@@ -1,10 +1,11 @@
 """Commander records, equipment and orders."""
 from __future__ import annotations
 
-import struct
+from functools import lru_cache
 from pathlib import Path
+import struct
 
-from .. import config, savecrc
+from .. import config, savecrc, trn_parse
 from . import arena_mods, god_records, layout
 
 
@@ -79,6 +80,49 @@ def _com_name_start(raw: bytes, pos: int) -> int | None:
     return None
 
 
+def commander_offsets(raw, units, stop):
+    """Index the commander vector following a complete unit vector by UID.
+
+    A promoted soldier may have any chassis, a custom name and no squads.
+    Only trust a complete sequence of name + fixed-size body records.
+    """
+    if units is None:
+        return None
+    pos = units.stop + 4
+    offsets = {}
+    while pos + 4 <= stop:
+        if raw.startswith(b'\xff' * 4, pos):
+            return offsets
+        end = raw.find(b'\x4f', pos + 4, min(pos + 132, stop))
+        if end < 0 or end + 1 + COM_BODY > stop:
+            return None
+        uid, = struct.unpack_from('<I', raw, end + 1)
+        if uid:
+            if uid in offsets or uid >= 10_000_000:
+                return None
+            offsets[uid] = (pos + 4, end)
+        pos = end + 1 + COM_BODY
+    return None
+
+
+@lru_cache(maxsize=4)
+def _national_commanders(raw: bytes):
+    units = trn_parse.national_unit_offsets(raw)
+    return commander_offsets(raw, units, len(raw))
+
+
+def commander_at(raw, name_start, name_end):
+    # Latin-1 keeps each original byte for god_records.enc when copying a
+    # name into the arena. The table boundaries also support one-letter,
+    # lowercase and user-supplied names.
+    name = bytes(b ^ layout.XOR for b in raw[name_start:name_end]).decode('latin1')
+    uid, *slots = struct.unpack_from('<6I', raw, name_end + 1)
+    end = name_end + 1 + COM_BODY
+    return dict(comid=struct.unpack_from('<I', raw, name_start - 4)[0],
+                name=name, uid=uid, slots=slots, squads=[v for v in slots if v != 0xffffffff],
+                tail=bytes(raw[end - COM_TAIL:end]), start=name_start - 4, end=end)
+
+
 def trn_commander(raw: bytes, uid: int, *, god_name: str = '') -> dict | None:
     """The com record of unit ``uid`` in a .trn, or None if it has none.
 
@@ -86,6 +130,12 @@ def trn_commander(raw: bytes, uid: int, *, god_name: str = '') -> dict | None:
     ``0x4f + uid`` elsewhere in the file is rejected by the name check
     (printable, second letter lowercase) and the squad-slot check.
     """
+    if not 0 < uid < 10_000_000:
+        return None
+    offsets = _national_commanders(bytes(raw))
+    if offsets is not None:
+        return commander_at(raw, *offsets[uid]) if uid in offsets else None
+    # Partial turns and individual commander records have no vector marker.
     pat = b'\x4f' + struct.pack('<I', uid)
     # User-named pretenders may be all caps, a single letter, etc. When
     # both the design name and unit ID are known we can match them exactly
@@ -99,26 +149,8 @@ def trn_commander(raw: bytes, uid: int, *, god_name: str = '') -> dict | None:
             name_start = start
         else:
             name_start = _com_name_start(raw, pos)
-        if name_start is not None:
-            # latin-1 keeps one char per byte, so enc() writes the name back
-            # unchanged.  Commander names are not plain ASCII: saves with
-            # accented names (Nidavangr, ...) store them as UTF-8 bytes.
-            name = bytes(b ^ layout.XOR for b in raw[name_start:pos]).decode('latin1')
-            body = raw[pos + 5:pos + 5 + COM_BODY - 4]
-            if len(body) == COM_BODY - 4:
-                squads = struct.unpack_from('<5I', body, 0)
-                tail = body[20:20 + COM_TAIL]
-                # Squads may be any mix of ids and ff (including five ff for
-                # a hero / commander with no squads and default orders, e.g.
-                # Hanif); the name check above is the garbage guard.
-                return {'comid': struct.unpack_from('<I', raw,
-                                                    name_start - 4)[0],
-                        'name': name, 'uid': uid,
-                        'slots': list(squads),
-                        'squads': [v for v in squads if v != 0xFFFFFFFF],
-                        'tail': bytes(tail),
-                        'start': name_start - 4,
-                        'end': pos + 5 + COM_BODY - 4}
+        if name_start is not None and pos + 1 + COM_BODY <= len(raw):
+            return commander_at(raw, name_start, pos)
         pos = raw.find(pat, pos + 1)
     return None
 
@@ -223,7 +255,8 @@ def _item_max_from_mods(mods, installed=None) -> int:
     root = config.RESOURCES_DIR / 'mods'
     if installed is None:
         installed = arena_mods.installed_mods()
-    best = VANILLA_ITEM_MAX
+    from .. import game_snapshot
+    best = max(VANILLA_ITEM_MAX, game_snapshot.manifest().get("item_max", 0))
     for mod in mods:
         name = Path(str(mod)).name
         paths = list(installed.get(name, []))

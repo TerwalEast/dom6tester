@@ -152,22 +152,60 @@ def _terrain(raw, body, anchor):
     return None if mask is None else desktop_map.terrain_key(mask)
 
 
-def current_land(raw, province, spans, anchor=None):
-    """The current view, including capitals whose two names differ."""
+def _land_name(encoded):
+    text = bytes(value ^ 79 for value in encoded)
+    try:
+        return text.decode("utf-8")
+    except UnicodeDecodeError:
+        return text.decode("latin1")
+
+
+def current_land(raw, province, spans, anchor=None, *, locations=None):
+    """Read the observer's live record, optionally indexing its geographic data."""
     fallback = None
-    for body, name, _ in _records(raw, province, spans):
-        decoded = bytes(value ^ 79 for value in name).decode("latin1")
+    for body, name, original in _records(raw, province, spans):
+        decoded = _land_name(name)
         owner = struct.unpack_from("<H", raw, body + 34)[0]
-        mask = _terrain_mask(raw, body, anchor)
-        if mask is not None and mask & desktop_map.UNKNOWN:
+        offset = _terrain_offset(raw, body, anchor)
+        if anchor is not None and anchor.mask & desktop_map.CAVE_WALL:
+            # A header-shaped sequence elsewhere in the turn is not a land
+            # record for solid rock. Keep a confirmed wall non-interactive.
+            if offset is None:
+                continue
+            return {"hidden": True, "owner": None, "field": None, "terrain": None}
+        mask = struct.unpack_from("<Q", raw, offset)[0] if offset is not None else None
+        hidden = mask is not None and bool(mask & desktop_map.UNKNOWN)
+        valid = decoded.isprintable() and "\ufffd" not in decoded
+        known_owner = owner in (0, 65535) or owner in gamedata.nations()
+        if (locations is not None and valid and (hidden or known_owner) and offset is not None
+                and not (mask | anchor.mask) & desktop_map.CAVE_WALL):
+            # The first 12 words are site slots. The low three victory bits
+            # and a separate claimant follow variable-length province data.
+            # Neither field identifies who currently controls the province.
+            old = _land_name(original)
+            points = raw[offset - 8] & 7
+            claimant = (struct.unpack_from("<H", raw, offset + 183)[0]
+                        if points and offset + 185 <= len(raw) else None)
+            locations[province] = (decoded, old, struct.unpack_from("<12H", raw, body), points, claimant)
+        if hidden:
             # An explicit fog record can retain hints such as Sea. A name
             # that failed to decode must not restore the original terrain.
-            return {"hidden": True, "owner": None, "field": None, "terrain": None}
-        if decoded.isprintable() and (owner in (0, 65535) or owner in gamedata.nations()):
+            concealed = {"hidden": True, "owner": None, "field": None, "terrain": None}
+            if valid:
+                return concealed
+            # A string terminator can also resemble the header for #79.
+            fallback = concealed
+            continue
+        if valid and known_owner:
             record = {"name": decoded, "owner": owner if owner not in (0, 65535) else None,
                       "field": _source(raw, body), "terrain": None}
             if mask is not None:
                 record.update(terrain=desktop_map.terrain_key(mask), terrain_bits=hex(mask))
+                # The population word is in tens. Zero is also used when the
+                # observer has no local population information.
+                residents, = struct.unpack_from("<H", raw, offset - 12)
+                if 0 < residents <= 32767:
+                    record["population"] = residents * 10
                 # Only the observer's live province record can place a fort.
                 # Do not infer one from PD, a capital name or a battle replay.
                 fort = raw[body + 43]

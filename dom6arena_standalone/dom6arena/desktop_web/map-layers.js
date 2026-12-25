@@ -72,6 +72,27 @@ const MapLayers = (() => {
     return !!anchor && anchor[2][0]!=="wall" && anchor[2][0]!=="unknown";
   }
 
+  // The observer's anchors remain authoritative for armies, flags, forts
+  // and order selection. A relief anchor only enables geographic inspection.
+  function displayed(map) {
+    return map.relief && (map.fog==="soft" || map.fog==="off") ? map.relief : map;
+  }
+
+  function inspectable(map,num) {
+    return selectable(displayed(map).anchors[num-map.first]);
+  }
+
+  // Leave room for markers at the wrapped seams. Where the viewport has
+  // little horizontal space the zoom buttons sit in the lower gutter.
+  function fitted(map,w,h) {
+    const pad=Math.min(13,Math.floor(Math.min(w,h)/10));
+    let scale=Math.min((w-2*pad)/map.width,(h-2*pad)/map.height);
+    if ((h-map.height*scale)/2<43 && w>=180) {
+      scale=Math.min(scale,(w-88)/map.width);
+    }
+    return {scale,x:(w-map.width*scale)/2,y:(h-map.height*scale)/2};
+  }
+
   // At fit-to-window scale show the world once. When zoomed in, each
   // wrapping axis can show two neighbouring pieces of that same world.
   function project(map,view,width,height) {
@@ -100,7 +121,7 @@ const MapLayers = (() => {
       // Markers can extend over a border. Pick them in reverse paint order,
       // leaving transparent pixels and the space between units clickable.
       overlay(num,x,y,w,h,contains=null) {
-        if (selectable(map.anchors[num-map.first])) overlays.push({num,x,y,w,h,contains});
+        if (inspectable(map,num)) overlays.push({num,x,y,w,h,contains});
       },
       at(x,y) {
         for (let i=overlays.length-1;i>=0;--i) {
@@ -111,7 +132,8 @@ const MapLayers = (() => {
         const px=X.index(x), py=Y.index(y);
         if (px<0 || py<0 || px>=map.width || py>=map.height) return null;
         const local=map.pixels[py*map.width+px];
-        return selectable(map.anchors[local-1]) ? map.first+local-1 : null;
+        const num=map.first+local-1;
+        return local && inspectable(map,num) ? num : null;
       }
     };
   }
@@ -122,11 +144,22 @@ const MapLayers = (() => {
     const placed=[];
     for (const tag of labels.sort((a,b)=>b.priority-a.priority)) {
       const {x,below,above,width,focus}=tag;
-      const left=Math.round(Math.max(1,Math.min(x-width/2,w-width-1)));
+      let left=Math.round(Math.max(1,Math.min(x-width/2,w-width-1)));
       const positions=below===above ? [below,below-18,below+18] : [below,above];
       const fits=y=>y>=9 && y<=h-9 && !blocked.some(r=>
         left<r.right+2 && left+width>r.left-2 && y-8<r.bottom+1 && y+8>r.top-1);
       let y=positions.map(Math.round).find(fits);
+      if (y===undefined && tag.badge && !focus) {
+        // A capital can be right against a map edge, above a crowded
+        // keep. Try a caption beside its crown before dropping the label.
+        const {left:l,right:r,top,bottom}=tag.badge;
+        const centre=Math.max(9,Math.min(h-9,Math.round((top+bottom)/2)));
+        for (const start of [Math.ceil(r+3),Math.floor(l-width-3),Math.ceil(r+7),Math.floor(l-width-7)]) {
+          if (start<1 || start+width>w-1) continue;
+          left=start;
+          if (fits(centre)) { y=centre; break; }
+        }
+      }
       if (y===undefined) {
         if (!focus) continue;
         y=Math.round(Math.max(9,Math.min(below>h-9 ? above : below,h-9)));
@@ -168,7 +201,7 @@ const MapLayers = (() => {
     return bytes;
   }
 
-  async function prepare(map, turn, provinces={}) {
+  async function raster(map, turn) {
     let result;
     try { result=await paint(map,endpoint("map-art",{id:turn})); }
     catch (e) {
@@ -179,6 +212,34 @@ const MapLayers = (() => {
     delete map.heights;
     map.surface=surface(map,result.rgba);
     map.legend=result.legend || {};
+    return result;
+  }
+
+  // Fetch a second terrain pass only on an explicit request. Never let an
+  // old plane's in-flight download cancel the new plane's worker.
+  async function loadRelief(map,turn,index,current) {
+    const base=await api("plane",{id:turn,index,relief:1});
+    if (!current()) return;
+    if (base.first!==map.first || base.width!==map.width || base.height!==map.height ||
+        base.anchors.length!==map.anchors.length ||
+        base.anchors.some(([x,y],i)=>x!==map.anchors[i][0] || y!==map.anchors[i][1])) {
+      throw Error("地图已变化，请重新读取回合");
+    }
+    if (!await raster(base,turn) || !current()) return;
+    // Only the original plane owns the ID raster and hit areas.
+    map.relief={surface:base.surface,anchors:base.anchors,legend:base.legend};
+  }
+
+  async function reveal(map,turn,index,current) {
+    if (map.relief || map.known===map.total) return;
+    map.loadingRelief ??= loadRelief(map,turn,index,current).finally(()=>{delete map.loadingRelief;});
+    await map.loadingRelief;
+  }
+
+  async function prepare(map, turn, provinces={}) {
+    const result=await raster(map,turn);
+    if (!result) return;
+    map.fog="full";
     map.contours=new Map();
     map.fortIcons=new Map();
     for (const [id,image] of Object.entries(result.forts || {})) {
@@ -201,7 +262,14 @@ const MapLayers = (() => {
 
   function draw(ctx,map,view,ownerColor) {
     const {x,y,scale}=view, w=map.width*scale, h=map.height*scale;
-    ctx.drawImage(map.surface,x,y,w,h);
+    const terrain=displayed(map);
+    ctx.drawImage(terrain.surface,x,y,w,h);
+    if (terrain!==map && map.fog==="soft") {
+      ctx.save();
+      ctx.globalAlpha=.48;
+      ctx.drawImage(map.surface,x,y,w,h);
+      ctx.restore();
+    }
     if (ownerColor) {
       map.ownership ??= surface(map,colorLayer(map,ownerColor));
       ctx.drawImage(map.ownership,x,y,w,h);
@@ -286,7 +354,7 @@ const MapLayers = (() => {
     ctx.scale(view.scale,view.scale);
     ctx.lineCap="square";
     const draw=(num,inks)=>{
-      if (!selectable(map.anchors[num-map.first])) return;
+      if (!inspectable(map,num)) return;
       const path=contour(map,num);
       for (let i=0;i<inks.length;i++) {
         ctx.lineWidth=(1.5+2*(inks.length-i-1))/view.scale;
@@ -298,5 +366,5 @@ const MapLayers = (() => {
     for (const [num,sides] of selected) draw(num,["#23190e",...sides.map(side=>colors[side])]);
     ctx.restore();
   }
-  return {cancel,prepare,draw,mark,selectable,project,placeLabels,fortSize,drawFort,frames,surface};
+  return {cancel,prepare,reveal,displayed,inspectable,draw,mark,selectable,fitted,project,placeLabels,fortSize,drawFort,frames,surface};
 })();

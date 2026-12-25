@@ -9,7 +9,7 @@ from unittest.mock import patch
 from dom6arena.arena import god_records, turn_picks
 from dom6arena.jobs import inspection, trial, staging, viewer
 from dom6arena import desktop_web, lineage, turn_archive, turn_sources
-from dom6arena import research, savecrc, trn_parse
+from dom6arena import research, savecrc, site_history, trn_parse
 
 
 ATLANTIS = (6, 4, 5, 5, 4, 4, 0)
@@ -304,6 +304,38 @@ class TurnArchiveTests(unittest.TestCase):
 
     def collect(self, main=None):
         return turn_archive.collect(self.path,inspection.inspect(self.path),self.output,main or self.main)
+
+    def test_battle_sites_are_incremental_per_observer_and_turn_version(self):
+        def battle(*ids):
+            header = trn_parse.VCR_MAGIC + struct.pack("<4I", 4, 203, 88, 6)
+            land = struct.pack("<I", 203) + bytes(v ^ 79 for v in b"Woods\0Woods\0")
+            body = struct.pack("<" + "H"*len(ids), *ids).ljust(54, b"\0") + b"\x63\x01"
+            return header.ljust(60, b"\0") + land + body + trn_parse.BCD_HEAD
+
+        self.path.write_bytes(turn(battle(513, 0, 65535, 513)))
+        self.path.with_name("mek.trn").write_bytes(turn(battle(685), nation=6))
+        with patch.object(site_history, "capture", return_value={}):
+            self.collect()  # A backup created before the site index existed.
+        key = turn_archive.catalog(self.output)["entries"][0]["id"]
+        self.path.write_bytes(turn(battle(1092), number=38))
+        self.assertEqual(self.collect()["site_history"]["pending"], 1)
+        info = inspection.inspect(self.path)
+        history = turn_archive.backfill_sites(self.path, info, self.output)
+        reports = history["provinces"][203]["reports"]
+        self.assertEqual(reports, [[37, [513, 513]], [38, [1092]]])
+        with patch.object(site_history, "observations", side_effect=AssertionError("read twice")):
+            self.assertEqual(self.collect()["site_history"]["provinces"][203]["reports"], reports)
+        old, _, other = self.inspect_backup(key, "mek.trn")
+        view = turn_archive.collect(old, other, self.output, self.main)["site_history"]
+        self.assertEqual(view["provinces"][203]["reports"], [[37, [685]]])
+        self.path.write_bytes(turn(battle(438)))
+        self.assertEqual(self.collect()["site_history"]["turns"], [37])
+        old, _, archived = self.inspect_backup(key)
+        view = turn_archive.collect(old, archived, self.output, self.main)["site_history"]
+        self.assertEqual(view["provinces"][203]["reports"], [[37, [513, 513]]])
+        self.path.write_bytes(turn(number=39))
+        latest = self.collect()["site_history"]
+        self.assertEqual(latest["provinces"][203]["reports"], [[37, [438]], [38, [1092]]])
 
     def test_archive_is_per_turn_and_immutable_across_nation_views(self):
         folder=self.path.parent

@@ -238,6 +238,18 @@ def scrub_commanders(raw: bytearray, base: int, stride: int, count: int,
     return scrubbed
 
 
+def _free_unit_slot(raw: bytearray, off: int, stride: int) -> None:
+    """Restore the engine's empty record while preserving its packed UID."""
+    # Type 0 in a live record is an actual "no one" combatant. A free slot
+    # has no HP or live marker (+66), and belongs to neither nation 0
+    # (independents) nor any province. Clear stale commander and mount data too.
+    raw[off + 4:off + stride] = bytes(stride - 4)
+    struct.pack_into('<i', raw, off + 28, -1)           # no squad
+    struct.pack_into('<HH', raw, off + 36, 0xFFFF, 0xFFFF)
+    struct.pack_into('<H', raw, off + 64, 0xFFFF)
+    struct.pack_into('<i', raw, off + 81, -1)           # no master
+
+
 def clear_independents(raw: bytearray, base: int, stride: int, count: int,
                         keep_nations: set[int]) -> list[int]:
     """Remove every unit not owned by one of the two arena nations.
@@ -248,23 +260,19 @@ def clear_independents(raw: bytearray, base: int, stride: int, count: int,
     here, never a gameplay setting: whatever it had to be to make the table
     hold both armies, no independent survives.
 
-    Returns the offsets that were cleared; their type is set to 0, which
-    makes the host delete the record and keep the slot available.
+    Called after both real nations have claimed their records, before any
+    selected troops are made independent. Return the released offsets so
+    their old commander records can be detached.
     """
     cleared: list[int] = []
     for k in range(count):
         off = base + k * stride
         if struct.unpack_from('<H', raw, off + 64)[0] in keep_nations:
             continue
-        p1, _ = struct.unpack_from('<HH', raw, off + 36)
-        if p1 == 0xFFFF:                     # already a free slot
+        if struct.unpack_from('<H', raw, off + 36)[0] == 0xFFFF:
             continue
-        if struct.unpack_from('<H', raw, off + 32)[0] == 0:
-            continue
+        _free_unit_slot(raw, off, stride)
         cleared.append(off)
-    for off in cleared:
-        struct.pack_into('<H', raw, off + 32, 0)
-        struct.pack_into('<HH', raw, off + 36, 0, 0)
     return cleared
 
 
@@ -406,13 +414,12 @@ def write_nation_army(raw: bytearray, base: int, stride: int, count: int,
     used = {god_off, *slots}
 
     # Exactly one record per nation may be its king, and that king must still
-    # be a god.  Every slot below receives an ordinary unit type (a commander
-    # or a troop -- never a chassis, ``unit_role`` keeps those out of the
-    # composition), so it must not stay marked as a king: a borrowed or
+    # be a god. Other slots may share its chassis but must not stay
+    # marked as a king: a borrowed or
     # surplus record that keeps com type 4 / flag 636 while its type is, say,
     # 1095 Keeper of the Tombs aborts the host with
     # "bc: king is no god (p113, ...)".  The same applies to the surplus
-    # records handed to the other nation (the caller clears their type).
+    # records that may be borrowed by the other nation.
     for off in records:
         if off == god_off:
             continue
@@ -472,10 +479,10 @@ def write_nation_army(raw: bytearray, base: int, stride: int, count: int,
         struct.pack_into('<i', raw, off + 66, -1)
 
     # Rider flag (bit 0x80 of +25) — written here, not in apply_master_chain,
-    # because it only depends on whether this unit IS a rider.  The mount
-    # flag (bit 0x01 of +26) is likewise decided by the spec: only a unit that
-    # points at its rider (master > 0) is a mount.  Inherited arena records
-    # can be mounts themselves, and leaving that bit on a plain troop makes
+    # because it only depends on whether this unit IS a rider. Both the
+    # elephant and its extra archers point at the lead rider. The archers
+    # carry the rider bit and must not also receive the mount bit. Inherited
+    # records can be mounts, and leaving that bit on a plain troop makes
     # the host abort with "bc: mount with master -1".
     for off, spec in zip(slots, specs):
         flags = raw[off + 25]
@@ -483,7 +490,7 @@ def write_nation_army(raw: bytearray, base: int, stride: int, count: int,
             raw[off + 25] = flags | 0x80
         else:
             raw[off + 25] = flags & ~0x80
-        if spec.get('master', -1) > 0:
+        if spec.get('master', -1) > 0 and not spec.get('rider', 0):
             raw[off + 26] |= 0x01
         else:
             raw[off + 26] &= 0xFE
@@ -494,11 +501,7 @@ def write_nation_army(raw: bytearray, base: int, stride: int, count: int,
     #
     # The surplus is everything not used above.  It must be computed from
     # ``used`` and not sliced by count: the god record sits past the borrowed
-    # slots, so ``records[needed:]`` also contains the king.  The caller
-    # reassigns surplus records to the other nation and zeroes their type,
-    # which would strip this nation of its king (the borrowed, zeroed king
-    # record was then picked as the *other* nation's king -- "king is no
-    # god").
+    # slots, so ``records[needed:]`` could give the king to the other nation.
     return god_off, [god_off] + slots, [off for off in records
                                        if off not in used]
 
@@ -507,9 +510,8 @@ def apply_master_chain(raw: bytearray, slots: list[int],
                         specs: list[dict]) -> None:
     """Patch the master chain (unit record +81) for the units in ``slots``.
 
-    Riders whose source records had ``master == -2`` keep ``master = -2`` —
-    the engine recognises them as commanders.  Mounts whose source records
-    had ``master > 0`` (pointing at their rider's source uid) are rewritten
+    Primary riders keep ``master == -2`` regardless of commander status.
+    Mounts and passengers with ``master > 0`` (their rider's source uid) are rewritten
     to point at the rider's **new** target uid.  Specs without a ``src_uid``
     (int-only composition or enemy extra units) are written as plain units.
     """
@@ -639,12 +641,7 @@ def repair_mount_pairs(raw: bytearray, base: int, stride: int, count: int,
             continue
         if rider in touched:
             off = base + (mount - 1) * stride
-            struct.pack_into('<H', raw, off + 32, 0)
-            struct.pack_into('<HH', raw, off + 36, 0, 0)
-            struct.pack_into('<H', raw, off + 62, 0xFFFF)
-            struct.pack_into('<i', raw, off + 81, -1)
-            raw[off + 25] &= 0x7F
-            raw[off + 26] &= 0xFE
+            _free_unit_slot(raw, off, stride)
         else:
             off = base + (rider - 1) * stride
             struct.pack_into('<i', raw, off + 81, -1)

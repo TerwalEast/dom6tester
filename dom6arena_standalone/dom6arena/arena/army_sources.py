@@ -4,7 +4,7 @@ from __future__ import annotations
 import struct
 
 from .. import gamedata, roster, trn_parse, veterans
-from . import battle_reports, commander_io, god_records, layout
+from . import battle_reports, commander_io, god_records, independent, layout
 
 
 def province_records(raw: bytes, provinces: list[int],
@@ -29,9 +29,9 @@ def army_unitspecs(raw: bytes, records: list[dict]) -> list[dict]:
     - ``src_uid`` — source .trn uid; used by :func:`apply_master_chain` to
       remap mount chains (a mount's master points at its rider's source uid,
       which must become the rider's *new* target uid).
-    - ``master`` — ``-2`` = this unit IS a commander/rider, ``-1`` = plain
-      unit, positive int = mount whose master has that source uid (written
-      at +81 by :func:`apply_master_chain`).
+    - ``master`` — ``-2`` = primary rider, ``-1`` = unmounted unit, positive
+      int = mount or passenger linked to that rider's source uid. This
+      field is independent of commander status.
     - ``rider`` — 1 when the rider bit (+25:7) must be set in ftherlnd.
     """
     specs: list[dict] = []
@@ -64,7 +64,15 @@ def without_debug(raw: bytes, records: list[dict]) -> list[dict]:
     """
     # A .trn record carries a 4 byte prefix versus the ftherlnd unit table
     # (uid at +4 instead of +0), so the master chain sits at +85, not +81.
-    drop = {r['uid'] for r in records if r['type'] in layout.DEBUG_TYPES}
+    # A regular recruit or a hired captain can share type 46 with the
+    # debug grant. Only filter it alongside the mod's distinctive units.
+    grants = {(r['nation'], r['province']) for r in records
+              if r['type'] in (9001, 9002) and r['origin'] != trn_parse.MERCENARY_ORIGIN}
+    if not grants:
+        return records
+    drop = {r['uid'] for r in records if r['type'] in layout.DEBUG_TYPES
+            and (r['nation'], r['province']) in grants
+            and r['origin'] != trn_parse.MERCENARY_ORIGIN}
     changed = True
     while changed:
         changed = False
@@ -95,22 +103,11 @@ def _has_commander_stats(unit) -> bool:
 
 
 def unit_role(unit_id: int) -> str:
-    """Classify a unit id as ``'pretender'``, ``'cmdr'`` or ``'unit'``.
+    """Estimate the usual role of an unidentified scout sighting.
 
-    The type comes from the Dom6 Inspector's categories, resolved by id alone
-    (``gamedata.unit_type_role``): a pretender chassis is a god, an id that
-    some nation recruits as a commander (or as a hero, attributes 139..149) is
-    a commander, an id that some nation recruits as a troop is a troop.  A
-    nation lookup cannot be used here: a scout report never names the army's
-    nation and the arena enemy nation is picked at random, so the copied units
-    are typed by what their id is.  The union of all commander lists and the
-    union of all troop lists are disjoint, so the id alone decides.  The
-    export leaves summons, mercenaries and mod units out of every list, so
-    those fall back to the commander-only columns of units.csv (magic paths --
-    ``_has_commander_stats``), exactly like the Inspector's "Summoned"
-    category, which is split into commanders and units the same way.  A god
-    chassis gets its own role: the callers decide what to do with it (the
-    scout report turns it into the enemy pretender).
+    Use the Inspector's recruitment lists, then magic attributes for
+    unlisted types. A known individual can have any role regardless of
+    type, including a promoted soldier or a mercenary captain.
     """
     role = gamedata.unit_type_role(unit_id)
     if role is not None:
@@ -189,10 +186,9 @@ def _visible_enemy_units(raw: bytes, province: int,
     Returns ``(specs, orphan mounts)`` in the shape :func:`write_nation_army`
     takes, so the rider/mount pair survives the copy:
 
-    - a mount is a record whose ``master`` is positive (it points at its
-      rider's uid); it is kept with ``master = <rider src_uid>`` and
-      :func:`apply_master_chain` rewrites that to the rider's new ftherlnd
-      uid, while ``+26:0`` marks it as a mount.
+    - a mount or passenger has a positive ``master``. The rider flag
+      distinguishes passengers from the mount. :func:`apply_master_chain`
+      rewrites the link to the primary rider's new ftherlnd uid.
     - a rider is any unit a kept mount points at, or one already flagged
       ``+25:7``; ``master = -2`` and ``+25:7`` are exactly what the engine
       writes for its own mounted pairs, so a mounted *troop* goes in as ``-2``
@@ -251,7 +247,7 @@ def current_god(raw, nation):
 
 def order_squads(orders):
     return {r['uid']: struct.unpack_from('<I', orders, r['pos'] + 32)[0]
-            for r in trn_parse.unit_records(orders)} if orders else {}
+            for r in trn_parse.current_unit_records(orders)} if orders else {}
 
 
 def own_candidates(raw, province, nation):
@@ -273,14 +269,38 @@ def own_selection(raw, pick):
     return {rows[i]['uid'] for i in indices}
 
 
-def scout_candidates(raw, province, nation):
-    """Same preference for visible troops over estimates as enemy_army."""
+def _visible_leaders(raw, visible, report):
+    """Match a visible commander by UID before assigning any unlinked sighting."""
+    names = dict(report.commanders)
+    leaders = {}
+    for spec in visible:
+        if spec['master'] <= 0 and (com := commander_io.checked_trn_com(raw, spec['src_uid'])):
+            leaders[spec['src_uid']] = com['name']
+            names.pop(spec['type'], None)
+    for spec in visible:
+        if spec['master'] <= 0 and spec['type'] in names:
+            leaders[spec['src_uid']] = names.pop(spec['type'])
+    return leaders
+
+
+def scout_candidates(raw, province, nation, *, leaders=None):
+    """Match the writer's ordering. A named scout sighting is one leader."""
     report = trn_parse.scout_report(raw, province)
     visible, _ = _visible_enemy_units(raw, province, nation)
     if visible and (report.total is None or len(visible) >= report.total * 0.9):
-        return [(s['type'], s['src_uid']) for s in visible if s['master'] <= 0]
+        rows = [(s['type'], s['src_uid']) for s in visible if s['master'] <= 0]
+        if leaders is not None:
+            known = _visible_leaders(raw, visible, report)
+            leaders.update((i, known[uid]) for i, (_, uid) in enumerate(rows) if uid in known)
+        return rows
     entries = estimated_scout_units(report)
-    return [(kind, None) for kind, count in entries for _ in range(count)]
+    rows = [(kind, None) for kind, count in entries for _ in range(count)]
+    if leaders is not None:
+        names = dict(report.commanders)
+        for i, (kind, _) in enumerate(rows):
+            if kind in names:
+                leaders[i] = names.pop(kind)
+    return rows
 
 
 def enemy_army(raw: bytes, enemy_cfg: dict,
@@ -301,21 +321,10 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
     army directly, without writing an intel record.  ``enemy_nation`` is what
     those records are filtered by.
 
-    Report entries carry no commander/rider metadata, so every type is
-    classified by its id with the Dom6 Inspector's unit logic before it is
-    placed (``unit_role``; no nation lookup -- the reporting nation is not in
-    the report and the arena enemy nation is random): a commander-class type
-    is written as an actual commander record for *every* unit, a plain troop
-    as a plain unit record.  A god chassis is neither: the sighted one is the
-    army's god ("A huge Monolith was seen towering over the army. The army
-    appears to be commanded by Tathai the Monolith who radiates power.").  It
-    is returned as ``god``; any further chassis sighting is skipped and logged
-    -- a nation has one god, and copying a chassis as a statue-troop would
-    distort the battle.  The commander rule matters: a commander-class unit
-    written as a plain troop has no leader slot, and a shape-changing
-    commander then reverts to its other shape when the turn is hosted (3680
-    Wolf Clan Seithberender became 3687 Wolf).  Returns ``(army, commanders,
-    god)``, each commander spec indexing into ``army``.
+    A named leader in a scout report can be a promoted soldier. Use
+    Inspector roles only for unidentified sightings. For private turns and
+    battle reports the individual commander records determine the roles.
+    Returns (army, commanders, god), with indices into the expanded army.
     """
     army: list[int] = []
     cmdrs: list[dict] = []
@@ -347,7 +356,7 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
                 {'type': unit.mount, 'master': src, 'rider': 0}]
 
     def add(unit_type: int, count: int, where: str,
-            spec: dict | None = None) -> None:
+            spec: dict | None = None, leader: str | None = None) -> None:
         nonlocal god
         unit = gamedata.units()[unit_type]
         role = unit_role(unit_type)
@@ -368,18 +377,13 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
                       f'sighted; one is taken as the god, the other '
                       f'{count - 1} skipped')
             return
-        if role != 'cmdr':
-            if spec is not None:
-                army.append(spec)
-            else:
-                for _ in range(count):
-                    army.extend(scout_specs(unit_type))
-            return
-        for _ in range(count):
-            cmdrs.append({'id': unit_type, 'index': len(army),
-                          'label': f'{where}: {unit.name}',
-                          'name': unit.name, 'paths': unit.paths,
-                          'cmdr_override': True, 'base': 0})
+        for i in range(count):
+            named = leader if i == 0 else None
+            if role == 'cmdr' or named is not None:
+                cmdrs.append({'id': unit_type, 'index': len(army),
+                              'label': f'{where}: {unit.name}',
+                              'name': named or unit.name.encode('utf-8').decode('latin1'),
+                              'paths': unit.paths, 'cmdr_override': True, 'base': 0})
             if spec is not None:
                 army.append(spec)
             else:
@@ -401,6 +405,38 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
                     if p.get('selection') is not None}
     tracked_scouts = {p['province']: p for p in enemy_cfg['picks'] or []
                       if p.get('kind') == 'scout' and p.get('_track')}
+    formations = {p['province']: p for p in enemy_cfg['picks'] or [] if 'formation' in p}
+
+    def add_formation(choice):
+        units = independent.members(choice)
+        chosen = independent.selected(choice, units)
+        refs = roster.tracking_refs(choice, [u.identity() for u in units])
+        leaders = {}
+        for i in chosen:
+            member = units[i]
+            index = len(army)
+            if member.leader is None:
+                spec = dict(id=member.kind, index=index, base=0, label=where,
+                            name=member.name.encode('utf-8').decode('latin1'),
+                            paths=gamedata.units()[member.kind].paths,
+                            squads={}, gear=member.gear)
+                leaders[i] = spec
+                cmdrs.append(spec)
+            elif member.leader in leaders:
+                squads = leaders[member.leader]['squads']
+                squads.setdefault(member.slot, []).append(index)
+            if i in refs and origins is not None:
+                origins[index] = refs[i]
+            # Roles are explicit in the book. The same type can occur as
+            # both a commander and an ordinary soldier in a single group.
+            army.extend(scout_specs(member.kind))
+            # A confirmed formation is an explicit selection, including
+            # mages without squads when the independents are attacking.
+            if manual_indices is not None:
+                manual_indices.update(range(index, len(army)))
+        plan = choice['formation']
+        print(f"  independent formation province {choice['province']}: "
+              f"{plan['base']} + {plan['extra']}, {len(chosen)} units, {len(leaders)} commanders")
 
     def mark_scout(prov, start):
         if prov not in tracked_scouts or origins is None:
@@ -455,21 +491,26 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
                 army.append(spec)
             continue
         scout_raw = enemy_cfg.get('_scout_raw', raw)
+        if prov in formations:
+            add_formation(formations[prov])
+            continue
         if pick:
             before = len(army)
-            candidates = scout_candidates(scout_raw, prov, enemy_nation)
-            chosen = [candidates[i] for i in roster.selected(pick, candidates)]
-            uids = {uid for _, uid in chosen if uid is not None}
-            estimates = [kind for kind, uid in chosen if uid is None]
+            leaders = {}
+            candidates = scout_candidates(scout_raw, prov, enemy_nation, leaders=leaders)
+            chosen = roster.selected(pick, candidates)
+            uids = {candidates[i][1]: leaders.get(i) for i in chosen if candidates[i][1] is not None}
             if uids:
                 visible, _ = _visible_enemy_units(scout_raw, prov, enemy_nation)
                 for spec in roster.with_mounts(visible, uids):
                     if spec['master'] > 0:
                         army.append(spec)
                     else:
-                        add(spec['type'], 1, where, spec)
-            for kind in estimates:
-                add(kind, 1, where)
+                        add(spec['type'], 1, where, spec, uids[spec['src_uid']])
+            for i in chosen:
+                kind, uid = candidates[i]
+                if uid is None:
+                    add(kind, 1, where, leader=leaders.get(i))
             if manual_indices is not None:
                 manual_indices.update(range(before, len(army)))
             mark_scout(prov, before)
@@ -494,6 +535,7 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
         if visible and (report.total is None
                         or len(visible) >= report.total * 0.9):
             before = len(army)
+            known = _visible_leaders(scout_raw, visible, report)
             mounts = 0
             for spec in visible:
                 if spec['master'] > 0:
@@ -503,7 +545,7 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
                     army.append(spec)
                     mounts += 1
                     continue
-                add(spec['type'], 1, where, spec)
+                add(spec['type'], 1, where, spec, known.get(spec['src_uid']))
             mark_scout(prov, before)
             units = [s['type'] if isinstance(s, dict) else s
                      for s in army[before:]]
@@ -535,8 +577,9 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
         guessed = [entry for entry in entries if entry[1] is None]
         _estimate_scout_counts(entries, report.total)
         before = len(army)
+        leaders = dict(report.commanders)
         for unit_type, count in entries:
-            add(unit_type, count, where)
+            add(unit_type, count, where, leader=leaders.pop(unit_type, None))
         mark_scout(prov, before)
         if god is not None and god['where'] == where and god['name'] is None:
             god['name'] = dict(report.commanders).get(god['id'])
@@ -563,31 +606,6 @@ def enemy_army(raw: bytes, enemy_cfg: dict,
         for i, record in enumerate(detailed):
             if record is not None:
                 report_records.append({**record, 'comp_index': len(army) + i})
-    # A commander type whose com record is missing (the report has more
-    # commanders of that type than the VCR com block) used to fall through as
-    # an ordinary unit.  Keep it as a commander with default paths/name: the
-    # blank-record loop below then gives it a com slot, so the army screen
-    # shows a leader instead of a loose unit.
-    report_base = len(army)
-    synthetic = 0
-    for i, (unit_type, record) in enumerate(zip(report_units, detailed)):
-        if record is not None:
-            continue
-        if gamedata.unit_type_role(unit_type) != 'cmdr':
-            continue
-        info = gamedata.units().get(unit_type)
-        cmdrs.append({
-            'id': unit_type,
-            'name': info.name if info else str(unit_type),
-            'paths': list(info.paths) if info else None,
-            'label': 'report',
-            'cmdr_override': True,
-            'base': 0,
-            'index': report_base + i,
-        })
-        synthetic += 1
-    if synthetic:
-        print(f'  NOTE: {synthetic} battle-report commander(s) had no source '
-              f'com record; kept as commander(s) with default paths')
+    # Report records already contain the role for each individual.
     army += report_units
     return army, cmdrs, god

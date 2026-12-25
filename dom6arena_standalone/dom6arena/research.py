@@ -26,7 +26,7 @@ SCHOOLS = (
 ALIASES = dict(zip(("conj", "alt", "evo", "cons", "enc", "thau", "blood"), SCHOOLS))
 QUEUE = struct.Struct("<20h")
 QUEUE_OFFSET = 48  # Eight u16 levels and eight i32 progress counters.
-TURN_MAGIC = b"\x01\x02\x04DOM"
+TURN_MAGIC = trn_parse.TURN_MAGIC
 SPELL_LIST_END = b"\xff\xff"
 VECTOR_END = b"\xff\xff\xff\xff"
 REPLAY_TABLE_START = VECTOR_END + struct.pack("<I", 0)
@@ -34,7 +34,7 @@ REPLAY_TABLE_START = VECTOR_END + struct.pack("<I", 0)
 COSTS = (20, 25, 50, 100, 200, 400, 700, 1300, 2400, 4400, 8100, 14900, 14900)
 
 
-def difficulty(raw):
+def settings_offset(raw):
     """The two strings after the campaign name have variable length."""
     end = raw.find(b"O", 38, 166)
     if end <= 38:
@@ -44,7 +44,12 @@ def difficulty(raw):
     start = raw.find(b"\x00\x02\x31\x00\x00\x02\x01\x00", end+1, end+128)
     if start < 0 or start+13 >= len(raw) or raw[start+12] > 4:
         return None
-    return raw[start+12]
+    return start
+
+
+def difficulty(raw):
+    start = settings_offset(raw)
+    return raw[start+12] if start is not None else None
 
 
 @dataclass(frozen=True)

@@ -467,14 +467,14 @@ function zoomAt(x, y, factor) {
 for (const [key,factor] of [["zoom-in",1.35],["zoom-out",1/1.35]]) {
   on(id(key),"click",() => zoomAt(canvas.clientWidth/2,canvas.clientHeight/2,factor));
 }
-function markProvince(diameter,shift=0) {
+function markProvince(diameter,shift=0,shiftX=0) {
   const ring = id("focus-ring");
   const anchor = plane && province != null && plane.anchors[province-plane.first];
   if (!anchor) delete ring.dataset.index;
   ring.hidden = !anchor;
   if (!anchor) return;
   ring.style.setProperty("--diameter",diameter+"px");
-  ring.style.left = projection.x(anchor[0]) + "px";
+  ring.style.left = projection.x(anchor[0]) + shiftX + "px";
   ring.style.top = projection.y(anchor[1]) + shift + "px";
   if (ring.dataset.index !== String(province)) {
     ring.dataset.index = province;
@@ -606,6 +606,12 @@ function clearMap(message, caption = "") {
   id("province-id").setCustomValidity("");
   id("fit").disabled = true;
   id("map-view").disabled = true;
+  // A new turn or observer always opens with its own original visibility.
+  id("map-fog").value = "full";
+  id("landmark-tools").hidden = true;
+  id("landmark-location").replaceChildren();
+  id("site-tools").hidden = true;
+  id("site-location").replaceChildren();
   id("map-key").hidden = true;
   id("force-key").hidden = true;
   render();
@@ -886,6 +892,42 @@ on(id("opponent-turn"), "change", readOpponent);
 on(id("player-map"), "click", () => switchMap("player"));
 on(id("enemy-map"), "click", () => switchMap("enemy"));
 
+function fogNotice(message) {
+  const note=id("fog-note");
+  note.classList.toggle("sr-only",!message);
+  note.textContent=message || "半透明或关闭迷雾会显示未探索的初始地形、首都和王座";
+}
+
+function refreshLandmarks() {
+  const all=plane.fog!=="full";
+  SiteHistory.populate(info,all);
+  const counts=MapLandmarks.populate(info,all,id("landmark-location"));
+  for (const kind of ["capital","throne"]) {
+    const host=id(kind+"-key");
+    if (!host.firstChild) host.append(MapLandmarks.icon(kind));
+    id(kind+"-count").textContent=counts[kind+"s"];
+  }
+  fogNotice(all ? "已显示所有位面的地标。未探索省份仅显示初始地形，归属与兵力仍按原视野读取。" : "");
+  id("landmark-tools").hidden=false;
+}
+
+async function applyFog(map,turn,index,current) {
+  const control=id("map-fog"), mode=control.value;
+  if (mode!=="full") {
+    if (!map.relief && map.known!==map.total) fogNotice("正在绘制迷雾下的初始地形…");
+    try {
+      await MapLayers.reveal(map,turn,index,current);
+    } catch (error) {
+      if (!current() || control.value!==mode) return false;
+      control.value="full";
+      status("无法展开迷雾，已保留原视野 · "+error.message);
+    }
+  }
+  if (!current()) return false;
+  map.fog=control.value;
+  return true;
+}
+
 async function readPlane(saved) {
   if (!info) return;
   const request = ++planeLoad, turn = info.id;
@@ -898,6 +940,8 @@ async function readPlane(saved) {
   id("province-id").setCustomValidity("");
   id("map-key").hidden = true;
   id("force-key").hidden = true;
+  id("landmark-tools").hidden = true;
+  id("site-tools").hidden = true;
   id("map-view").disabled = true;
   id("fit").disabled = true;
   render();
@@ -913,8 +957,9 @@ async function readPlane(saved) {
     });
     if (!current()) return;
     id("empty").textContent = "正在绘制地形与山川…";
-    await Promise.all([MapLayers.prepare(loaded,turn,info.provinces),
+    await Promise.all([MapLayers.prepare(loaded,turn,info.provinces), MapLandmarks.prepare(), SiteHistory.prepare(),
       MapArmies.prepare(loaded,info,index), MapFlags.prepare(loaded,info,index,ownerColors,nationFlag)]);
+    if (!current() || !await applyFog(loaded,turn,index,current)) return;
   } catch (error) {
     if (!current()) return;
     showEmpty(error.message,title);
@@ -932,17 +977,18 @@ async function readPlane(saved) {
   const fortCount = plane.forts.size ? " · 城堡 " + plane.forts.size : "";
   note.textContent = "已探索 " + plane.known + "\u00a0/\u00a0" + plane.total + fortCount + (mode ? " · " + mode : "");
   note.title = fallback ? "浏览器未能完成地形绘制，已改用简图" :
-    textures ? "已载入本机游戏的 " + textures + " 张纹理、" + sprites + " 帧装饰、" + plane.fortIcons.size + " 种城堡、" + plane.unitFrames + " 种兵模和 " + plane.nativeFlags + " 面国旗" +
-      (missing.length ? "。缺少 " + missing.join("、") : "") : "未能加载地图素材，请检查游戏程序路径";
+    textures ? "已从快照载入 " + textures + " 张纹理、" + sprites + " 帧装饰、" + plane.fortIcons.size + " 种城堡、" + plane.unitFrames + " 种兵模和 " + plane.nativeFlags + " 面国旗" +
+      (missing.length ? "。缺少 " + missing.join("、") : "") : "未能加载地图快照，请用 --update-game-data 启动";
   note.classList.toggle("partial",!!mode);
   id("empty").hidden = true;
   id("fit").disabled = false;
   id("province-id").disabled = id("locate").disabled = false;
   id("map-view").disabled = false;
-  if (saved?.province && MapLayers.selectable(plane.anchors[saved.province - plane.first])) {
+  if (saved?.province && MapLayers.inspectable(plane,saved.province)) {
     province = saved.province;
     id("province-id").value = province;
   }
+  refreshLandmarks();
   refreshProvince();
   refreshLegend();
   if (saved) {
@@ -997,7 +1043,8 @@ function nationFlag(nation) {
 function refreshLegend() {
   const legend = id("map-legend");
   legend.replaceChildren();
-  const terrainOnPlane = new Set(plane.anchors.map(([, , types]) => types[0]));
+  const displayed=MapLayers.displayed(plane);
+  const terrainOnPlane = new Set(displayed.anchors.map(([, , types]) => types[0]));
   const hiddenCaves = terrainOnPlane.has("wall") && terrainOnPlane.has("unknown");
   if (hiddenCaves) terrainOnPlane.delete("unknown");
   let entries;
@@ -1017,7 +1064,7 @@ function refreshLegend() {
       .map(([kind,entry]) => [...entry,null,kind]);
   }
   for (const [label, color, owner, kind] of entries) {
-    const sample = plane.legend[kind];
+    const sample = displayed.legend[kind];
     const item = element("li"), swatch = element(sample ? "canvas" : "span");
     const target = info.participants.includes(owner) ? element("button") : item;
     if (target !== item) {
@@ -1060,20 +1107,22 @@ function fit() {
   if (!plane) return;
   const { clientWidth: w, clientHeight: h } = canvas;
   if (!w || !h) return;
-  const scale = Math.min(w / plane.width, h / plane.height);
-  view = { scale, x: (w - plane.width * scale) / 2, y: (h - plane.height * scale) / 2 };
+  view = MapLayers.fitted(plane,w,h);
   render();
 }
 
 function render() {
   id("map-tip").hidden = true;
   id("map-note").hidden = !plane;
-  id("map-unexplored").hidden = !plane || plane.known>0;
+  id("map-unexplored").hidden = !plane || plane.known>0 || MapLayers.displayed(plane)!==plane;
   const forces = plane?.known && id("show-forces").checked;
   const forts = plane?.forts.size && id("show-forts").checked;
   const flags = plane?.flags.size && id("show-flags").checked;
-  const size = forts || forces || flags ? MapLayers.fortSize(plane,view.scale) : 0;
-  let diameter = size && size<15 ? Math.max(13,size*2) : 46, shift=0;
+  const capitals=plane && id("show-capitals").checked;
+  const thrones=plane && id("show-thrones").checked;
+  const sites=plane && info.siteMap?.size && (id("show-known-sites").checked || id("show-hidden-sites").checked);
+  const size = forts || forces || flags || capitals || thrones || sites ? MapLayers.fortSize(plane,view.scale) : 0;
+  let diameter = size && size<15 ? Math.max(13,size*2) : 46, shift=0, shiftX=0;
   id("force-key").hidden = !forces;
   id("siege-key").hidden = !flags || !plane.hasSiege;
   const w = canvas.clientWidth, h = canvas.clientHeight, ratio = window.devicePixelRatio || 1;
@@ -1091,7 +1140,13 @@ function render() {
   for (const tile of projection.tiles) MapLayers.draw(context,plane,tile,tint);
   const markers = selectedProvinces();
   for (const tile of projection.tiles) MapLayers.mark(context,plane,tile,province,markers,selectionColors);
-  const blocked=[{left:0,right:70,top:0,bottom:70},{left:w-58,right:w,top:h-145,bottom:h}];
+  const layout=MapLayers.fitted(plane,w,h);
+  const compact=layout.x<78;
+  const horizontal=compact && layout.y>=43;
+  id("viewport").classList.toggle("compact-navigation",compact);
+  id("viewport").classList.toggle("bottom-navigation",horizontal);
+  const blocked=[{left:0,right:compact ? 43 : 74,top:0,bottom:compact ? 46 : 86},
+    {left:w-(horizontal ? 114 : compact ? 43 : 53),right:w,top:h-(horizontal ? 41 : compact ? 111 : 128),bottom:h}];
 
   context.font = "600 12px system-ui";
   context.textAlign = "center";
@@ -1100,14 +1155,17 @@ function render() {
   const labels=[];
   const showCount=forces && id("force-counts").checked;
   for (const [i,anchor] of plane.anchors.entries()) {
-    if (!MapLayers.selectable(anchor)) continue;
     const num=plane.first+i, sides=markers.get(num), focus=num===province;
-    const labelled=focus || sides || view.scale>=.47;
+    if (!MapLayers.inspectable(plane,num)) continue;
+    const p=info.provinces[num], known=observedProvince(num);
+    const capital=capitals && p?.capital, throne=thrones && p?.throne;
+    const labelled=focus || sides || view.scale>=.47 || (capital && size>=17);
     const fort=forts && plane.forts.get(num);
     const army=forces && plane.armies.get(num);
     const pair=flags && plane.flags.get(num);
-    const battle=forces && info.reports[num]?.length;
-    if (!labelled && !army && !fort && !battle && !pair) continue;
+    const battle=known && forces && info.reports[num]?.length;
+    const magic=sites && SiteHistory.visible(num);
+    if (!labelled && !army && !fort && !battle && !pair && !capital && !throne && !magic?.length) continue;
     const x=projection.x(anchor[0]), y=projection.y(anchor[1]);
     if (x<-size || y<-size*1.5 || x>w+size || y>h+size*1.5) continue;
     const box=army?.layout && MapArmies.bounds(army.layout,x,y,size,fort);
@@ -1118,6 +1176,18 @@ function render() {
     }
     if (fort) MapLayers.drawFort(context,plane,projection,num,x,y,size);
     if (box) MapArmies.draw(context,projection,num,army.layout,box);
+    const badge=(capital || throne) &&
+      MapLandmarks.draw(context,projection,num,x,y,size,fort,box,banner,capital,throne);
+    if (badge) blocked.push(badge);
+    let siteBox;
+    if (magic?.length) {
+      const half=Math.max(fort?size*.43:0,(box?.width || 0)/2);
+      const occupied=(fort || box || badge || banner) && {
+        left:Math.min(x-half,badge?.left??x,banner?.left??x),
+        right:Math.max(x+half,badge?.right??x,banner?.right??x)};
+      siteBox=SiteHistory.draw(context,projection,num,x,y,size,magic,occupied,w,h);
+      blocked.push(siteBox);
+    }
     if (x<0 || y<0 || x>w || y>h) continue;
     const count=army && (showCount || focus || !box) ?
       (army.count ? (army.kind==="own" ? "" : "≈")+army.count : "?") : "";
@@ -1140,33 +1210,48 @@ function render() {
     }
     if (!(count || labelled || battle)) continue;
     let below=box || fort ? bottom+11 : y, above=box || fort ? top-11 : y;
+    if (siteBox) {
+      below=Math.max(below,siteBox.bottom+10);
+      above=Math.min(above,siteBox.top-10);
+    }
     if (banner) {
       below=Math.max(below,banner.bottom+11);
       above=Math.min(above,banner.top-11);
     }
+    if (badge) {
+      below=Math.max(below,badge.bottom+11);
+      above=Math.min(above,badge.top-11);
+    }
     if (focus) {
       if (fort) diameter=Math.max(Math.min(30,diameter),Math.ceil(size*1.1));
-      if (box || banner) {
-        const high=banner ? banner.top : top;
-        const low=box ? box.bottom : fort ? bottom : banner.bottom;
+      if (box || banner || badge || siteBox) {
+        const high=Math.min(top,banner?.top ?? top,badge?.top ?? top,siteBox?.top ?? top);
+        const low=Math.max(bottom,banner?.bottom ?? bottom,badge?.bottom ?? bottom,siteBox?.bottom ?? bottom);
         shift=(high+low)/2-y;
-        const spread=banner ? Math.max(x-banner.left,banner.right-x) : 0;
+        const half=Math.max(fort ? size*.43 : 0,(box?.width || 0)/2);
+        const left=Math.min(x-half,banner?.left ?? x,badge?.left ?? x,siteBox?.left ?? x);
+        const right=Math.max(x+half,banner?.right ?? x,badge?.right ?? x,siteBox?.right ?? x);
+        if (siteBox) shiftX=(left+right)/2-x;
+        const spread=Math.max(x+shiftX-left,right-x-shiftX);
         diameter=Math.ceil(Math.max(diameter,(box?.width || 0)*1.14,(low-high)*1.14,
           2*Math.hypot(spread,(low-high)*.44)));
       }
       const radius=diameter/2+6;
-      blocked.push({left:x-radius,right:x+radius,top:y+shift-radius,bottom:y+shift+radius});
+      blocked.push({left:x+shiftX-radius,right:x+shiftX+radius,top:y+shift-radius,bottom:y+shift+radius});
       below=Math.max(below,y+shift+radius+11);
       above=Math.min(above,y+shift-radius-11);
     }
-    const label=labelled ? String(num) : "";
+    const name=capital && capital.name.replace(/^(EA|MA|LA) /,"");
+    let label=labelled ? String(num) : "";
+    if (label && name) label=(view.scale>=.47 || focus ? num+" · " : "")+name;
+    if (label && throne?.level) label+=" · "+MapLandmarks.rank[throne.level];
     const idWidth=label ? context.measureText(label).width+8 : 0;
     const valueWidth=count ? context.measureText(count).width+8 : 0;
     const width=idWidth+valueWidth+(battle ? 14 : 0);
-    const priority=focus ? 6 : sides ? 5 : count ? 4 : army ? 3 : battle ? 2 : fort ? 1 : 0;
-    labels.push({num,x,above,below,focus,sides,label,count,color,battle,idWidth,valueWidth,width,priority});
+    const priority=focus ? 6 : sides ? 5 : count ? 4 : badge ? 3.5 : army ? 3 : battle ? 2 : fort ? 1 : 0;
+    labels.push({num,x,above,below,focus,sides,label,count,color,battle,idWidth,valueWidth,width,priority,badge});
   }
-  if (province!=null) markProvince(diameter,shift);
+  if (province!=null) markProvince(diameter,shift,shiftX);
   for (const item of MapLayers.placeLabels(labels,blocked,w,h)) drawMapLabel(item);
 }
 
@@ -1175,13 +1260,19 @@ function nationLabel(nation) {
   return `${nation} · ${info?.nations[nation] ?? "未知"}`;
 }
 
+function observedProvince(num) {
+  return MapLayers.selectable(plane.anchors[num-plane.first]) && !info.provinces[num]?.hidden;
+}
+
 function provinceHeading(host,num) {
   host.replaceChildren();
   if (num==null) return;
   const p=info.provinces[num] ?? {}, fort=plane.forts.get(num);
-  const types=plane.anchors[num-plane.first][2];
+  const known=observedProvince(num);
+  const types=MapLayers.displayed(plane).anchors[num-plane.first][2];
   const terrain=types.map(kind=>plane.terrain[kind][0]).join("、");
-  const place=element("span",[num+" "+(p.name ?? ""),terrain].filter(Boolean).join(" · "));
+  const place=element("span",[num+" "+(p.name ?? p.map_name ?? ""),known ? terrain : "初始地形 "+terrain].join(" · "));
+  if (!known) place.append(element("b","未探索"));
   if (fort) {
     const stamp=element("span"," · "+fort.name);
     stamp.className="fort";
@@ -1189,6 +1280,21 @@ function provinceHeading(host,num) {
     if (plane.flags.get(num)?.length===2) place.append(element("b","围城中"));
   }
   host.append(place);
+  function landmark(kind,text,claimed=false) {
+    const line=element("span"), key=element("canvas");
+    line.className="landmark-detail "+kind;
+    const original=MapLandmarks.icon(kind,claimed);
+    key.width=original.width;
+    key.height=original.height;
+    key.setAttribute("aria-hidden","true");
+    key.getContext("2d").drawImage(original,0,0);
+    line.append(key,text);
+    host.append(line);
+  }
+  if (p.capital) landmark("capital","开局首都 · 原省名 "+p.capital.original);
+  if (p.throne) landmark("throne",MapLandmarks.title(p.throne)+" · "+
+    MapLandmarks.claim(p.throne,info.nations),!!p.throne.claimant);
+  if (!known) return;
   const control=element("span");
   control.className="province-control";
   function append(n,role="") {
@@ -1235,16 +1341,20 @@ function sourceForSide(source, side) {
 
 function refreshProvince() {
   const ready = province != null && info && plane;
-  id("province-costs").hidden = !ready || !info.battle_costs?.some(b => b.province === province);
+  const visible = ready && observedProvince(province);
+  id("province-costs").hidden = !visible || !info.battle_costs?.some(b => b.province === province);
   id("province").closest(".source-picker").hidden = !ready;
   provinceHeading(id("province"),ready ? province : null);
-  ScoutPanel.render(id("scout-report"), ready ? info.provinces[province] : null, info?.nation);
-  const sources = ready ? armySources(province) : [];
+  SiteHistory.details(ready ? province : null);
+  ScoutPanel.render(id("scout-report"), visible ? info.provinces[province] : null, info?.nation);
+  window.IndependentPlanner?.hint(visible ? info : null,province);
+  const sources = visible ? armySources(province) : [];
   const list = id("sources");
   list.replaceChildren();
   id("phase-control").hidden = !sources.some(source => source.kind === "battle");
   id("pick-status").hidden = true;
-  if (ready && !sources.length) list.append(element("small", "暂无军队情报"));
+  if (ready && !sources.length) list.append(element("small", visible ? "暂无军队情报" :
+    "本回合尚未探索该省，无法确认当前归属、驻军或战场条件。"));
   for (const source of sources) {
     const row = element("div");
     row.className = "source-row";
@@ -1260,7 +1370,7 @@ function refreshProvince() {
       const same = selected && choice && selected.kind === choice.kind && selected.copy === choice.copy &&
         selected.nation === choice.nation && selected.trn === choice.trn &&
         (!isBattle || (selected.seq === choice.seq && selected.phase === phase));
-      const button = element("button", (same ? "已加入" : "加入") + panel.label);
+      const button = element("button", (same ? selected.formation ? "军谱已加入" : "已加入" : "加入") + panel.label);
       button.type = "button";
       button.className = side;
       button.disabled = Boolean(same || (isBattle && phase === "after" && !choice.counts[1]));
@@ -1273,33 +1383,39 @@ function refreshProvince() {
   }
 }
 
-function addPick(key, choice, phase) {
-  if (sideInfo(key) !== info || changingSource) return;
-  const panel = armies[key];
+function pickProblem(key,choice,replace=null) {
   const picks = selections[key];
-  let message = "";
-  if (!choice) message = "请先选择侦察对象所属的国家";
-  else if (picks.some(p => p.province === choice.province)) message = "已选本省，请先移除原部队";
-  else if (picks.some(p => p.nation !== choice.nation)) message = "同一方只能选择一个国家";
-  else if (selections[key === "player" ? "enemy" : "player"].some(p => p.nation === choice.nation)) {
-    message = "双方须选择不同的国家";
-  }
+  if (!choice) return "请先选择侦察对象所属的国家";
+  if (replace && !picks.includes(replace)) return "来源已变化，请重新选择";
+  if (picks.some(p => p !== replace && p.province === choice.province)) return "已选本省，请先移除原部队";
+  if (picks.some(p => p !== replace && p.nation !== choice.nation)) return "同一方只能选择一个国家";
+  if (selections[key === "player" ? "enemy" : "player"].some(p => p.nation === choice.nation))
+    return "双方须选择不同的国家";
+  return "";
+}
+
+function addPick(key, choice, phase, replace=null, source=info) {
+  if (sideInfo(key) !== source || changingSource) return false;
+  const panel = armies[key], picks = selections[key];
+  const message = pickProblem(key,choice,replace);
   if (message) {
     id("pick-status").textContent = message;
     id("pick-status").hidden = false;
-    return;
+    return false;
   }
   const pick = {...choice, phase};
-  picks.push(pick);
+  const index=replace ? picks.indexOf(replace) : picks.length;
+  picks.splice(index,replace ? 1 : 0,pick);
   OrderRefresh.remember(key, pick);
-  if (info.participants.includes(choice.nation)) researchFocus = choice.nation;
+  if (source.participants.includes(choice.nation)) researchFocus = choice.nation;
   if (panel.nation.value !== String(choice.nation)) {
     panel.nation.value = choice.nation;
     fillResearch(panel);
   }
   refreshArmies();
-  animateIn(panel.list.lastElementChild, [{opacity:.1,translate:"-9px"}, {opacity:1,translate:"0"}]);
+  animateIn(panel.list.children[index], [{opacity:.1,translate:"-9px"}, {opacity:1,translate:"0"}]);
   animateIn(panel.list.closest("fieldset"), [{boxShadow:"inset 0 0 35px var(--tint)"},{boxShadow:"inset 0 0 0 transparent"}],620);
+  return true;
 }
 
 function revealSources() {
@@ -1307,7 +1423,7 @@ function revealSources() {
   const picker = id("sources").closest("section");
   const rect = picker.getBoundingClientRect();
   const bottom = document.querySelector("footer").getBoundingClientRect().top;
-  const room=id("scout-report").hidden ? 245 : 430;
+  const room=!id("independent-hint").hidden ? 525 : id("scout-report").hidden ? 245 : 430;
   const delta = Math.min(rect.bottom,rect.top+Math.min(room,innerHeight*.55)) - bottom + 8;
   if (delta > 0) window.scrollBy({top:delta,behavior:motion.matches ? "instant" : "smooth"});
 }
@@ -1335,7 +1451,8 @@ function showIntel(x, y) {
         tip.prepend(image);
       }
     }
-    const p = info.provinces[num] ?? {};
+    const known=observedProvince(num);
+    const p = known ? info.provinces[num] ?? {} : {};
     if (p.scout_report || p.besieged) {
       const line=element("div",ScoutPanel.quantity(p));
       line.className="scout";
@@ -1346,8 +1463,10 @@ function showIntel(x, y) {
       line.className="own";
       tip.append(line);
     }
-    if (!p.own_units && !p.scout_report && !p.besieged) tip.append(element("div","暂无军队情报"));
-    if (info.reports[num]?.length) tip.append(element("small","本省有战报"));
+    if (!p.own_units && !p.scout_report && !p.besieged)
+      tip.append(element("div",known ? "暂无军队情报" : "当前归属与兵力未知"));
+    if (known && info.reports[num]?.length) tip.append(element("small","本省有战报"));
+    SiteHistory.tooltip(tip,num);
     tip.hidden = false;
   }
   const left = x + 16 + tip.offsetWidth < canvas.clientWidth ? x + 16 : x - tip.offsetWidth - 16;
@@ -1423,6 +1542,13 @@ function refreshArmies() {
         selections[side] = selections[side].filter(candidate => candidate !== pick);
         refreshArmies();
       });
+      if (pick.formation) {
+        const edit=element("button","改编制");
+        edit.setAttribute("aria-haspopup","dialog");
+        edit.disabled=OrderRefresh.busy;
+        on(edit,"click",()=>IndependentPlanner.open(sideInfo(side),pick.province,side,pick));
+        item.append(edit);
+      }
       item.append(choose, remove);
       panel.list.append(item);
     }
@@ -2055,6 +2181,49 @@ on(id("map-view"), "change", () => {
   refreshLegend();
   render();
 });
+on(id("map-fog"), "change", async () => {
+  const target=plane;
+  if (!target) return;
+  const current=()=>plane===target;
+  if (!await applyFog(target,info.id,id("planes").value,current) || !current()) return;
+  const field=id("province-id");
+  field.setCustomValidity("");
+  if (province!=null && !MapLayers.inspectable(plane,province)) {
+    province=null;
+    field.value="";
+  }
+  refreshLandmarks();
+  refreshLegend();
+  refreshProvince();
+  render();
+});
+on(id("landmark-location"), "change", () => {
+  const select=id("landmark-location"), target=Number(select.value);
+  select.value="";
+  if (!plane || !target) return;
+  const p=info.provinces[target];
+  if (!p || (p.hidden && plane.fog==="full")) return;
+  if (p.capital) id("show-capitals").checked=true;
+  if (p.throne) id("show-thrones").checked=true;
+  const field=id("province-id");
+  field.setCustomValidity("");
+  field.value=target;
+  id("province-search").requestSubmit();
+});
+for (const state of ["known","hidden"]) on(id("show-"+state+"-sites"),"change",()=>{
+  SiteHistory.details(province);
+  render();
+});
+on(id("site-location"),"change",()=>{
+  const select=id("site-location"), [state,num]=select.value.split("-");
+  select.value="";
+  if (!plane || !num) return;
+  id("show-"+(state==="known"?"known":"hidden")+"-sites").checked=true;
+  const field=id("province-id");
+  field.setCustomValidity("");
+  field.value=num;
+  id("province-search").requestSubmit();
+});
 on(id("fit"), "click", fit);
 id("province-search").addEventListener("submit", async event => {
   event.preventDefault();
@@ -2075,7 +2244,7 @@ id("province-search").addEventListener("submit", async event => {
     if (info?.id !== turn || !plane || Number(id("planes").value) !== index) return;
     input.value = target;
     const anchor = plane.anchors[target - plane.first];
-    if (!MapLayers.selectable(anchor)) {
+    if (!MapLayers.inspectable(plane,target)) {
       input.setCustomValidity(anchor?.[2][0] === "wall" ? "该编号为地下岩壁，无法选军" : "当前视角尚未探索该省份");
       input.reportValidity();
       return;
@@ -2097,6 +2266,8 @@ on(id("show-forces"), "change", render);
 on(id("force-counts"), "change", render);
 on(id("show-forts"), "change", render);
 on(id("show-flags"), "change", render);
+on(id("show-capitals"), "change", render);
+on(id("show-thrones"), "change", render);
 on(id("phase"), "change", refreshProvince);
 canvas.addEventListener("pointerleave", () => { id("map-tip").hidden = true; });
 on(id("mode"), "change", syncModes);
@@ -2201,13 +2372,53 @@ on(id("apply-paths"), "click", async () => {
     setPathBusy(false);
   }
 });
-on(id("quit"), "click", async () => {
-  await api("quit", null, {});
+// Moving around the workspace should keep the launcher's single history
+// entry. Safari can then close its new tab after the server accepts Quit.
+for (const link of document.querySelectorAll('a[href="#summit"], a[href="#reports"]')) {
+  link.addEventListener("click", event => {
+    if (event.button || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    location.replace(link.hash);
+  });
+}
+
+let exited = false;
+const stopWatching = watchDesktop(closeDesktop);
+function closeDesktop() {
+  if (exited) return;
+  exited = true;
+  stopWatching();
   id("quit").disabled = true;
+  document.title = "Dom6Tester 已退出";
   status("已退出");
+  window.close();
+  // An existing browser tab with prior history may reject window.close().
+  if (!window.closed) {
+    id("exit-shortcut").textContent = /Mac/.test(navigator.platform) ? "⌘ W" : "Ctrl + W";
+    id("exit-notice").showModal();
+  }
+}
+id("exit-notice").addEventListener("cancel", event => event.preventDefault());
+on(id("quit"), "click", async () => {
+  id("quit").disabled = true;
+  try {
+    await api("quit", null, {});
+  } catch (error) {
+    if (exited) return;
+    id("quit").disabled = false;
+    throw error;
+  }
+  closeDesktop();
 });
 
 api("settings").then(settings => {
+  const snapshot = settings.game_data, counts = snapshot?.counts;
+  id("game-data-status").textContent = counts ?
+    "游戏快照 · "+new Date(snapshot.created).toLocaleDateString("zh-CN")+" · "+counts.units+
+    " 个单位 · "+counts.items+" 件物品 · "+counts.spells+" 条法术"+
+    (counts.sites?" · "+counts.sites+" 个魔法地点 · "+counts.site_images+" 帧地点图像":"")+
+    (counts.site_markers?" · "+counts.site_markers+" 枚地点标记":"") :
+    "没有可用的游戏快照，当前使用随附图鉴和简图";
   flagNations = new Set(settings.flags);
   paths = {...Object.fromEntries(pathKeys.map(key => [key, settings[key]])), is_default:settings.is_default};
   defaultRoot = paths.root;

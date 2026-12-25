@@ -415,12 +415,12 @@ const openArchive = (() => {
   }
   function sourceText(pick) {
     const kind = pick.kind==="battle" ? "战报 "+(pick.number ?? pick.seq+1)+" · "+(pick.phase==="after"?"战后":"战前") :
-      pick.kind==="scout" ? "侦察" : "现有军队";
+      pick.formation ? pick.title : pick.kind==="scout" ? "侦察" : "现有军队";
     return "省 "+pick.province+" · "+kind+(pick.selection ? " · 手选 "+pick.selection.ids.length+"/"+pick.selection.total : "");
   }
   function sourceIdentity(pick) {
     return [pick.kind,pick.province,pick.nation,pick.copy,pick.seq,pick.seed,pick.trn,
-      pick.kind==="battle" ? pick.phase : null,pick.selection?.key,pick.selection?.ids];
+      pick.kind==="battle" ? pick.phase : null,pick.selection?.key,pick.selection?.ids,pick.formation?.groups];
   }
   function tech(item,side) {
     const s=item[side];

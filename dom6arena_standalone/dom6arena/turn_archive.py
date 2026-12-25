@@ -6,10 +6,11 @@ import json
 import re
 from pathlib import Path
 import shutil
+import sqlite3
 import tempfile
 from threading import Lock
 
-from . import chronicle, gamedata, lineage, research, savecrc, trn_parse
+from . import chronicle, gamedata, lineage, research, savecrc, site_history, trn_parse
 
 _LOCK = Lock()
 
@@ -41,11 +42,15 @@ def _summary(profiles):
     return {k: {f: v[f] for f in ("levels", "points", "source")} for k, v in profiles.items()}
 
 
+def _outside_save(root, turn):
+    if root.resolve().is_relative_to(turn.parent.resolve()):
+        raise ValueError("测试目录不能放在原存档内")
+
+
 def _backup(turn, root, info, digest):
     folder = turn.parent
     number = info["turn"]
-    if root.resolve().is_relative_to(folder.resolve()):
-        raise ValueError("测试目录不能放在原存档内")
+    _outside_save(root, turn)
     target = chronicle.checked(root, f"Turn_{number:04d}")
     destination = chronicle.checked(target, folder.name)
     marker = chronicle.checked(target, "snapshot.json")
@@ -110,9 +115,12 @@ def collect(turn, info, output, main):
             result["backup"] = _backup(turn, root, info, digest)
         except (OSError, ValueError, shutil.Error) as exc:
             result["backup_error"] = str(exc)
-    found = {}
+    found, backups = {}, set()
     for directory, source in _previous(root, output, branch, turn.parent.name):
         if source == "backup":
+            match = re.fullmatch(r"Turn_([0-9]{4,10})", directory.parent.name)
+            if match and 0 < int(match[1]) < info["turn"]:
+                backups.add(int(match[1]))
             # Use the immutable snapshot's compact index so reopening a long
             # campaign does not require decoding every prior battle replay.
             try:
@@ -145,6 +153,12 @@ def collect(turn, info, output, main):
             except (OSError, ValueError):
                 continue
     result["history"] = [found[n] for n in sorted(found, reverse=True)]
+    try:
+        _outside_save(output, turn)
+        result["site_history"] = site_history.capture(output, branch["id"], info, raw, backups)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, sqlite3.Error) as exc:
+        # Index storage is optional. Never fail inspection, backup or research with it.
+        result["site_history"] = dict(site_history.current(info, raw), error=str(exc))
     return result
 
 
@@ -203,6 +217,50 @@ def verified(output, key):
     if hashlib.sha256(raw).hexdigest() != meta["sha256"] or savecrc.fix(raw) != raw:
         raise ValueError("备份的原回合文件校验失败")
     return folder, turn, raw
+
+
+def _site_view(output, branch, number, observer):
+    """Only read the selected nation's file, even if a different view made the backup."""
+    folder, first, meta, nation, _ = _snapshot(output, f"{branch['id']}-{number}")
+    header = lineage.header_of(first)
+    if lineage.identity(header)[0] != branch["signature"]:
+        raise ValueError("备份与对局不符")
+    if observer == nation:
+        raw = first.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        # The original was validated before the immutable snapshot was published.
+        if digest != meta["sha256"]:
+            raise ValueError("备份的原回合文件校验失败")
+        return digest, raw
+    for path in sorted(folder.glob("*.trn")):
+        if path == first or path.is_symlink():
+            continue
+        other = lineage.header_of(path)
+        if other[14:26] != header[14:26] or lineage.identity(other)[0] != branch["signature"]:
+            continue
+        if research.file_nation(other) == observer:
+            raw = path.read_bytes()
+            if not raw.startswith(other) or savecrc.fix(raw) != raw:
+                raise ValueError("备份中的国家回合校验失败")
+            return hashlib.sha256(raw).hexdigest(), raw
+    return None, None
+
+
+def backfill_sites(turn, info, output):
+    """A separate request lets the map open while old backups are being imported."""
+    _outside_save(output, turn)
+    raw = turn.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != info["turn_hash"]:
+        raise ValueError("回合文件已改变，请重新打开")
+    branch = lineage.from_save(turn.parent, raw)[-1]
+    root = chronicle.checked(output, "turn_backups", branch["id"])
+    numbers = {int(m[1]) for p in root.glob("Turn_*") if not p.is_symlink()
+               and (m := re.fullmatch(r"Turn_([0-9]{4,10})", p.name))}
+    try:
+        return site_history.backfill(output, branch["id"], info, numbers,
+                                     lambda n: _site_view(output, branch, n, info["nation"]))
+    except sqlite3.Error as exc:
+        raise ValueError(f"无法读取战报地点索引 · {exc}") from exc
 
 
 def selected_view(output, key, filename):

@@ -4,7 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from dom6arena.jobs import viewer as viewer_app
 from dom6arena.platforms import base, combat_capture, current
@@ -51,6 +51,28 @@ class EngineLaunchTests(unittest.TestCase):
 
 class BrowserLaunchTests(unittest.TestCase):
     url = "http://127.0.0.1:12345/test/"
+
+    @patch.object(web, "Thread")
+    @patch.object(web, "monotonic", return_value=100)
+    def test_last_disconnect_waits_for_reload_and_running_work(self, clock, thread):
+        with patch.object(web.ThreadingHTTPServer, "__init__", return_value=None):
+            server = web.DesktopServer("")
+        server.server_port = 12345
+        server.service_actions()  # No page has opened yet.
+        page = Mock(server=server, headers={"Accept": "text/event-stream"})
+        page.wfile.write.side_effect = BrokenPipeError
+        web.Handler.watch_window(page)
+        server.service_actions()
+        clock.return_value += server.disconnect_grace + 1
+        with server.operation():
+            server.service_actions()
+        server.job = Mock(done=False)
+        server.service_actions()
+        thread.assert_not_called()
+        server.job.done = True
+        server.service_actions()
+        thread.assert_called_once_with(target=server.shutdown, daemon=True)
+        thread.return_value.start.assert_called_once_with()
 
     @patch.object(sys, "platform", "darwin")
     @patch.object(base.webbrowser, "open")

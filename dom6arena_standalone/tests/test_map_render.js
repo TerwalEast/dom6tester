@@ -213,7 +213,7 @@ test("decoded local art is reused per revision, not across game directories or f
   assert.deepEqual(calls,["first","other directory","absent","retried"]);
 });
 
-function workerHarness() {
+function workerHarness(api) {
   const threads=[];
   class Worker {
     constructor() { threads.push(this); }
@@ -221,12 +221,160 @@ function workerHarness() {
     terminate() { this.cancelled=true; }
   }
   const app=vm.runInNewContext(source("map-layers")+"\nMapLayers",{
-    Worker, endpoint:x=>x,
+    Worker, api, endpoint:x=>x,
     ImageData:class { constructor(bytes){this.data=bytes;} },
     document:{createElement:()=>({getContext(){return {putImageData:img=>{this.data=img.data;}};}})}
   });
   return {app,threads};
 }
+
+test("only a requested relief pass exposes geography and it reuses the active plane",async()=>{
+  let calls=0;
+  const {app,threads}=workerHarness(async (action,params)=>{
+    calls++;
+    assert.equal(action,"plane");
+    assert.equal(params.relief,1);
+    return {...world(),first:153};
+  });
+  const map=world();
+  map.first=153;
+  map.anchors[0][2]=["unknown"];
+  const result=()=>({rgba:new Uint8ClampedArray(128*80*4),missing:[],forts:{}});
+  const prepared=app.prepare(map,"active");
+  threads[0].onmessage({data:result()});
+  await prepared;
+  const view={scale:1,x:0,y:0};
+  const at=()=>app.project(map,view,128,80).at(32,40);
+  assert.equal(at(),null);
+  assert.equal(calls,0);
+  const current=()=>true;
+  const tasks=[app.reveal(map,"active",0,current),app.reveal(map,"active",0,current)];
+  await new Promise(resolve=>setImmediate(resolve));
+  threads[0].onmessage({data:result()});
+  await Promise.all(tasks);
+  assert.equal(at(),null);
+  const values=[];
+  const ctx={globalAlpha:1,drawImage(surface){values.push([surface,this.globalAlpha]);},
+    save(){},restore(){this.globalAlpha=1;}};
+  map.fog="soft";
+  assert.equal(at(),153);
+  assert.equal(app.selectable(map.anchors[0]),false);
+  assert.equal(map.known,1);
+  app.draw(ctx,map,view);
+  assert.equal(values.length,2);
+  assert.equal(values[0][0],map.relief.surface);
+  assert.equal(values[1][0],map.surface);
+  assert.ok(values[1][1]>0 && values[1][1]<1);
+  map.fog="off";
+  await app.reveal(map,"active",0,current);
+  assert.equal(calls,1);
+  app.draw(ctx,map,view);
+  assert.equal(values.length,3);
+  assert.equal(values[2][0],map.relief.surface);
+  map.fog="full";
+  assert.equal(at(),null);
+  assert.equal(app.displayed(map),map);
+});
+
+test("a superseded or mismatched relief download never starts a worker",async()=>{
+  const {app,threads}=workerHarness(async()=>({...world(),first:89}));
+  const map={...world(),first:42,known:0,total:2};
+  await app.reveal(map,"old",0,()=>false);
+  await assert.rejects(app.reveal(map,"mismatch",0,()=>true),/地图已变化/);
+  assert.equal(threads.length,0);
+  assert.equal(map.relief,undefined);
+  assert.equal(map.loadingRelief,undefined);
+});
+
+test("live site slots win over reports and only the latest battle supplies hidden sites",()=>{
+  const history=vm.runInNewContext(source("site-history")+"\nSiteHistory");
+  const src={provinces:{2:{sites:[513]}},site_history:{provinces:{
+    2:{reports:[[2,[513,513,685]],[3,[513,513,1092]]]},3:{reports:[[2,[438]],[3,[]]]}
+  }}};
+  const groups=history.merge(src), p=groups.get(2);
+  assert.deepEqual(Array.from(p.known,s=>s.id),[513]);
+  assert.deepEqual(Array.from(p.known[0].turns),[2,3]);
+  assert.deepEqual(Array.from(p.hidden,s=>s.id),[513,1092]);
+  assert.deepEqual(Array.from(p.past,s=>s.id),[685]);
+  assert.equal(groups.get(3).hidden.length,0);
+  assert.equal(groups.get(3).past[0].id,438);
+});
+
+test("one map atlas draws live site slots in order and groups only hidden sites under True Sight",async()=>{
+  const loads=[],pictures=[],tags=[],hits=[];
+  class Image {
+    async decode() {this.naturalWidth=1024;this.naturalHeight=448;loads.push(this.src);}
+  }
+  const ctx={save(){},restore(){},fillRect(){},drawImage(img,x,y,w,h){pictures.push([x,y,w,h]);},
+    fillText(value){tags.push(value);}};
+  const id=()=>({width:64,height:64,getContext:()=>ctx});
+  const history=vm.runInNewContext(source("site-history")+"\nSiteHistory",{Image,id});
+  await Promise.all([history.prepare(),history.prepare()]);
+  assert.deepEqual(loads,["map-sites.png"]);
+  pictures.length=0;
+  const group=history.merge({provinces:{143:{sites:[13,192]}},site_history:{
+    sites:{13:{map_tile:2},192:{map_tile:36}},
+    provinces:{143:{reports:[[2,[192,13,13,685]]]}}
+  }}).get(143);
+  const box=history.draw(ctx,{overlay:(...args)=>hits.push(args)},143,190,60,50,
+    [...group.known,...group.hidden],{left:175,right:205},210,120);
+  assert.deepEqual(pictures,[[0,0,32,32],[128,0,64,64],[0,0,32,32],[256,128,64,64],[66,19,58,26]]);
+  assert.deepEqual(tags,[2]);
+  assert.ok(box.right<=175 && hits.length===4 && hits.every(([n])=>n===143));
+});
+
+test("landmark picker respects fog on every plane, captures and throne levels",()=>{
+  const marks=vm.runInNewContext(source("map-landmarks")+"\nMapLandmarks");
+  const throne={id:1332,level:1,name:"Oak Throne"};
+  const info={nation:61,planes:[{first:1,last:122},{first:123,last:174}],provinces:{
+    3:{owner:75,capital:{name:"MA Phaeacia",nation:77}}, 11:{throne},
+    24:{capital:{name:"MA Marignon",nation:61}}, 88:{owner:77,fort:{owner:61}},
+    154:{hidden:true,capital:{name:"LA Agartha",nation:102}},
+    155:{hidden:true,throne:{id:1383,level:3,name:"Star Throne"}}, 999:{throne}
+  }};
+  const initial=marks.catalogue(info,false),all=marks.catalogue(info,true);
+  assert.deepEqual(Array.from(initial.capitals,r=>r.nation),[61,77]);
+  assert.deepEqual(Array.from(initial.thrones,r=>r.num),[11]);
+  assert.deepEqual(Array.from(all.thrones,r=>r.num),[155,11]);
+  assert.match(all.thrones[0].position,/地下 #155.*未探索/);
+  assert.match(all.thrones[0].name,/Ⅲ.*Star Throne/);
+  assert.equal(all.capitals.length,3);
+  assert.match(marks.title({id:1343}),/#1343/);
+  assert.equal(marks.claim({claimant:0}),"尚未宣称");
+  assert.equal(marks.claim({claimant:88},{88:"Atlantis"}),"Atlantis 已宣称");
+  assert.equal(marks.claim({}),"宣称情况未知");
+  const farBanner={poles:[180],height:24,top:27};
+  const bounds=marks.bounds(80,40,20,null,null,farBanner,1,true);
+  assert.equal((bounds.top+bounds.bottom)/2,40);
+});
+
+test("two throne states share a single request for the portable map strip",async()=>{
+  const loaded=[],frames=[];
+  class Image {
+    async decode() {this.naturalWidth=128;this.naturalHeight=64;loaded.push(this.src);}
+  }
+  const document={createElement:()=>({getContext:()=>({drawImage:(_,x)=>frames.push(x)})})};
+  const marks=vm.runInNewContext(source("map-landmarks")+"\nMapLandmarks",{Image,document});
+  await Promise.all([marks.prepare(),marks.prepare()]);
+  await marks.prepare();
+  assert.deepEqual(loaded,["map-thrones.png"]);
+  assert.deepEqual(frames,[16,80]);
+  assert.notEqual(marks.icon("throne",true),marks.icon("throne",false));
+});
+
+test("fit keeps seam markers clear of the compass and zoom controls",()=>{
+  const map={width:3072,height:2048};
+  for (const [w,h] of [[300,290],[395,430],[604,365],[975,520],[1100,674]]) {
+    const {x,y,scale}=layers.fitted(map,w,h);
+    assert.ok(x>=12 && y>=12 && (x>=43 || y>=43));
+    assert.ok(scale>0 && map.width*scale<w && map.height*scale<h);
+  }
+  const badge={left:44,right:56,top:1,bottom:15};
+  const tags=[{x:50,width:32,above:-9,below:26,badge}];
+  const labels=layers.placeLabels(tags,[badge,{left:40,right:60,top:17,bottom:45}],100,100);
+  assert.equal(labels.length,1);
+  assert.ok(labels[0].left>badge.right);
+});
 
 test("fort overlays only use visible global province IDs on this plane",async()=>{
   const {app,threads}=workerHarness(),map=world();

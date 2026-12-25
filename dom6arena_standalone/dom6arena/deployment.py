@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 import hashlib
 import struct
 
-from .arena import army_sources, battle_reports, commander_io, god_records
+from .arena import army_sources, battle_reports, commander_io, god_records, independent
 from . import gamedata, inspector, moddata, roster, trn_parse, veterans
 
 
@@ -41,6 +41,15 @@ def unit_name(kind):
     return unit.name if unit else f"单位 {kind}"
 
 
+def _display_name(name):
+    # Save writers keep one character per byte. Decode personal names
+    # only for display so renamed commanders remain searchable.
+    try:
+        return name.encode("latin1").decode("utf-8")
+    except UnicodeError:
+        return name
+
+
 def placements(records, unknown, province, attacking, pretenders=(), chosen=None):
     """Keep original roster ids when filtering or grouping overlapping markers."""
     squads = defaultdict(list)
@@ -60,6 +69,7 @@ def placements(records, unknown, province, attacking, pretenders=(), chosen=None
     held = 0
     for leader, kind, com in commanders:
         tail = com["tail"]
+        name = _display_name(com["name"])
         # Five signed x bytes, then five y bytes, in the original squad slot order.
         # The commander's personal x/y follow the four five-byte squad arrays.
         x, y = struct.unpack_from("bb", tail, commander_io.T_SQUAD_LAYOUT + 20)
@@ -72,7 +82,7 @@ def placements(records, unknown, province, attacking, pretenders=(), chosen=None
             names = Counter()
             for unit_id, n in troops.items():
                 names[unit_name(unit_id)] += n
-            groups.append(dict(kind="squad", slot=slot, name=com["name"], province=province,
+            groups.append(dict(kind="squad", slot=slot, name=name, province=province,
                                leader=leader, ids=ids,
                                x=struct.unpack_from("b", tail, 152 + slot)[0],
                                y=struct.unpack_from("b", tail, 157 + slot)[0],
@@ -81,7 +91,7 @@ def placements(records, unknown, province, attacking, pretenders=(), chosen=None
         stays = not groups and attacking and leader not in pretenders
         if stays:
             held += 1
-        marks.append(dict(kind="commander", name=com["name"], province=province,
+        marks.append(dict(kind="commander", name=name, province=province,
                           leader=leader, ids=[leader],
                           x=x, y=y, count=1, held=stays, units={unit_name(kind): 1},
                           leader_type=kind, types=[[kind, unit_name(kind), 1]]))
@@ -123,8 +133,9 @@ def turn_order(com, province):
     return order
 
 
-def describe(rows, identities, scout=False, item_names=None):
+def describe(rows, identities, scout=False, item_names=None, *, scout_leaders=None, from_report=False):
     """Attach source-local leader/slot keys without exposing binary records."""
+    scout_leaders = scout_leaders or {}
     owners = {}
     for i, (_, com, _) in enumerate(rows):
         if com:
@@ -135,12 +146,16 @@ def describe(rows, identities, scout=False, item_names=None):
     standard = {}
     traits = inspector.unit_traits()
     for i, ((kind, com, squad), (_, uid)) in enumerate(zip(rows, identities, strict=True)):
-        commander = bool(com) or ((scout or uid is None) and army_sources.unit_role(kind) in ("cmdr", "pretender"))
+        # A battle already split commander and troop counts, even for
+        # anonymous casualties. Only unidentified sightings need a type guess.
+        guess = scout or (uid is None and not from_report)
+        commander = bool(com) or i in scout_leaders or (
+            guess and army_sources.unit_role(kind) in ("cmdr", "pretender"))
         leader, slot = owners.get(squad, (None, None)) if not commander else (None, None)
         unit = dict(id=i, uid=uid, type=kind, unit=unit_name(kind), commander=commander,
-                    name=com["name"] if com else "", spells=None,
+                    name=_display_name(com["name"] if com else scout_leaders.get(i, "")), spells=None,
                     leader=leader, slot=slot, script=[])
-        if com:
+        if com and not com.get("estimated"):
             tail = com["tail"]
             orders = struct.unpack_from("<5h", tail, commander_io.T_SPELL_SCRIPTS)
             script = [spell for spell in orders if 0 < spell < commander_io.T_SPELL_SLOT_MAX]
@@ -168,6 +183,27 @@ def describe(rows, identities, scout=False, item_names=None):
                 itemNotes={n: notes[n] for n in carried if notes.get(n)})
 
 
+def _independent_preview(pick, item_names, roster_only):
+    """Use the writer's exact leader order, troop roles and item slots."""
+    units = independent.members(pick)
+    records = []
+    for member in units:
+        if member.leader is None:
+            com = dict(name=member.name, tail=independent.commander_tail(member.kind, member.gear),
+                       slots=[0xffffffff] * 5)
+            records.append((member.kind, com, None))
+        else:
+            squad = member.leader * 5 + member.slot + 1
+            records[member.leader][1]["slots"][member.slot] = squad
+            records.append((member.kind, None, squad))
+    result = describe(records, [(u.kind, None) for u in units], item_names=item_names, from_report=True)
+    result["key"] = roster.fingerprint([u.identity() for u in units])
+    if not roster_only:
+        chosen = independent.selected(pick, units)
+        result.update(placements(records, 0, pick["province"], False, chosen=chosen))
+    return dict(province=pick["province"], **result)
+
+
 def preview(turn, query, engine=None):
     from .turn_sources import source_mods, selected_turns, checked_orders
     raw = turn.read_bytes()
@@ -187,14 +223,19 @@ def preview(turn, query, engine=None):
         sources = []
         for pick in query[side]:
             province, nation = pick["province"], pick["nation"]
+            if "formation" in pick:
+                sources.append(_independent_preview(pick, item_names, query.get("roster")))
+                continue
             path, raw, _, _ = views[pick.get("trn", turn.name)]
             god = None
             records = []
             identities = []
             states = []
+            mercenaries = set()
+            scout_leaders = {}
             battle_loadouts = set()
             if pick["kind"] == "scout":
-                identities = army_sources.scout_candidates(raw, province, nation)
+                identities = army_sources.scout_candidates(raw, province, nation, leaders=scout_leaders)
                 records = [(kind, None, None) for kind, uid in identities]
             elif pick["kind"] == "own":
                 if path not in commands:
@@ -205,6 +246,8 @@ def preview(turn, query, engine=None):
                 god = army_sources.current_god(raw, nation)
                 design = god_records.design_for_or_none(raw, nation) if god else None
                 for r in army_sources.own_candidates(raw, province, nation):
+                    if r["origin"] == trn_parse.MERCENARY_ORIGIN:
+                        mercenaries.add(r["uid"])
                     states.append(veterans.read(raw, r["pos"] + 4))
                     identities.append((r["type"], r["uid"]))
                     squad = current_squads.get(r["uid"], struct.unpack_from("<I", raw, r["pos"] + 32)[0])
@@ -222,13 +265,13 @@ def preview(turn, query, engine=None):
                 snaps = battle_reports.selected_snapshots(raw, entry)
                 for kind, r in zip(kinds, details, strict=True):
                     states.append((r or {}).get("veteran"))
-                    identities.append((kind, (r or {}).get("uid")))
+                    identities.append(battle_reports.roster_identity(kind, r))
                     if not r:
                         records.append((kind, None, None))
                         continue
-                    if r.get("com"):
+                    com = r.get("com")
+                    if com and not com.get("from_turn"):
                         battle_loadouts.add(len(records))
-                    com = r.get("com") or commander_io.checked_trn_com(raw, r["uid"])
                     squad = r.get("report_squad")
                     if squad is None and r["pos"] is not None:
                         squad = struct.unpack_from("<I", raw, r["pos"] + 32)[0]
@@ -239,6 +282,8 @@ def preview(turn, query, engine=None):
                 raise ValueError("未知的部队来源")
             if pick["kind"] == "own":
                 gods = {i for i, (_, uid) in enumerate(identities) if uid == god}
+            elif pick["kind"] == "battle":
+                gods = {i for i, row in enumerate(details) if row and row.get("pretender")}
             else:
                 chassis = gamedata.pretenders().get(nation, set())
                 gods = {i for i, (kind, _) in enumerate(identities) if kind in chassis}
@@ -251,11 +296,14 @@ def preview(turn, query, engine=None):
                         records[i] = (kind, dict(com, name=design["god"]), squad)
             # The map and the roster editor must refer to the same snapshot,
             # including unplaced units that have no point on the map.
-            source = describe(records, identities, pick["kind"] == "scout", item_names)
+            source = describe(records, identities, pick["kind"] == "scout", item_names,
+                              scout_leaders=scout_leaders, from_report=pick["kind"] == "battle")
             if pick["kind"] == "own":
                 source["order_hash"] = digest
             for i, unit in enumerate(source["units"]):
                 com = records[i][1]
+                if unit["uid"] in mercenaries:
+                    unit["mercenary"] = True
                 unit["state"] = veterans.describe(states[i] if states else None, com)
                 if pick["kind"] == "own" and (order := turn_order(com, province)):
                     unit["turn_order"] = order

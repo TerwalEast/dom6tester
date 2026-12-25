@@ -64,6 +64,8 @@ def apply_side_picks(cfg: dict) -> None:
             if type(province) is not int or province <= 0 or pick["nation"] != side["nation"]:
                 raise ValueError("参战部队的省份或国家无效")
             kind = pick["kind"]
+            if "formation" in pick and (kind != "scout" or pick["nation"] != 0):
+                raise ValueError("只有独立势力的侦察报告可以使用军谱编制")
             if kind == "battle":
                 _resolve_report(folder, side, pick, cache)
             elif kind in ("own", "scout"):

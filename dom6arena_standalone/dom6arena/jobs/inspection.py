@@ -9,7 +9,7 @@ import struct
 
 from ..arena import army_sources, commander_io, god_records
 from .. import gamedata, moddata, research, trn_parse
-from .. import battle_costs, battlefield, desktop_map
+from .. import battle_costs, battlefield, desktop_map, map_landmarks
 from .. import pretender_info
 from ..turn_sources import inspection_mods
 from ..portable_paths import basename
@@ -59,22 +59,19 @@ def map_assets(save, raw):
     raise ValueError("找不到本回合引用的 .d6m 地图。请确认地图文件已下载到本机。")
 
 
-def land_info(raw, provinces, anchors=None):
-    """Read visible land records outside the archived battles."""
+def land_info(raw, provinces, anchors=None, *, locations=None):
+    """Read the active turn's province records outside the archived battles."""
     spans = trn_parse.vcr_ranges(raw)
     anchors = anchors or {}
     return {str(p): record for p in provinces
-            if (record := battlefield.current_land(raw, p, spans, anchors.get(p))) is not None}
+            if (record := battlefield.current_land(raw, p, spans, anchors.get(p),
+                                                   locations=locations)) is not None}
 
 
 def standing_armies(raw, nation, ids):
     """Current soldiers and commanders, preserving file order for tied types."""
     groups = defaultdict(Counter)
-    records = trn_parse.current_unit_records(raw)
-    # Mounted Commander (46) is recruitable in regular games. Only the
-    # debug grant brings along the special testing commanders.
-    if any(r["nation"] == nation and r["type"] in (9001, 9002) for r in records):
-        records = army_sources.without_debug(raw, records)
+    records = army_sources.without_debug(raw, trn_parse.current_unit_records(raw))
     for r in records:
         if r["nation"] != nation or r["province"] not in ids or r["hp"] <= 0:
             continue
@@ -122,8 +119,16 @@ def map_armies(raw, nation, provinces, standing):
         owner = province.get("owner")
         fort = (province.get("fort") or {}).get("owner")
         report = trn_parse.scout_report(raw, num) if num in scouts else None
+        main = trn_parse.scout_intel(raw, num) if report else None
         if report:
             province["scout_report"] = scout_summary(report)
+            if not owner:
+                # The first two types come from numeric intel. Other IDs in
+                # the regular scout preview are only name-based suggestions.
+                province["scout_report"]["confirmed"] = list(main or {})
+                province["scout_report"]["leaders"] = [
+                    dict(id=kind, name=gamedata.units()[kind].name, personal=personal)
+                    for kind, personal in report.commanders]
             if report.units:
                 province["scout"] = report.total or True
 
@@ -134,12 +139,39 @@ def map_armies(raw, nation, provinces, standing):
         if besieged:
             province["besieged"] = True
         if owner != nation and (report or besieged):
-            main = trn_parse.scout_intel(raw, num) if report else None
             province["army"] = dict(kind="scout", count=report.total if report else None,
                                     types=Counter(main).most_common(2))
         elif troops:
             province["army"] = dict(kind="own", count=province["own_units"],
                                     types=troops.most_common(2))
+
+
+def independent_context(raw, provinces, anchors, locations):
+    """Add opening conditions only to visible, potentially independent reports."""
+    targets = {int(k): p for k, p in provinces.items()
+               if not p.get("hidden") and not p.get("owner") and p.get("scout_report")}
+    if not targets:
+        return
+    settings = {}
+    start = research.settings_offset(raw)
+    if start is not None and start + 33 <= len(raw):
+        era, = struct.unpack_from("<H", raw, start + 31)
+        if era in (1, 2, 3):
+            settings["era"] = era
+        if raw[start + 8] <= 25:
+            settings["strength"] = raw[start + 8]
+
+    for num, p in targets.items():
+        ctx = p["independent"] = dict(settings)
+        if num in anchors:
+            ctx["original"] = hex(anchors[num].mask)
+            if anchors[num].population is not None:
+                ctx["initial"] = anchors[num].population
+        if num in locations:
+            _, _, sites, points, _ = locations[num]
+            if points in (0, 1, 2, 3):
+                ctx["vp"] = points
+            ctx["sites"] = [s for s in sites if s not in (0, 65535)]
 
 
 def research_overview(turn, raw, own):
@@ -193,7 +225,9 @@ def inspect(turn, engine=None):
     anchors = {}
     for plane in planes:
         anchors.update(desktop_map.terrain_anchors(plane["image"], plane["map"], plane["first"]))
-    provinces = land_info(raw, sorted(ids), anchors)
+    locations = {}
+    provinces = land_info(raw, sorted(ids), anchors, locations=locations)
+    map_landmarks.attach(provinces, locations, snapshot["participants"])
     for num, anchor in anchors.items():
         province = provinces.get(str(num), {})
         if num in ids and not province.get("hidden") and not province.get("terrain"):
@@ -202,6 +236,7 @@ def inspect(turn, engine=None):
                 provinces.setdefault(str(num), {})["terrain"] = terrain
     standing = standing_armies(raw, own, ids)
     map_armies(raw, own, provinces, standing)
+    independent_context(raw, provinces, anchors, locations)
     reports = {}
     seen = set()
     for path, data, nation in views:

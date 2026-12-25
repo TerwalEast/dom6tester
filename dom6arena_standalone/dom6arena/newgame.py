@@ -252,6 +252,8 @@ def create(game: str, era: int, sides: list[tuple[gamedata.Nation, Path]],
             print(f"  recomputed .2h checksum, retrying (attempt {attempt + 2})")
             continue
         break
-    raise NewGameError(
-        "the game could not be created (no ftherlnd written)\n" + _excerpt(log)
-    )
+    if not log.strip():
+        raise NewGameError(
+            f"建局失败，{config.executable().name} 未生成 ftherlnd 或游戏日志。请核对「路径设置」中的游戏程序。"
+        )
+    raise NewGameError("建局失败，未生成 ftherlnd。\n" + _excerpt(log))

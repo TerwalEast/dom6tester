@@ -13,7 +13,9 @@ async function inspectTurn(sourceKey,turn,retain="") {
     loaded.backup_error=error.message;
   }
   if (loaded.backup_error) status("自动备份或历史读取失败 · "+loaded.backup_error);
-  return {...loaded,sourceKey,filename:turn};
+  const src={...loaded,sourceKey,filename:turn};
+  SiteHistory.start(src,output);
+  return src;
 }
 let researchMode="levels", researchBase=null;
 const rp=n=>n==null?"—":n.toLocaleString("zh-CN",{maximumFractionDigits:1});

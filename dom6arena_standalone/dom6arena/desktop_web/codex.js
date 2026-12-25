@@ -17,7 +17,7 @@ const Codex = (() => {
     "Armor of the Five Elements":"五行甲","Ring of Regeneration":"再生戒指","Starshine Skullcap":"星帽",
     "King of the Deep":"深海之王","Sea King":"海王","Fireball":"火球术","Frost Father":"霜父","Great Seer of the Deeps":"深海先知",
     "Brine Bull":"盐水公牛 海牛","Summon Brine Bulls":"召唤盐水公牛 召唤海牛"};
-  const kinds=["unit","spell","relic"];
+  const kinds=["unit","spell","relic","site"];
   const node=(tag,cls,text)=>{
     const e=element(tag,text);
     if (cls) e.className=cls;
@@ -36,7 +36,7 @@ const Codex = (() => {
   const pathText=u=>Object.entries(u.paths).map(([k,v])=>k+v).join(" ");
   const school=u=>schoolNames[u.school]+(u.school>=0 && u.school<7?" "+u.level:"");
   const spellKind=u=>u.ritual?"仪式":u.school===-1?"特殊":"战斗法术";
-  const subject=u=>u.kind==="relic"?Armory.subject(u):u.unknown?"存档记录 · 图鉴未收录":u.school==null ? [u.god?"神躯":"",u.sacred?"神圣":"",u.leader?"指挥官":"",
+  const subject=u=>u.kind==="site"?SiteBook.subject(u):u.kind==="relic"?Armory.subject(u):u.unknown?"存档记录 · 图鉴未收录":u.school==null ? [u.god?"神躯":"",u.sacred?"神圣":"",u.leader?"指挥官":"",
     u.summoned?"召唤物":""].filter(Boolean).join(" · ") || "单位" : school(u)+" · "+spellKind(u);
   const pic=(u,frame="1")=>"codex?kind=sprite&id="+u.id+"&frame="+frame;
   const makeMaps=()=>Object.fromEntries(kinds.map(k=>[k,new Map()]));
@@ -51,13 +51,16 @@ const Codex = (() => {
           u.kind=kind;
           const lower=u.name.toLowerCase();
           u.find=[lower,aliases[u.name],pathText(u),subject(u),Armory.traitSearch(u.fields)].join(" ").toLowerCase();
+          if (kind==="site") u.find+=" "+SiteBook.keywords(u,byId.unit,data.nations);
           byId[kind].set(u.id,u);
           if (!byName[kind].has(lower)) byName[kind].set(lower,[]);
           byName[kind].get(lower).push(u);
         }
         books[kind]=data[kind].sort((a,b)=>a.name.localeCompare(b.name,"en")||a.id-b.id);
       }
-      id("cx-version").textContent="Inspector "+data.version+(data.supplement?" · 本机补录":"");
+      id("cx-version").textContent=data.snapshot ?
+        "游戏快照 · "+new Date(data.snapshot).toLocaleDateString("zh-CN") :
+        "Inspector "+data.version+(data.supplement?" · 本机补录":"");
       db=data;
       return data;
     }).finally(()=>loading=null);
@@ -65,7 +68,7 @@ const Codex = (() => {
   }
   const spellName=n=>byId.spell.get(+n)?.name || "#"+n;
   async function read(u) {
-    if (u.unknown) return u;
+    if (u.unknown || u.kind==="site") return u;
     const key=u.kind+u.id;
     if (!cache.has(key)) {
       if (cache.size>100) cache.delete(cache.keys().next().value);
@@ -75,6 +78,7 @@ const Codex = (() => {
     return cache.get(key);
   }
   function sigil(u,large=false) {
+    if (u.kind==="site") return SiteBook.image(u.id,large);
     if (u.kind==="relic") {
       const img=miniature("item",u.id);
       img.className="cx-pixel cx-relic-pic";
@@ -240,7 +244,7 @@ const Codex = (() => {
     const page=node("article","cx-page cx-"+u.kind+(compact?" cx-compact":""));
     page.style.setProperty("--glow",tint(u));
     const head=node("div","cx-head"), names=element("div");
-    names.append(node("small","cx-eyebrow",subject(u)+"　·　#"+u.id+(u.local?"　·　本机校订":"")),element("h3",u.name));
+    names.append(node("small","cx-eyebrow",subject(u)+"　·　#"+u.id+(u.local && !db.snapshot?"　·　本机校订":"")),element("h3",u.name));
     if (primary(u) && !(u.kind==="relic" && u.level>9)) names.append(paths(u));
     const r=u.raw;
     if (u.kind==="unit") {
@@ -250,6 +254,15 @@ const Codex = (() => {
     head.append(portrait(u,!compact),names);
     page.append(head);
     if (u.unknown) return page;
+    if (u.kind==="site") {
+      SiteBook.details(page,u,compact,byId.unit,db.nations,section,chips);
+      if (!compact) {
+        const siblings=byName.site.get(u.name.toLowerCase()).filter(s=>s.id!==u.id);
+        section(page,"同名地点",chips(siblings.map(s=>link("site",s.id,s.name,
+          "#"+s.id+" · "+(s.nations.map(n=>db.nations[n]).join(" / ") || subject(s))))));
+      }
+      return page;
+    }
     if (u.kind==="unit") page.append(Armory.stats(u,compact));
     else if (u.kind==="relic") page.append(Armory.forge(u,compact,db,byName.spell));
     else page.append(stats(u,compact));
@@ -302,7 +315,7 @@ const Codex = (() => {
       return badge;
     })));
     const extra=node("details","cx-raw");
-    extra.append(element("summary","原始字段　·　"+(u.local?"本机校订":"Inspector "+db.version)));
+    extra.append(element("summary","原始字段　·　"+(db.snapshot?"游戏快照":u.local?"本机校订":"Inspector "+db.version)));
     extra.append(chips(Object.entries(r).filter(([,v])=>v).map(([k,v])=>k+"  "+v)));
     page.append(extra);
     return page;
@@ -316,12 +329,15 @@ const Codex = (() => {
     kind=k;
     for (const tab of kinds) id("cx-"+tab).setAttribute("aria-pressed",String(kind===tab));
     query.value="";
+    query.placeholder=k==="site"?"搜索地点、编号、地形、产出或可招募单位":"搜索名称、编号、特质或魔法道";
     options(path,Object.entries(elements).map(([k,v])=>[k,v+" · "+k]),"全部魔法道");
     if (k==="unit") {
       options(category,Object.entries(categories),"单位分类");
       const countries=Object.entries(db.nations).map(([n,title])=>[n,title+" · #"+n]);
       if (info?.designs) countries.unshift(["gods","本局神躯"]);
       options(scope,countries,"招募国家");
+    } else if (k==="site") {
+      SiteBook.filters(category,scope);
     } else if (k==="relic") {
       options(category,Object.entries(Armory.slots),"物品类型");
       options(scope,[...[1,3,5,7,9].map(n=>[n,Armory.levelName(n)]),["rare","不可锻造"]],"锻造等级");
@@ -350,6 +366,7 @@ const Codex = (() => {
       if (s==="gods") return Object.values(info.designs).some(d=>(d.entity?.base || d.entity?.type)===u.id);
       return !s || u.nations.includes(+s);
     }
+    if (kind==="site") return SiteBook.matches(u,c,s);
     if (kind==="relic") return (!c || c===u.type) && (!s || (s==="rare"?u.level>9:+s===u.level));
     if (c && +c!==u.school) return false;
     if (s==="known") return info?.research?.[info.nation]?.spells?.includes(u.id);
@@ -617,7 +634,8 @@ const Codex = (() => {
     },anchor.dataset.trait?130:220);
   }
   const ref=e=>e.target.closest?.(".cx-link");
-  const preview=e=>e.target.closest?.(".cx-link,.kit-item[data-item],.cx-trait[data-trait]");
+  // A preview within a result button should not intercept its selection click.
+  const preview=e=>e.target.closest?.(".cx-link,.cx-preview,.kit-item[data-item],.cx-trait[data-trait]");
   document.addEventListener("pointerover",e=>{if (e.pointerType!=="touch") hover(preview(e));});
   document.addEventListener("pointerout",e=>{if (target && e.pointerType!=="touch" && !target.contains(e.relatedTarget)) dismiss();});
   let touchTrait=null;

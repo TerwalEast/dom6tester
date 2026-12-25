@@ -1,14 +1,14 @@
-"""Serve map art, standing units and national flags from the selected installation."""
+"""Build terrain/flag assets offline and serve visible formations from a snapshot."""
 from __future__ import annotations
 
 from functools import lru_cache
 import hashlib
 import json
-import mmap
 from pathlib import Path
+import sqlite3
 import struct
 
-from . import desktop_map, gamedata, inspector_game, inspector_icons
+from . import desktop_map, gamedata, game_snapshot, inspector_game, inspector_icons
 from .platform_paths import default_engine, engine_file
 from .platforms import current
 
@@ -46,41 +46,6 @@ def revision(source):
     return hashlib.sha256(repr(source).encode()).hexdigest()[:24] if source else None
 
 
-def _sprite_source(engine, filename):
-    exe = engine_file(engine or default_engine())
-    pack = current().assets(exe) / filename
-    if pack.is_symlink() or not pack.is_file():
-        raise ValueError("缺少地图图标素材")
-    source = []
-    for path, limit in ((exe, 256), (pack, 64)):
-        stat = path.stat()
-        if not 0 < stat.st_size <= limit * 1024**2:
-            raise ValueError("地图图标素材大小异常")
-        source.append((path, stat.st_size, stat.st_mtime_ns))
-    return tuple(source)
-
-
-@lru_cache(maxsize=1)
-def _unit_library(source):
-    # Match type IDs to the standing frame and drawsize in this specific
-    # installation. Keep only that directory and the TRS file in memory.
-    (exe, _, _), (pack, _, _) = source
-    data = exe.read_bytes()
-    _, base = inspector_game.tables(data)
-    frames = {}
-    for kind, unit in gamedata.units().items():
-        pos = base + kind * inspector_game.UNIT_SIZE
-        if (pos + inspector_game.UNIT_SIZE > len(data) or
-                data[pos:pos+36].split(b"\0", 1)[0] != unit.name.encode()):
-            continue
-        frame, = struct.unpack_from("<I", data, pos+36)
-        abilities = struct.iter_unpack("<qq", data[pos+64:pos+832])
-        drawsize = next((value for key, value in abilities if key == 371), 0)
-        if -100 < drawsize < 1000:
-            frames[kind] = frame, 10000 // (100 + drawsize)
-    return pack.read_bytes(), frames
-
-
 def _visible(info, index):
     if not 0 <= index < len(info["planes"]):
         raise ValueError("无效的位面")
@@ -95,32 +60,26 @@ def _packet(entries, parts):
     return b"".join((struct.pack("<I", len(header)), header, *parts))
 
 
-def army_bundle(info, index, engine=None):
+def army_bundle(info, index):
     """Only the two main types of visible formations on the requested plane."""
     kinds = {kind for p in _visible(info, index) for kind, _ in p.get("army", {}).get("types", ())}
     parts, entries = [], []
-    if kinds:
-        try:
-            images, frames = _unit_library(_sprite_source(engine, "monster.trs"))
-        except (OSError, ValueError, struct.error):
-            frames = {}
-        modified = info.get("modified_units", {})
-        remaining = 32 * 1024**2
-        for kind in sorted(kinds & frames.keys()):
+    modified = info.get("modified_units", {})
+    remaining = 32 * 1024**2
+    try:
+        for kind, w, h, divisor, rgba in game_snapshot.standing(kinds):
             # A mod may reuse a number for an entirely different unit.
             replacement = modified.get(str(kind)) or modified.get(kind)
-            if replacement and replacement["name"] != gamedata.units()[kind].name:
+            if replacement and (kind not in gamedata.units() or
+                                replacement["name"] != gamedata.units()[kind].name):
                 continue
-            frame, divisor = frames[kind]
-            try:
-                w, h, rgba = inspector_game.sprite_rgba(images, frame, crop=False)
-            except (ValueError, IndexError, struct.error):
-                continue
-            if not w or not h or len(rgba) > remaining or not any(rgba[3::4]):
+            if len(rgba) > remaining or not any(rgba[3::4]):
                 continue
             entries.append((kind, w, h, divisor))
             parts.append(rgba)
             remaining -= len(rgba)
+    except (OSError, sqlite3.Error, ValueError):
+        pass
     return _packet(entries, parts)
 
 
@@ -133,11 +92,8 @@ def _flag_layer(data, start, frame):
     return [(i*4, c) for i, c in enumerate(pixels) if c]
 
 
-@lru_cache(maxsize=1)
-def _flag_library(source):
-    """Locate the palette by nation file names. Keep only the nonempty pixels."""
-    (exe, _, _), (pack, _, _) = source
-    data = pack.read_bytes()
+def flag_layers(game, data):
+    """Extract the reusable layers once, retaining support for mod colours."""
     groups, start = inspector_game.sprite_groups(data)
     if data[6:8] != b"\0\3" or groups[:-1] != [0, 501, 504] or groups[-1] > 1024:
         raise ValueError("未识别的旗帜素材")
@@ -146,27 +102,32 @@ def _flag_library(source):
         raise ValueError("缺少旗杆或旗面")
     nations = gamedata.nations()
     # The flag colours start at byte 148, the file name at byte 79.
-    stride = 3000
-    anchors = {n: nations[n].file_name_base for n in (5, 6, 61, 88)}
     flags = {}
-    with exe.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as game:
-        base = inspector_game.locate(game, stride, anchors)
-        for n, nation in nations.items():
-            pos = base + n*stride
-            if not (5 <= n < groups[-1]-500 and nation.era and pos+97 <= len(game)):
-                continue
-            if game[pos:pos+64].split(b"\0", 1)[0] != nation.file_name_base.encode():
-                continue
-            colors = struct.unpack_from("<6f", game, pos+69)
-            if not all(0 <= c <= 1 for c in colors):
-                continue
-            try:
-                crest = _flag_layer(data, start, 500+n)
-            except (ValueError, struct.error):
-                continue
-            if crest:
-                flags[n] = (tuple(int(c*255) for c in colors), crest)
+    for n, row in inspector_game.nation_records(game):
+        nation = nations.get(n)
+        if not (5 <= n < groups[-1]-500 and nation and nation.era):
+            continue
+        if row[79:143].split(b"\0", 1)[0] != nation.file_name_base.encode():
+            continue
+        colors = struct.unpack_from("<6f", row, 148)
+        if not all(0 <= c <= 1 for c in colors):
+            continue
+        try:
+            crest = _flag_layer(data, start, 500+n)
+        except (ValueError, struct.error):
+            continue
+        if crest:
+            flags[n] = (tuple(int(c*255) for c in colors), crest)
     return layers, flags
+
+
+@lru_cache(maxsize=1)
+def _flag_library():
+    data = game_snapshot.document("flags")
+    if not data:
+        return (), {}
+    layers, flags = data
+    return layers, {int(n): flag for n, flag in flags.items()}
 
 
 def _flag_rgba(layers, crest, palette, overrides):
@@ -188,15 +149,15 @@ def _flag_rgba(layers, crest, palette, overrides):
     return rgba
 
 
-def flag_bundle(info, index, engine=None):
+def flag_bundle(info, index):
     """Send both known owners during a siege, even if neither is the observer."""
     owners = {n for p in _visible(info, index)
               for n in (p.get("owner"), (p.get("fort") or {}).get("owner")) if n and n >= 5}
     if not owners:
         return _packet([], [])
     try:
-        layers, flags = _flag_library(_sprite_source(engine, "flag.trs"))
-    except (OSError, ValueError, struct.error):
+        layers, flags = _flag_library()
+    except (OSError, ValueError, TypeError):
         return _packet([], [])
     colors = info.get("flag_colors", {})
     entries, parts = [], []

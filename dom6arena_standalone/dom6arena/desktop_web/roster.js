@@ -84,6 +84,13 @@ function rosterSelection(units, autoAttack, selection) {
     units.filter(u => !autoAttack || u.formed || u.pretender).map(u => u.id));
 }
 
+function squadLabel(pick, slot) {
+  // Roster slots are one-based. In a generated formation the first is
+  // reserved for bodyguards, and the four line squads follow it.
+  if (pick.formation && slot===1) return "护卫";
+  return "小队 "+(pick.formation ? slot-1 : slot);
+}
+
 function rosterSnapshot(key, units, selected) {
   const rows = units.filter(u => selected.has(u.id));
   return {key, ids:rows.map(u => u.id), total:units.length, commanders:rows.filter(u => u.commander).length};
@@ -105,7 +112,7 @@ function reinforcementCounts(others, sources, autoAttack) {
     const source = sources[i];
     if (!source?.units.length || source.province !== pick.province ||
         (pick.selection && source.key !== pick.selection.key)) return null;
-    const selected = rosterSelection(source.units, autoAttack, pick.selection);
+    const selected = rosterSelection(source.units, autoAttack && !pick.formation, pick.selection);
     for (const [role,n] of Object.entries(circleCounts(source.units, selected))) total[role] = (total[role] || 0) + n;
   }
   return total;
@@ -117,7 +124,7 @@ async function openRoster(side, pick) {
   const attacker = id("attacker").value;
   const autoAttack = side === attacker && id("mode").value !== "prebattle";
   const scout = pick.kind === "scout";
-  const origin = scout ? "侦察估计" : pick.kind === "own" ? "现有军队" :
+  const origin = pick.formation ? "独立军推演" : scout ? "侦察估计" : pick.kind === "own" ? "现有军队" :
     "战报 " + (pick.number ?? pick.seq + 1) + (pick.phase === "before" ? " · 战前" : " · 战后");
   rosterDialog.className = side;
   id("roster-side").textContent = [armies[side].label, side === attacker ? "进攻" : "防守", origin].join(" · ");
@@ -274,6 +281,11 @@ function roleDetails(u) {
 }
 
 function appendRoles(parent, u) {
+  if (u.mercenary) {
+    const badge = element("small","雇佣兵");
+    badge.className = "roster-role mercenary";
+    parent.append(badge);
+  }
   for (const {circle,label,en,origin} of roleDetails(u)) {
     const badge = element("small",label);
     badge.className = "roster-role "+circle;
@@ -336,7 +348,7 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
   order.onchange = () => filterOrder(order.value);
   id("roster-order-clear").onclick = () => filterOrder("");
   const scout = pick.kind === "scout";
-  const selected = rosterSelection(units, autoAttack, selection);
+  const selected = rosterSelection(units, autoAttack && !pick.formation, selection);
   const idle = units.filter(u => u.idle);
   const scope = id("roster-scope"), ledger = id("roster-circles"), clearIdle = id("roster-idle");
   let fullArmy = !!extra && otherCount > 0, onlyCircle = "";
@@ -379,6 +391,7 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
   const label = u => (u.pretender ? "神祇 · " : "") + (u.uid == null ? "序 " + (u.id + 1) : "#" + u.uid);
   const index = new Map(units.map(u => [u, [
     u.name, u.unit, label(u), u.type, stateText(u), loadoutText(u, standard),
+    u.mercenary ? "雇佣兵 mercenary mercenaries" : "",
     ordersByLeader.get(u.commander ? u.id : u.leader)?.title,
     ordersByLeader.get(u.commander ? u.id : u.leader)?.alias,
     ...(u.commander ? [stanceText(u), u.idle ? "无脚本" : "", ...(u.orders || []).map(a=>actionNames[a])] : []),
@@ -412,9 +425,10 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
     id("roster-count").textContent = "已选 " + selected.size + " / " + units.length +
       "　指挥官 " + leaders + " · 士兵 " + (selected.size - leaders);
     id("roster-warning").textContent = !selected.size ? "请至少选择一个单位，或在主界面移除本省" :
+      pick.formation && !leaders ? "推演的独立军至少需要一名指挥官" :
       autoAttack && !leaders ? "自动进攻需要至少一名指挥官，可从其他省份加入" :
       loose ? loose + " 名士兵没有随行指挥官，站位由游戏决定" : "";
-    id("roster-apply").disabled = !selected.size;
+    id("roster-apply").disabled = !selected.size || !!pick.formation && !leaders;
     for (const page of views) {
       page.button.setAttribute("aria-pressed", String(page === current));
       page.badge.textContent = count(page.matches) + " / " + page.matches.length;
@@ -442,7 +456,7 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
   function troopGroups(parent, rows) {
     const groups = new Map();
     for (const u of rows) {
-      const k = u.slot + "/" + u.type;
+      const k = u.slot + "/" + u.type + "/" + !!u.mercenary;
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(u);
     }
@@ -450,7 +464,7 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
       const first = members[0], group = element("div"), row = element("div"), title = element("label");
       group.className = "roster-troops";
       row.className = "roster-line";
-      const name = (first.slot ? "小队 " + first.slot + " · " : "") + first.unit;
+      const name = (first.slot ? squadLabel(pick,first.slot) + " · " : "") + first.unit;
       const troop = element("span");
       troop.append(Codex.unit(first.type, first.unit, name));
       appendRoles(troop, first);
@@ -479,7 +493,7 @@ function editRoster(pick, {units, key, standard = {}, itemNotes = {}}, autoAttac
       row.append(title, quantity, element("small", "/ " + members.length));
       row.append(KeyUnits.star(pick, key, members));
       group.append(row);
-      if (!scout || first.uid != null) {
+      if (!scout || pick.formation || first.uid != null) {
         const button = element("button", "逐个选择"), people = element("div");
         button.setAttribute("aria-expanded", "false");
         people.className = "roster-members";

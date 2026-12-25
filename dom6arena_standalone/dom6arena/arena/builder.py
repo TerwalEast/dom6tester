@@ -123,9 +123,8 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
         print(f'  dropped {len(src_units) - len(kept)} orphan mount(s) '
               f'whose rider is not in the copied army')
     src_units = kept
-    # Build write-specs from the source file so we preserve commander chains
-    # (master=-2 for commanders, rider bit, mount→rider uid links).  Plain
-    # ints lose this information — every rider would flatten to a soldier.
+    # Preserve each mounted group, including secondary riders. Commander
+    # records are transferred independently by source UID.
     src_specs = army_sources.army_unitspecs(units_raw, src_units)
     for spec in src_specs:
         if spec['src_uid'] in own_origins:
@@ -295,7 +294,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
                      or trn_parse.pretender_type(src_raw, src_name,
                                                  chassis=own_chassis))
     player_report_god = next((d for d in player_report_detail
-                              if d and d['type'] in own_chassis), None)
+                              if d and d.get('pretender') and d['type'] in own_chassis), None)
     src_god_type = (player_report_god['type']
                     if player_report_god is not None else selected_scout_god or save_god_type)
     god_type = src_god_type
@@ -350,8 +349,7 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     enemy_pretender_id: int | None = None
     # Prefer a battle snapshot with loadout over a scout sighting or a named design.
     enemy_report_god = None if enemy_nation.id == 0 else next(
-        (d for d in enemy_report_records
-         if d and d.get('pretender', d['type'] in gamedata.pretender_chassis())), None)
+        (d for d in enemy_report_records if d.get('pretender')), None)
     enemy_god_com: dict | None = None
     reported_god = None            # scout report sighting
     # Cross-save: the enemy's own .trn/.2h knows its pretender chassis, so a
@@ -418,7 +416,6 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
         print(f'  enemy pretender: not set (arena default kept)')
 
     enemy_god_index: int | None = None
-    enemy_comp = list(enemy_comp)
     enemy_specs: list[dict] = [spec if isinstance(spec, dict) else {'type': spec}
                                for spec in enemy_comp]
     enemy_god_origin = (enemy_scout_god or {}).get('origin')
@@ -426,13 +423,10 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
         enemy_specs[idx]['origin'] = ref
     for idx in enemy_manual_indices:
         enemy_specs[idx]['manual'] = True
-    if enemy_report_god is not None or (enemy_god_type is not None and enemy_god_type in enemy_comp):
-        # Both current and report units occupy a slot in the source army.
-        # Remove only the slot reserved for this pretender.
-        enemy_god_index = (enemy_report_god['comp_index']
-                           if enemy_report_god is not None
-                           else enemy_comp.index(enemy_god_type))
-        enemy_comp.pop(enemy_god_index)
+    if enemy_report_god is not None:
+        # A scout god is already separate. A unit sharing the chassis of
+        # an absent pretender must keep its place in the selected army.
+        enemy_god_index = enemy_report_god['comp_index']
         enemy_god_origin = enemy_specs.pop(enemy_god_index).get('origin')
 
     # Battle-report units must carry their own current hp: the record they
@@ -507,23 +501,6 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
         player_report_count += 1
         if detail is not None:
             player_report_records.append({**detail, 'report_index': local_index})
-        elif gamedata.unit_type_role(unit_type) == 'cmdr':
-            # No VCR com record left for this commander: keep it as a
-            # commander with default paths instead of a loose unit.  The
-            # extra-commander loop gives it a blank com slot below.
-            info = gamedata.units().get(unit_type)
-            player_extra_cmdrs.append({
-                'id': unit_type,
-                'name': info.name if info else str(unit_type),
-                'paths': list(info.paths) if info else None,
-                'label': 'report',
-                'cmdr_override': True,
-                'base': 0,
-                'index': player_report_start + local_index,
-            })
-            print(f'  NOTE: player battle-report commander '
-                  f'{info.name if info else unit_type} had no source com '
-                  f'record; kept as a commander with default paths')
 
     player_report_specs = {
         r['uid']: src_specs[player_report_start + r['report_index']]
@@ -531,15 +508,11 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     }
     battle_reports.copy_report_mounts(trn_raw, player_report_entries, src_specs,
                         player_report_specs)
-    player_report_expected_cmdrs = sum(
-        1 for r in player_report_records
-        if r.get('com') is not None
-        or commander_io.checked_trn_com(r.get('_report_raw', trn_raw), r['uid']) is not None)
+    player_report_expected_cmdrs = sum(bool(r.get('com')) for r in player_report_records)
     if player_report_count:
         counts: dict[int, int] = {}
-        for t in player_report_units:
-            if t == god_type:
-                continue
+        for spec in src_specs[player_report_start:player_report_start + player_report_count]:
+            t = spec['type']
             counts[t] = counts.get(t, 0) + 1
         print(f'  player battle report: {player_report_count} unit(s) '
               f'{sorted(counts.items())}')
@@ -555,56 +528,26 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
         print(f'  unit table grown to {count} records (armies need '
               f'{required})')
 
-    # The smaller army goes first: it keeps only the records it needs, and
-    # the surplus records it owns are handed over to the other nation (the
-    # table's total capacity is fixed).
-    #
-    # IMPORTANT: leftover records MUST NOT be left with province (0,0), or
-    # the host treats them as "in enemy territory" (lnr 0) and kills them.
-    # Instead they get the province of whichever nation ends up owning them,
-    # so the engine never flags them.
+    # The smaller army goes first so its surplus can be borrowed by the
+    # larger army. Only release unclaimed slots once both sides are written.
+    def write_side(nation, specs, province, chassis):
+        god, used, surplus = army_writer.write_nation_army(
+            raw, base, stride, count, nation, specs, province, god_type=chassis,
+            protected=[own_nation, slot_nation.id], skip=keep_offs)
+        for off in surplus:
+            # Nation 0 is a real side. Mark the slot unowned until the
+            # second allocation either claims it or leaves it for cleanup.
+            struct.pack_into('<H', raw, off + 64, 0xFFFF)
+        army_writer.apply_master_chain(raw, used[1:], specs)
+        return god, used
+
     if len(enemy_specs) <= len(src_specs):
-        e_god, e_used, e_left = army_writer.write_nation_army(
-            raw, base, stride, count, slot_nation.id, enemy_specs,
-            enemy_prov, god_type=enemy_god_type, protected=[own_nation],
-            skip=keep_offs)
-        e_slots = e_used[1:]
-        army_writer.apply_master_chain(raw, e_slots, enemy_specs)
-        for off in e_left:
-            struct.pack_into('<H', raw, off + 64, 0)
-            struct.pack_into('<H', raw, off + 32, 0)
-            struct.pack_into('<HH', raw, off + 36, player_prov, player_prov)
-        p_god, p_used, p_left = army_writer.write_nation_army(
-            raw, base, stride, count, own_nation, src_specs,
-            player_prov, god_type=god_type, protected=[slot_nation.id],
-            skip=keep_offs)
-        p_slots = p_used[1:]
-        army_writer.apply_master_chain(raw, p_slots, src_specs)
-        for off in p_left:
-            struct.pack_into('<H', raw, off + 64, 0)
-            struct.pack_into('<H', raw, off + 32, 0)
-            struct.pack_into('<HH', raw, off + 36, player_prov, player_prov)
+        e_god, e_used = write_side(slot_nation.id, enemy_specs, enemy_prov, enemy_god_type)
+        p_god, p_used = write_side(own_nation, src_specs, player_prov, god_type)
     else:
-        p_god, p_used, p_left = army_writer.write_nation_army(
-            raw, base, stride, count, own_nation, src_specs,
-            player_prov, god_type=god_type, protected=[slot_nation.id],
-            skip=keep_offs)
-        p_slots = p_used[1:]
-        army_writer.apply_master_chain(raw, p_slots, src_specs)
-        for off in p_left:
-            struct.pack_into('<H', raw, off + 64, 0)
-            struct.pack_into('<H', raw, off + 32, 0)
-            struct.pack_into('<HH', raw, off + 36, enemy_prov, enemy_prov)
-        e_god, e_used, e_left = army_writer.write_nation_army(
-            raw, base, stride, count, slot_nation.id, enemy_specs,
-            enemy_prov, god_type=enemy_god_type, protected=[own_nation],
-            skip=keep_offs)
-        e_slots = e_used[1:]
-        army_writer.apply_master_chain(raw, e_slots, enemy_specs)
-        for off in e_left:
-            struct.pack_into('<H', raw, off + 64, 0)
-            struct.pack_into('<H', raw, off + 32, 0)
-            struct.pack_into('<HH', raw, off + 36, enemy_prov, enemy_prov)
+        p_god, p_used = write_side(own_nation, src_specs, player_prov, god_type)
+        e_god, e_used = write_side(slot_nation.id, enemy_specs, enemy_prov, enemy_god_type)
+    p_slots, e_slots = p_used[1:], e_used[1:]
 
     # No player.pretender spec in the config means the pretender is the source
     # save's own god, so its record is copied too (experience, hit points and
@@ -619,44 +562,18 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     if enemy_report_god and enemy_report_god.get('current'):
         army_writer.copy_god_record(raw, e_god, enemy_raw, enemy_report_god, enemy_prov, slot_nation.id)
 
-    # Every independent garrison the game created is removed, not just those
-    # in the two battle provinces: the arena must always have independent
-    # strength 0 (the creation-time --indepstr is only a table size lever).
-    neutral = army_writer.clear_independents(raw, base, stride, count,
-                                  {own_nation, slot_nation.id})
-    if neutral:
-        print(f'  cleared {len(neutral)} independent unit(s); '
-              f'independent strength stays 0')
+    # This also frees surplus slots that the second army didn't borrow.
+    # Reused slots now belong to their new nation and retain their mount links.
+    cleared = army_writer.clear_independents(raw, base, stride, count,
+                                             {own_nation, slot_nation.id})
+    if cleared:
+        print(f'  released {len(cleared)} unused arena unit slot(s)')
 
-    # Records we rewrote must not stay claimed by a commander record: the
-    # host aborts with 'unit2com inconsistency' otherwise.  The gods' own
-    # com records (their unit ids) are the only ones worth keeping.
+    # Detach old commander records for all rewritten and released units.
     def _ids(offsets: list[int]) -> set[int]:
         return {(off - base) // stride + 1 for off in offsets}
 
-    # e_slots / p_slots are the combat unit slots (excluding god) — these we
-    # INTEND to be commanders with their master chains intact.  Only the
-    # leftover records (type=0, province set to the owning nation's home)
-    # should be fully cleared from their old command structure.  The neutral
-    # clears are also full wipes.
-    touched = _ids(e_used + e_left + p_used + p_left + neutral)
-    # A surplus record handed to the other nation is written AGAIN by that
-    # nation's write_nation_army (the caller moves it before the second
-    # write).  It must not be wiped here afterwards: clearing it would drop
-    # the mount chain (master -> -1, rider/mount bits -> 0) that the second
-    # write just set, leaving those cavalry units unmounted in a state the
-    # engine never produces itself.
-    written = set(e_used) | set(p_used)
-    clear_all = [off for off in e_left + p_left + neutral
-                 if off not in written]
-
-    for off in clear_all:
-        if off in (e_god, p_god):
-            continue
-        struct.pack_into('<H', raw, off + 62, 0xFFFF)
-        struct.pack_into('<I', raw, off + 81, 0xFFFFFFFF)
-        raw[off + 25] &= 0x7F
-        raw[off + 26] &= 0xFE
+    touched = _ids(e_used + p_used + cleared)
 
     # For the player/enemy combat slots we WROTE (and apply_master_chain
     # already patched), ONLY clear the com/squad reference at +62 — leave
@@ -668,26 +585,15 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     if orphaned:
         print(f'  detached {orphaned} orphaned mount/rider pair(s)')
     keep = {(e_god - base) // stride + 1, (p_god - base) // stride + 1}
-    # Commander identity = has a com record (NOT master field — master==-2
-    # means "rider", i.e. a unit that rides a mount, not a commander).
-    # The orders file is the proof of which commanders are alive: it carries
-    # a com record for every live commander (even marching ones — what it can
-    # lack is their *unit* record).  The .trn additionally holds stale text
-    # records — dead mercenary companies ("Rozul's Red Raptors"), province
-    # names ("Emerald Lake") — whose bytes false-positive the com record
-    # match; transplanted, those abort the host ("bad gems"/"twin
-    # commanders").  Only a save without any orders file falls back to .trn.
+    # Reserve exactly one slot for each selected commander's own UID.
     expected_cmdrs = 0
     for r in src_units:
         if r['uid'] == src_god_uid:
             continue
         if commander_io.source_com(h2_raw, src_raw, r['uid']) is not None:
             expected_cmdrs += 1
-    enemy_expected_cmdrs = sum(
-        1 for r in enemy_report_records
-        if r['comp_index'] != enemy_god_index
-        and (r.get('com') is not None
-             or commander_io.checked_trn_com(r.get('_report_raw', enemy_raw), r['uid']) is not None))
+    enemy_expected_cmdrs = sum(1 for r in enemy_report_records
+                               if r['comp_index'] != enemy_god_index and r.get('com'))
     scrubbed = army_writer.scrub_commanders(
         raw, base, stride, count, touched, keep,
         limit=god_records.design_array(bytes(raw))[0],
@@ -697,16 +603,10 @@ def build(cfg: dict, indepstr: int = 0) -> dict:
     if scrubbed:
         print(f'  prepared {len(scrubbed)} commander record slot(s)')
 
-    # Which types actually led units: the orders file list when present,
-    # else the .trn one.
-    cmdr_counts = (trn_parse.commander_type_counts(h2_raw, set(province_copy))
-                   if h2_raw else {})
-    if not cmdr_counts:
-        cmdr_counts = trn_parse.commander_type_counts(src_raw,
-                                                      set(province_copy))
-
+    # Each selected unit keeps its own commander record. Never promote a
+    # same-type soldier to replace a commander the player left out.
     transfer = CommanderTransfer(
-        raw, save, base, stride, count, scrubbed, cmdr_counts,
+        raw, save, base, stride, count, scrubbed,
         player=Side(player_nat, player_prov, src_raw, h2_raw, p_used, src_specs,
                     player_report_records, player_report_expected_cmdrs, player_extra_cmdrs,
                     player_extra_start, player_god_com),

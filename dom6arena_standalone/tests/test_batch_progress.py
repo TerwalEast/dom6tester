@@ -31,6 +31,7 @@ class BatchProgressTests(unittest.TestCase):
 
     def test_fatal_first_attempt_has_diagnostics_without_result(self):
         attempts = []
+        self.request["engine"] = str(self.root / "dom6_mac")
 
         def rejected(job, number, handle):
             attempts.append(number)
@@ -44,6 +45,8 @@ class BatchProgressTests(unittest.TestCase):
         self.assertTrue(self.events[-1]["failed"])
         self.assertIn("attempt-001.log", self.events[-1]["error"])
         self.assertIn("存档快照已就绪", self.log())
+        self.assertIn("引擎 dom6_mac", self.log())
+        self.assertNotIn(str(self.root), self.log())
         self.assertIn("Game Victory: 61", self.log())
         self.assertNotIn("准备补跑", self.log())
         self.assertNotIn("Traceback", self.log())

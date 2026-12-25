@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Dominions 6 · 原版数据图鉴</title>
+<style>
+:root {--base:#101c20;--panel:#172629;--gold:#ebc987;--line:#35464a;--soft:#a6bbb9;--mint:#91d3bf;--paper:#f2efdf}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(135deg,#1c383b50,transparent 40%),var(--base);color:var(--paper);font:14px/1.65 system-ui,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+body>header,main,footer{width:min(1520px,94%);margin:auto}
+header{display:flex;align-items:center;gap:16px;padding:28px 0 22px;flex-wrap:wrap}
+header svg{width:53px;height:59px;color:var(--gold)}
+h1,h2,h3,p{margin:0} h1,h2,h3{font-family:Georgia,"Songti SC",serif}
+h1{font-size:clamp(23px,2.2vw,34px);letter-spacing:.03em;line-height:1.3}
+h2{font-size:23px;margin-bottom:8px;line-height:1.35}
+small,.muted,footer{color:var(--soft);font-size:12px}
+.over{color:var(--gold);font:bold 11px/1.9 Georgia,serif;letter-spacing:.19em}
+nav,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+nav,.push{margin-left:auto}
+button,select,input{background:#132125;border:1px solid var(--line);color:var(--paper);font:inherit;padding:7px 13px;border-radius:6px}
+button,select,summary{cursor:pointer}
+button:hover,button[aria-pressed=true],button:focus-visible{color:var(--gold);border-color:#b2915f;background:#43382655}
+button:disabled{opacity:.4;cursor:default}
+nav button{border-color:transparent;background:transparent}
+input{flex:1;min-width:190px}
+label{color:var(--soft);font-size:13px} input[type=checkbox]{min-width:0;accent-color:var(--gold);vertical-align:middle}
+#tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
+#tabs button{padding:12px 18px;text-align:left;display:flex;align-items:center;gap:10px;background:var(--panel);border-top:2px solid var(--line)}
+#tabs button[aria-pressed=true]{border-color:#ba9356;background:linear-gradient(90deg,#543f28a8,#282d29)}
+#tabs b{margin-left:auto;font:22px/1.3 Georgia,serif}
+.grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(340px,1fr);gap:17px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:0;overflow:hidden}
+.pad{padding:20px 22px}
+.tools{padding:15px}
+.scroll{overflow:auto;max-height:60vh;scrollbar-color:#556664 var(--panel)}
+table{border-collapse:separate;border-spacing:0;width:100%;text-align:left;white-space:nowrap}
+td,th{padding:9px 13px;border-bottom:1px solid #324348aa}
+td:first-child{color:var(--soft);font:13px/1.8 ui-monospace,monospace}
+th{position:sticky;top:0;background:#223436;z-index:1;color:#d4ddda;font-weight:500;font-size:12px}
+#result th{cursor:pointer}
+#result td:not(:nth-child(2)){font-size:13px}
+#result tbody tr{cursor:pointer}
+#result tbody tr:hover{background:#304444}
+#result tbody tr.selected{background:#3b4136;box-shadow:inset 3px 0 var(--gold);color:var(--gold)}
+.pager{padding:13px 16px;justify-content:space-between}
+.pager button{padding:4px 12px}
+#detail{max-height:calc(60vh + 130px);overflow:auto}
+#detail h3,article h3{font-size:17px;margin:18px 0 9px;color:var(--gold)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:14px}
+.tile{background:#0d1b1f92;padding:7px 9px;border-radius:5px}
+.tile b{font-family:Georgia,"Songti SC",serif;font-size:19px;display:block;overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:13px;padding:4px 9px;margin:2px 5px 2px 0;border-radius:5px;border:1px solid #3c5658;background:#233639;white-space:normal}
+button.tag{color:var(--mint)}
+details{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+summary,em{color:var(--gold);font-style:normal}
+p{margin:7px 0 10px;max-width:88ch}
+pre,code{font-family:ui-monospace,Menlo,monospace;font-size:12px;overflow-wrap:anywhere;white-space:pre-wrap;color:var(--mint)}
+article{max-width:1100px;margin:auto}
+article td:first-child{color:var(--paper)}
+article td:last-child{white-space:normal;min-width:210px}
+article .scroll{max-height:66vh;margin-top:12px}
+article .steps{border-left:2px solid var(--gold);padding:6px 14px;background:#112125}
+#explain,#verify{margin-bottom:12px}
+footer{padding:15px 0 24px}
+[hidden]{display:none!important}
+@media(max-width:960px){.grid{grid-template-columns:1fr}#detail{max-height:none}.scroll{max-height:44vh}#tabs button{display:block;text-align:center;padding:7px 2px}#tabs b{display:block;font-size:17px}#tabs{gap:5px}nav{margin-left:0}header{gap:8px}.pad{padding:17px}}
+@media(max-width:585px){header svg{width:38px;height:44px}#tabs button{font-size:12px}.tools label{width:100%}nav button{padding:6px 10px}#tabs b{font-size:16px}.tile{padding:6px}td,th{padding:8px 10px}}
+</style>
+<body>
+<header>
+<svg viewBox="0 0 54 61" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+ <path d="M4 6L27 2l23 4v24Q49 46 27 58Q5 46 4 30Z M9 10l18-3 18 3v20q-1 13-18 23Q10 43 9 30Z"/>
+ <path fill="currentColor" d="m27 12 3 13 11 2-11 3-3 15-3-15-11-3 11-2z"/><path d="m18 18 18 19m0-19L18 37"/>
+</svg>
+<div><div class="over">DOMINIONS VI　 /　6.40　·　ARM64</div><h1>原版数据图鉴</h1></div>
+<nav><button data-page="browse">查数据</button><button data-page="explain">存储结构</button><button data-page="verify">版本核对</button></nav>
+</header>
+<main>
+<section id="browse">
+<div id="tabs"></div>
+<div class="grid">
+<section class="panel">
+<div class="row tools"><input id="search" type="search" placeholder="搜索英文名称或编号，例如 #873" aria-label="搜索名称或编号"><select id="filters" aria-label="分类筛选"></select><label><input id="all" type="checkbox"> 含特殊槽位</label><button id="download">导出 CSV</button></div>
+<div class="scroll" id="list"><table id="result"></table></div>
+<div class="row pager"><span id="stat" class="muted"></span><div class="row"><button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button></div></div>
+</section>
+<aside id="detail" class="panel pad"></aside>
+</div>
+</section>
+<article id="explain" class="panel pad" hidden>
+<div class="over">01　 /　FILE LAYOUT</div>
+<h2>一条记录从哪里开始</h2>
+<p>本页从本机 Mac 版 <code>dom6_mac</code> 的 <code>__DATA,__data</code> 区域读取静态模板。每类记录按固定长度排列，表的第一个位置是 0 号，前 36 字节存名称，遇零结束。文件内同一名称可能出现多次，所以每张表至少用三个不同编号和名称反推共同起点，再检查表尾的 <code>end</code>。</p>
+<p class="steps">记录的文件偏移 = 表起点 + 编号 × 每条字节数。多字节数值按小端序读取。<br>例如单位 #873 的生命值从 <code>0x3694080 + 873 × 888 + 46</code> 开始，读取两个字节得到 10。</p>
+<div id="layout"></div>
+<p class="muted">主表总数包含 0 号、占位和调试记录，末尾标记不计入。魔法道表按行保存单位编号，不能用单位编号直接定位。文件偏移只对本次验证的版本有效。</p>
+<h3>从法术查到武器</h3>
+<div id="example"></div>
+<p>这条法术的效果码 10001 表示仪式且效果编号为 1，参数 4135 指向召唤单位。消耗字段 2000 折合 20 颗水宝石。数量码 505 需要结合效果与等级规则解释，不能读成固定召唤 505 只。</p>
+<h3>为什么要把装备分成三张表</h3>
+<p>单位的武器和护甲槽保存对应表的编号。魔法物品另有锻造要求、槽位、自带法术及属性，有时还引用武器或护甲。每张表都有自己的编号空间。例如魔法物品 #1 Fire Sword 指向武器 #76，而武器 #1 是 Spear。实际佩戴者、战斗中产生的增益和 Mod 修改都不在此处。</p>
+<h3>固定道、随机道和重复属性</h3>
+<p>固定魔法道的编号 0–9 依次为 F 火、A 气、W 水、E 土、S 星、D 死、N 自然、G 幻、B 血、H 神圣。随机道可用位掩码表示。#41 Arch Theurg 的两行 2944 对应 FAWS，原始值分别为 100、10。保留两行才能看出有两次记录。非标准代码保留原值。</p>
+<p>扩展属性使用编号和值，部分标志按位存储。法术和护甲把编号与数值放在两段数组中，需要按槽位配对。属性名称来自 6.37 字典或跨记录比对，仅作参考。主表与扩展表保留原值。</p>
+<h3>字段与偏移</h3><div id="schema"></div>
+</article>
+<article id="verify" class="panel pad" hidden>
+<div class="over">02　 /　VERIFICATION</div>
+<h2>本机程序和旧图鉴有哪些差异</h2>
+<p>Dom6Tester 的万物图鉴从 <code>library.sqlite3</code> 读取 Dom6 Inspector 6.37 数据，用单独的 <code>game.json</code> 校订部分单位和法术。本次重新从可执行文件读取五张主表，再用随附的 6.37 原表核对同一批可识别的字段，没有把旧值填回新表。</p>
+<div id="checks"></div>
+<h3>变动明细</h3><div id="diff"></div>
+<p>6.37 中的调试单位 #4135、#4136 在本机顺延到 #4136、#4137。#4135 Brine Bull 与 #1474 Summon Brine Bulls 为本机新增条目，没有旧版对应行。表中未列出的未知字节、扩展属性和未比较的字段，仍可能存在版本差异。</p>
+<h3>需要保留的疑点</h3>
+<p>单位 #942 Immortal 的第一件护甲引用 502，旧表也有相同值。当前护甲表只到 296。本页保留 502，暂不推断其指向。属性名旁的「推」表示同一编号在至少三条记录中有非零值，且整列与旧版唯一字段一致。相关性无法单独证明游戏语义。</p>
+<h3>复核信息</h3><div id="hash"></div>
+</article>
+</main>
+<footer>本机静态模板　·　默认隐藏 0 号、占位和调试槽位　·　点击记录查详情，绿色标签可跳转。数据来自 Illwinter 的 Dominions 6，参考 larzm42 / Dom6 Inspector 6.37。</footer>
+<script>
+"use strict";
+const [D,M]=/*TABLE_PAYLOAD*/;
+
+
+const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString("en-US"), hex=n=>"0x"+n.toString(16).toUpperCase();
+const esc=x=>String(x??"—").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+const names={units:"单位",items:"魔法物品",spells:"法术",weapons:"武器",armors:"护甲",unit_magic:"单位魔法道"};
+const columns={
+ units:{hp:"生命",size:"体型",prot:"天防",str:"力量",att:"攻击",def:"防御",fixed_paths:"固定道"},
+ items:{slot_name:"槽位",construction_level:"锻造码换算",requirements:"要求",weapon:"武器",armor:"护甲"},
+ spells:{school_name:"学派",researchlevel:"等级",requirements:"要求",gemcost:"宝石/血奴",fatiguecost:"疲劳"},
+ weapons:{effect_number:"效果",att:"攻击",def:"防御",len:"长度",nratt:"次数",ammo:"弹药"},
+ armors:{type:"类别",def:"防御",enc:"负重",zone1:"头部",zone2:"躯干",zone5:"盾",rcost:"资源"}};
+const stats={
+ units:{hp:"生命",size:"体型",prot:"天生防护",str:"力量",att:"攻击",def:"防御",prec:"精准",enc:"负重",mr:"魔抗",mor:"士气",ap:"行动点",mapmove:"地图移动"},
+ items:{slot_name:"槽位",requirements:"魔法道",construction_level:"锻造换算",sprite:"图帧"},
+ spells:{requirements:"魔法道",researchlevel:"研究等级",gemcost:"宝石/血奴",fatiguecost:"疲劳",precision:"精准",effects_count:"数量码",range_raw:"射程码",area_raw:"范围码"},
+ weapons:{att:"攻击",def:"防御",len:"长度",nratt:"攻击次数",ammo:"弹药",range_raw:"射程码",area_raw:"范围码",rcost:"资源"},
+ armors:{type:"类别码",def:"防御",enc:"负重",rcost:"资源",zone1:"头部",zone2:"躯干",zone3:"部位 3",zone4:"部位 4",zone5:"盾",zone6:"通用"}};
+const modes={zero:"0 号",placeholder:"占位名",debug:"调试",named:"具名"};
+const groups={items:"slot_name",spells:"school_name",armors:"type",weapons:"effect_number"};
+const tags=new Map(D.dictionary.map(r=>[r.kind+"/"+r.source+"/"+r.code,r]));
+const effects=new Map(D.effect_names.map(r=>[r.effect_number,r.reference_label]));
+const attrs=new Map();
+for(const a of D.attributes){let k=a.kind+"/"+a.id;if(!attrs.has(k))attrs.set(k,[]);attrs.get(k).push(a)}
+let kind="units", selected=1, page=0, sort="id", dir=1, list=[], historyRows=[];
+const size=40;
+function table(id,headers,body){
+ $(id).innerHTML='<div class="scroll"><table><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join("")+'</tr></thead><tbody>'+body.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+}
+function pageView(p){
+ for(const name of ["browse","explain","verify"])$(name).hidden=name!==p;
+ document.querySelectorAll("[data-page]").forEach(el=>el.setAttribute("aria-pressed",el.dataset.page===p));
+}
+function jump(k,i){
+ if(!i)return "";
+ const ref=D[k][i];
+ return ref?'<button class="tag" data-go="'+k+'" data-id="'+i+'">#'+i+" "+esc(ref.name)+'</button>':'<span class="tag">#'+i+' · 未解析</span>';
+}
+function annotation(source,code,value){
+ const label=tags.get(kind+"/"+source+"/"+code);
+ const tag=label?.reference_label, desc=tag?esc(tag)+(label.evidence==="match_637"?" · 推":" · 旧库"):"";
+ return '<span class="tag">'+(source==="bit"?"位 ":"#")+code+(value==null?"":" = "+esc(value))+(desc?"　"+desc:"")+"</span>";
+}
+function detail(){
+ const r=D[kind][selected],d=$("detail");
+ d.scrollTop=0;
+ if(!r){d.innerHTML='<p class="muted">没有符合条件的记录。可更改筛选或勾选「含特殊槽位」。</p>';return}
+ let h='<div class="row"><span class="over">'+names[kind]+'　#'+r.id+'</span><small>'+modes[r.status]+'</small>'+(historyRows.length?'<button class="push" id="back">← 返回</button>':"")+'</div><h2>'+esc(r.name)+'</h2><div class="muted">偏移 '+hex(r.file_offset)+'　·　记录长 '+M.layout[kind].stride+' 字节</div>';
+ h+='<div class="tiles">'+Object.entries(stats[kind]).map(([k,label])=>'<div class="tile"><small>'+label+'</small><b>'+esc(r[k]??"—")+'</b></div>').join("")+'</div>';
+ const add=(title,txt)=>{if(txt)h+='<h3>'+title+'</h3>'+txt},note=s=>'<p class="muted">'+esc(s)+'</p>';
+ if(kind==="units"){
+  if(r.fixed_paths||r.random_codes)add("魔法道",esc(r.fixed_paths||"无固定道")+ (r.random_codes?note("随机或特殊编码　"+r.random_codes):""));
+  add("默认武器",Array.from({length:7},(_,j)=>jump("weapons",r["wpn"+(j+1)])).join(""));
+  add("默认护甲",Array.from({length:4},(_,j)=>jump("armors",r["armor"+(j+1)])).join(""));
+  add("招募参数",note("基础码 "+r.basecost+"　资源修正 "+r.rcost+"　招募点原值 "+r.rpcost+"。显示模板原值，未计算面板价格。"));
+ }
+ if(kind==="items"){
+  add("关联武器",jump("weapons",r.weapon));add("关联护甲",jump("armors",r.armor));
+  for(const [title,v] of [["物品法术",r.itemspell],[r.battle_trigger==="auto"?"自动施法":"开战施法",r.battle_spell]]){
+   if(!v)continue;
+   const same=D.spells.filter(s=>s.name===v);
+   add(title,same.length===1?jump("spells",same[0].id):esc(v)+note("物品记录只提供名称，未唯一匹配。"));
+  }
+ }
+ if(kind==="spells" || kind==="weapons"){
+  add("效果 #"+r.effect_number,esc(effects.get(r.effect_number)||"名称未识别")+note("参数 "+r.raw_argument+"　·　效果标记 "+r.mask_raw));
+  if(kind==="spells"){
+   h+=note(r.school_name+"　·　"+(r.ritual?"仪式":"非仪式")+"　·　基础消耗码 "+r.cost_raw);
+   if(r.effect_number===1 && r.raw_argument>0 && D.units[r.raw_argument])add("召唤单位",jump("units",r.raw_argument));
+   add("后续法术",jump("spells",r.next_spell));
+  }else{
+   add("次级效果",jump("weapons",r.secondaryeffect));
+   add("无条件次级效果",jump("weapons",r.secondaryeffectalways));
+  }
+ }
+ const a=attrs.get(kind+"/"+r.id)||[];
+ add("扩展属性 · "+a.length,a.map(v=>annotation("attr",v.attribute,v.value)).join(""));
+ if(r.flags_hex){
+  let bits=BigInt(r.flags_hex),html="";
+  for(let j=0;bits;j++,bits>>=1n)if(bits&1n)html+=annotation("bit",j);
+  add("尾部标记",html);
+ }
+ const diff=D.differences.filter(v=>v.kind===kind&&v.id===r.id);
+ add("与 6.37 对照",diff.map(v=>note(v.field+"　"+v.reference+" → "+v.game)).join(""));
+ h+='<details><summary>查看全部字段</summary><pre>'+esc(JSON.stringify(r,null,2))+'</pre></details>';
+ d.innerHTML=h;
+}
+function render(center=false){
+ const cols={id:"编号",name:"名称",...columns[kind]};
+ const offset=page*size, sub=list.slice(offset,offset+size);
+ $("result").innerHTML="<thead><tr>"+Object.entries(cols).map(([k,v])=>'<th data-sort="'+k+'">'+v+(k===sort?(dir===1?" ↑":" ↓"):"")+'</th>').join("")+"</tr></thead><tbody>"+sub.map(r=>'<tr tabindex="0" data-row="'+r.id+'" class="'+(r.id===selected?"selected":"")+'">'+Object.keys(cols).map(k=>'<td>'+esc(k==="id"?"#"+r.id:r[k]===""?"—":r[k])+'</td>').join("")+"</tr>").join("")+"</tbody>";
+ const pages=Math.ceil(list.length/size);
+ $("prev").disabled=!page;$("next").disabled=page+1>=pages;$("download").disabled=!list.length;
+ $("page").textContent=(pages?page+1:0)+" / "+pages;
+ $("stat").textContent=fmt(list.length)+" 条匹配　·　全部 "+fmt(D[kind].length)+" 个槽位";
+ $("list").scrollTop=0;detail();
+ if(center){const row=$("result").querySelector(".selected");if(row)$("list").scrollTop=Math.max(0,row.offsetTop-$("list").clientHeight/2)}
+}
+function filter(id){
+ const q=$("search").value.trim().toLowerCase(), cat=$("filters").value, exact=/^#?\d+$/.test(q)?Number(q.replace("#","")):null;
+ list=D[kind].filter(r=>{
+  if(!$("all").checked && r.status!=="named" && exact===null)return false;
+  if(cat && (kind==="units"?(cat==="fixed"?!r.fixed_paths:!r.random_codes):String(r[groups[kind]])!==cat))return false;
+  return exact!==null?r.id===exact:r.name.toLowerCase().includes(q);
+ });
+ list.sort((a,b)=>dir*(typeof a[sort]==="number"?a[sort]-b[sort]:String(a[sort]).localeCompare(String(b[sort])))||a.id-b.id);
+ selected=id??list[0]?.id;
+ page=Math.max(0,Math.floor(list.findIndex(r=>r.id===selected)/size));
+ render(id!=null);
+}
+function change(k,id,state){
+ kind=k;sort=state?.sort||"id";dir=state?.dir||1;
+ $("tabs").innerHTML=Object.keys(columns).map(t=>'<button data-kind="'+t+'" aria-pressed="'+(kind===t)+'">'+names[t]+'<b>'+fmt(D[t].length)+'</b></button>').join("");
+ $("search").value=state?.q||"";$("all").checked=state?.all??(id!=null && D[kind][id]?.status!=="named");
+ let opts=kind==="units"?[["fixed","有固定道"],["random","有随机或特殊道"]]:
+ Array.from(new Set(D[kind].filter(r=>r.id).map(r=>r[groups[kind]]))).sort((a,b)=>typeof a==="number"?a-b:String(a).localeCompare(b)).map(v=>[v,kind==="weapons"?"效果 #"+v:kind==="armors"?"类别 "+v:v]);
+ $("filters").innerHTML='<option value="">全部分类</option>'+opts.map(([v,t])=>'<option value="'+esc(v)+'">'+esc(t)+'</option>').join("");
+ $("filters").value=state?.cat||"";
+ pageView("browse");filter(id);
+}
+document.addEventListener("click",e=>{
+ const btn=e.target.closest("button,th,tr");if(!btn)return;
+ const d=btn.dataset;
+ if(d.page){pageView(d.page);return}
+ if(d.kind){historyRows=[];change(d.kind);return}
+ if(d.go){
+  if(!$("browse").hidden)historyRows.push({kind,id:selected,sort,dir,all:$("all").checked,q:$("search").value,cat:$("filters").value});
+  change(d.go,+d.id);window.scrollTo(0,0);return
+ }
+ if(btn.id==="back"){const z=historyRows.pop();if(z)change(z.kind,z.id,z);return}
+ if(d.sort){dir=sort===d.sort?-dir:1;sort=d.sort;filter();return}
+ if(d.row!=null){selected=+d.row;$("result").querySelector(".selected")?.classList.remove("selected");btn.classList.add("selected");detail();
+  if(window.innerWidth<=960)$("detail").scrollIntoView({block:"start"});}
+});
+$("result").onkeydown=e=>{if(e.key==="Enter")e.target.closest("tr")?.click()};
+for(const id of ["search","all","filters"])$(id).addEventListener(id==="search"?"input":"change",()=>filter());
+function turn(n){page+=n;selected=list[page*size]?.id;render()}
+$("prev").onclick=()=>turn(-1);$("next").onclick=()=>turn(1);
+$("download").onclick=()=>{
+ const quote=x=>'"'+String(x??"").replaceAll('"','""')+'"';
+ const keys=Object.keys(D[kind][0]);
+ const body=[keys.join(","),...list.map(r=>keys.map(k=>quote(r[k])).join(","))].join("\r\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\uFEFF",body],{type:"text/csv;charset=utf-8"}));a.download="dom6_"+kind+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+table("layout",["数据表","文件起点","记录字节","槽位 / 行","表尾偏移"],Object.entries(M.layout).map(([k,r])=>[names[k],hex(r.offset),r.stride,fmt(r.count),hex(r.end)]));
+table("schema",["数据表","字段","相对偏移","解释"],D.field_guide.map(v=>Object.values(v)));
+table("checks",["数据表","名称命中","字段值比较","差异数"],Object.entries(M.verification).map(([k,r])=>[names[k],fmt(r.names),fmt(r.cells),r.disagreements]));
+table("diff",["数据表","编号","名称","字段","旧 6.37","本机 6.40"],D.differences.map(r=>[names[r.kind],r.id,r.name,r.field,r.reference,r.game]));
+$("example").innerHTML=jump("spells",1474)+" → "+jump("units",4135)+" → "+jump("weapons",830)+jump("weapons",831);
+$("hash").innerHTML='<p>程序 SHA-256　<code>'+M.sha256+'</code></p><p>Inspector 修订号　<code>'+M.reference.revision+'</code></p><p>已另核对 '+fmt(M.fixed_magic)+' 条固定魔法道、'+M.armor_zones+' 条护甲分区，两组均与旧库一致。对照的旧库来自本机 tester 随附的原始数据。</p>';
+change("units",1);
+</script>
+</body></html>

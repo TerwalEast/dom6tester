@@ -92,14 +92,15 @@ class MapUnitArtTests(unittest.TestCase):
         pack = (b"TCSF" + struct.pack(">H", 1) + bytes(6)
                 + struct.pack(">BB6xI", 4, 3, 28) + b"\xff"*4
                 + struct.pack(">HHHHH", 0, 3202, 1, 0xf800, 0xf81f))
-        frames = {221: (0, 142), 218: (10, 100), 17: (0, 100)}
-        with patch.object(map_art, "_sprite_source", return_value=()), \
-             patch.object(map_art, "_unit_library", return_value=(pack, frames)):
+        w, h, pixels = inspector_game.sprite_rgba(pack, 0, crop=False)
+        with patch.object(map_art.game_snapshot, "standing",
+                          return_value=[(221, w, h, 142, pixels), (218, 1, 1, 100, bytes(4))]) as poses:
             bundle = map_art.army_bundle(info, 0)
+            poses.assert_called_once_with({221, 218})
         end = 4 + struct.unpack_from("<I", bundle)[0]
         self.assertEqual(json.loads(bundle[4:end]), [[221, 4, 3, 142]])
         self.assertEqual(bundle[end:], inspector_game.sprite_rgba(pack, 0, crop=False)[2])
-        with patch.object(map_art, "_sprite_source", side_effect=OSError):
+        with patch.object(map_art.game_snapshot, "standing", side_effect=OSError):
             self.assertEqual(map_art.army_bundle(info, 0), struct.pack("<I", 2) + b"[]")
         with self.assertRaises(ValueError):
             map_art.army_bundle(info, -1)

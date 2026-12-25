@@ -189,7 +189,15 @@ const ScoutPanel = (() => {
     const list=element("ul");
     for (const row of units) {
       const item=element("li");
-      const label=row.remainder ? element("span",row.name) : Codex.unit(row.id,row.name);
+      // The regular scout builder may have provisionally resolved a name.
+      // Keep the original dispatch open to all homonyms until a formation
+      // supplies a specific type, e.g. Heavy Infantry #38 vs #39.
+      const nameOnly=!row.remainder && report.confirmed && (row.estimated || !report.confirmed.includes(row.id));
+      const label=row.remainder ? element("span",row.name) : Codex.unit(nameOnly ? null : row.id,row.name);
+      if (nameOnly) {
+        label.classList.add("scout-name-only");
+        label.setAttribute("aria-description","报告仅提供兵种名称，推演时可比对具体编号");
+      }
       const line=element("span"), fill=element("i");
       line.className="scout-track";
       line.setAttribute("aria-hidden","true");

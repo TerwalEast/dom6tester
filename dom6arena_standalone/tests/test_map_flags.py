@@ -40,8 +40,7 @@ class MapFlagTests(unittest.TestCase):
             flag_colors={"64": {"color": [0, 0, 255]}})
         flags = {i: ((255,)*6, []) for i in range(135)}
         layers = ([], [(0, 0xFFFF)], [])
-        with patch.object(map_art, "_sprite_source", return_value=()), \
-             patch.object(map_art, "_flag_library", return_value=(layers, flags)):
+        with patch.object(map_art, "_flag_library", return_value=(layers, flags)):
             data = map_art.flag_bundle(info, 0)
             end = 4 + struct.unpack_from("<I", data)[0]
             self.assertEqual(json.loads(data[4:end]), [[n, 128, 128] for n in (12, 64, 107)])
@@ -50,7 +49,7 @@ class MapFlagTests(unittest.TestCase):
             self.assertEqual(data[second:second+4], bytes([0, 0, 248, 255]))
             info["flag_colors"] = {}
             self.assertEqual(map_art.flag_bundle(info, 0)[second:second+4], bytes([248, 252, 248, 255]))
-        with patch.object(map_art, "_sprite_source", side_effect=OSError):
+        with patch.object(map_art, "_flag_library", side_effect=OSError):
             self.assertEqual(map_art.flag_bundle(info, 0), struct.pack("<I", 2)+b"[]")
         with self.assertRaises(ValueError):
             map_art.flag_bundle(info, -1)

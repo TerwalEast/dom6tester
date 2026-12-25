@@ -1,0 +1,14 @@
+#!/bin/zsh
+# Finder launches this entry point without opening a Terminal window.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export DOM6_WINDOWLESS=1
+root=${0:A:h:h:h:h}
+export DOM6_DESKTOP_PYTHON=${DOM6_DESKTOP_PYTHON:-python3}
+if ! (cd -- "$root" &&
+      "$DOM6_DESKTOP_PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 10))' &&
+      exec "$DOM6_DESKTOP_PYTHON" -B -X utf8 -m dom6arena "$@"); then
+  if [[ "$*" != *--no-browser* ]]; then
+    /usr/bin/osascript -e 'display alert "Dom6Tester 启动失败" message "请确认已安装 Python 3.10 或更新版本，并将 Dom6Tester.app 保留在测试机目录中。可运行 Launch-Dom6Tester.command 查看详细错误。" as critical giving up after 30'
+  fi
+  exit 1
+fi

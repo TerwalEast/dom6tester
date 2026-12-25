@@ -79,6 +79,23 @@ def name_at(buf, pos):
     return buf[pos:pos+36].split(b"\0")[0].decode("utf-8")
 
 
+def nation_records(game):
+    """Rows shared by flag colours and national starting sites."""
+    from . import gamedata
+
+    # Anchor on the unique savefile names, not repeated country names.
+    stride = 3000
+    anchors = {n: gamedata.nations()[n].file_name_base for n in (5, 6, 61, 88)}
+    base = locate(game, stride, anchors) - 79
+    for n in range(1, min(1024, (len(game) - base) // stride)):
+        pos = base + stride * n
+        if game[pos:pos+4] == b"end\0":
+            return
+        if game[pos]:
+            yield n, game[pos:pos+stride]
+    raise ValueError("未找到国家数据表的结尾")
+
+
 def description(buf, name):
     key = b"\0:" + name.encode() + b"\0"
     offset = buf.find(key)
@@ -176,7 +193,19 @@ def sprite_rgba(data, sprite_id, *, crop=True):
 
 def sprite_png(data, sprite_id):
     """Encode a sprite from the player's installed monster.trs."""
-    w, h, rgba = sprite_rgba(data, sprite_id)
+    return rgba_png(*sprite_rgba(data, sprite_id))
+
+
+def rgba_png(w, h, rgba, *, crop=False):
+    if crop:
+        alpha = rgba[3::4]
+        rows = [y for y in range(h) if any(alpha[y*w:(y+1)*w])]
+        cols = [x for x in range(w) if any(alpha[x::w])]
+        if not rows or not cols:
+            raise ValueError("图像为空")
+        rgba = b"".join(rgba[4*(y*w+cols[0]):4*(y*w+cols[-1]+1)]
+                        for y in range(rows[0], rows[-1]+1))
+        w, h = cols[-1]-cols[0]+1, rows[-1]-rows[0]+1
     rows = b"".join(b"\0" + rgba[i:i+w*4] for i in range(0, len(rgba), w*4))
     return (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", w,h,8,6,0,0,0)) +
             png_chunk(b"IDAT", zlib.compress(rows)) + png_chunk(b"IEND", b""))

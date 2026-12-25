@@ -22,6 +22,7 @@ from pathlib import Path
 from . import gamedata
 
 XOR = 0x4F
+TURN_MAGIC = b"\x01\x02\x04DOM"
 VALID_UNITS: set[int] = set(gamedata.units().keys())
 
 
@@ -478,9 +479,8 @@ def scout_commander_names(text: str) -> list[tuple[int, str]]:
     (the " who radiates power" half only for a god) and the same sentence
     without that half for an ordinary commander.  The personal name is
     everything left of the type name and can itself contain " the ", so the
-    split that leaves a real unit name on the right wins.  Only the type is
-    used for the copy; the name is reported to the log, because the arena's
-    pretender keeps its own design name.
+    split that leaves a real unit name on the right wins. Keep the personal
+    name for the leader even when the type is normally a soldier.
     """
     out: list[tuple[int, str]] = []
     for m in re.finditer(r"commanded by ([^.]+)\.", text):
@@ -576,16 +576,9 @@ def scout_army(raw: bytes, province_id: int) -> list[tuple[int, int | None]]:
 #
 #     "vcr_VCR" [u32 ver=4][u32 province][u32 defender][u32 attacker]
 #     [u32 cstlmode][u32 seed] ... [u32 province again at vcr+39] ...
-#     then a "BCD\x17\x19\x64" block of 8-, 10- or 12-byte entries,
-#     terminated by ff 2c:
-#         [u8 side][81][u16 unit_type][u8 count_lo][u8 count_hi][00 00][u16 ?]
-#         [u8 side][u8 unit_type][u8 count_lo][u8 count_hi][00 00 00 00]
-#         [u8 side][81][u16 unit_type][81][u16 count][00 00][u16 ?]  (12 bytes)
-# The last form only appears for large stacks (province 61: 582 Se'ir,
-# 226 Piconye Defenders); its count is a u16 at +5 and the record is two
-# bytes longer, so a fixed 10-byte step desynchronises the REST of the block
-# -- measured on province 61 that cut the attacker's start army from 1141
-# units to the first 387 and corrupted every later section.
+#     then a "BCD\x17\x19\x64" block, terminated by ff 2c. Each row has
+#     eight fields: side, unit type, soldiers, commanders, four statistics.
+#     A wide field takes three bytes (81 + u16), even in the trailing stats.
 #
 # The field names come from the writer's own debug string in the exe:
 #   "  createvcr to%d lnr%d (own %d/%d) def%d att%d cstlmode%d seed%d\n"
@@ -594,14 +587,32 @@ def scout_army(raw: bytes, province_id: int) -> list[tuple[int, int | None]]:
 #
 # side 0/1 = attacker's army, 2/3 = defender's army (0/2 = at battle
 # start, 1/3 = what is left at the end); 4/5 are unrelated to either army.
-# Counts: lo byte, except commander
-# entries which store a 1 in the hi byte instead (lo=0).  Battle casualties
+# A mercenary captain can have the same type as the troops in his squad.
+# For example, 00 81 96 00 0a 01 ... means ten Elephant Riders and their
+# commander, all type 150. Both tallies contribute to the army. Battle casualties
 # are absent from the unit record table (dead units are removed), so these
 # BCD blocks are the only place a wiped-out army (e.g. a relieving nation that
 # left no survivors) can be read from.
 # --------------------------------------------------------------------------
 VCR_MAGIC = b'vcr_VCR'
 BCD_HEAD = b'BCD\x17\x19\x64'
+
+
+def _bcd_row(raw: bytes, pos: int) -> tuple[int, int, int, int] | None:
+    """Read the seven fields after the side, returning the next row offset."""
+    fields = []
+    for _ in range(7):
+        if pos >= len(raw):
+            return None
+        value = raw[pos]
+        pos += 1
+        if value == 0x81:
+            if pos + 2 > len(raw):
+                return None
+            value, = struct.unpack_from('<H', raw, pos)
+            pos += 2
+        fields.append(value)
+    return fields[0], fields[1], fields[2], pos
 
 
 def battle_reports(raw: bytes, province: int | None) -> list[dict]:
@@ -640,47 +651,21 @@ def battle_reports(raw: bytes, province: int | None) -> list[dict]:
         last_side = -1
         while i + 8 <= len(raw) and raw[i:i + 2] != b'\xff\x2c':
             side = raw[i]
-            typ = count = None
-            step = 0
-            is_cmdr = False
-            if side <= 5:
-                if raw[i + 1] == 0x81:
-                    typ = struct.unpack_from('<H', raw, i + 2)[0]
-                    if typ in VALID_UNITS:
-                        if raw[i + 4] == 0x81:
-                            # Large stack: u16 count at +5 and the record is
-                            # two bytes longer (see the block layout above).
-                            count = struct.unpack_from('<H', raw, i + 5)[0]
-                            step = 12
-                        else:
-                            lo, hi = raw[i + 4], raw[i + 5]
-                            count, is_cmdr, step = lo or hi, lo == 0 and hi, 10
-                else:
-                    typ = raw[i + 1]
-                    if typ in VALID_UNITS:
-                        lo, hi = raw[i + 2], raw[i + 3]
-                        count, is_cmdr, step = lo or hi, lo == 0 and hi, 8
-            # The four army sections come in file order (0, 2, 1, 3 ...), so a
-            # smaller side after a larger one can only be a byte inside the
-            # previous record (the 8-byte form's zero tail matches such bytes).
-            if step and side >= last_side:
-                nation = nat_b if side in (0, 1) else nat_a
-                if count:
-                    # 0/2 = army at battle start, 1/3 = what is left at the
-                    # end; survivors are the side the "after battle" copy
-                    # reads.  4/5 are not either army's list.
-                    if side in (0, 1, 2, 3):
-                        table = start if side in (0, 2) else end
-                        table[nation][typ] = table[nation].get(typ, 0) + count
-                        if is_cmdr:
-                            cmdrs = (start_cmdrs if side in (0, 2)
-                                     else end_cmdrs)
-                            cmdrs[nation][typ] = (cmdrs[nation].get(typ, 0)
-                                                  + count)
-                last_side = side
-                i += step
-            else:
+            row = _bcd_row(raw, i + 1) if last_side <= side <= 5 else None
+            if row is None or row[0] not in VALID_UNITS:
                 i += 1
+                continue
+            typ, soldiers, commanders, i = row
+            last_side = side
+            count = soldiers + commanders
+            if side > 3 or not count:
+                continue
+            nation = nat_b if side in (0, 1) else nat_a
+            table, cmdrs = ((start, start_cmdrs) if side in (0, 2)
+                            else (end, end_cmdrs))
+            table[nation][typ] = table[nation].get(typ, 0) + count
+            if commanders:
+                cmdrs[nation][typ] = cmdrs[nation].get(typ, 0) + commanders
         out.append({'province': prov, 'defender': nat_a, 'attacker': nat_b,
                     'cstlmode': cstl, 'seed': seed, 'start': start,
                     'start_commanders': start_cmdrs, 'end': end,
@@ -693,28 +678,24 @@ def battle_reports(raw: bytes, province: int | None) -> list[dict]:
 # unit records: the armies a battle report is about are stored here, not in
 # the message block.  A .trn keeps one record per unit instance, stride 173:
 #     +4  u32 unit id (unique, the same unit is stored twice)
-#     +32 u32 per-type constant, 0xffffffff for commanders
+#     +32 u32 squad id, 0xffffffff for commanders and unassigned soldiers
 #     +36 u16 unit type
 #     +38 u16 current hit points
 #     +40 u16 province the unit is in now
-#     +42 u16 province the unit started the turn in (!= +40: it moved)
-#     +44 u16 squad id inside the province (not a count)
+#     +42 u16 starting province, or 0xfffe for a mercenary company
 #     +68 u16 nation that owns the unit (0 = independents)
 # --------------------------------------------------------------------------
 TRN_STRIDE = 173
+MERCENARY_ORIGIN = 0xfffe
+NATIONAL_ARMY = b"\x86\x22" + b"\xff" * 4
 REPLAY_ARMY = b"\x02\x01" + b"\xff" * 6
 
 
-def replay_unit_offsets(raw: bytes, start: int, stop: int) -> range | None:
-    """Locate a complete, aligned VCR unit vector, including cleared slots.
-
-    Unlike national records, the vector in a replay is packed. A byte scan
-    on its own finds spurious independent units wherever the owner bytes
-    happen to be zero, even within real records.
-    """
-    marker = raw.find(REPLAY_ARMY, start, stop)
+def _unit_vector(raw: bytes, start: int, stop: int, prefix: bytes) -> range | None:
+    """Find an aligned vector of unique unit IDs and its end marker."""
+    marker = raw.find(prefix, start, stop)
     while marker >= 0:
-        first = pos = marker + len(REPLAY_ARMY)
+        first = pos = marker + len(prefix)
         seen = set()
         while pos + 4 <= stop:
             uid, = struct.unpack_from("<I", raw, pos)
@@ -724,7 +705,25 @@ def replay_unit_offsets(raw: bytes, start: int, stop: int) -> range | None:
                 break
             seen.add(uid)
             pos += TRN_STRIDE
-        marker = raw.find(REPLAY_ARMY, marker + 1, stop)
+        marker = raw.find(prefix, marker + 1, stop)
+    return None
+
+
+def replay_unit_offsets(raw: bytes, start: int, stop: int) -> range | None:
+    """Locate a complete VCR unit vector, including cleared slots."""
+    return _unit_vector(raw, start, stop, REPLAY_ARMY)
+
+
+def national_unit_offsets(raw: bytes) -> range | None:
+    """A national turn and its orders use different prefixes for the same table."""
+    if len(raw) < 38 or not raw.startswith(TURN_MAGIC):
+        return None
+    kind, = struct.unpack_from("<I", raw, 18)
+    if kind == 0:  # .2h
+        return _unit_vector(raw, 38, len(raw), REPLAY_ARMY)
+    if kind == 1:  # .trn
+        first_replay = raw.find(VCR_MAGIC, 38)
+        return _unit_vector(raw, 38, len(raw) if first_replay < 0 else first_replay, NATIONAL_ARMY)
     return None
 
 # Province bound of the record scan below.  A .trn carries no map, so the ids
@@ -808,8 +807,19 @@ def _looks_like_record(raw: bytes, pos: int, maximum=None) -> bool:
     # No hp bound: damaged or high-hp units (222, 260) are real records, and
     # the type/province/origin checks already filter out false matches.
     limit = maximum if maximum is not None else _source_limit(raw)
-    return (typ in VALID_UNITS and hp > 0
-            and 1 <= here <= limit and 1 <= origin <= limit)
+    if typ not in VALID_UNITS or not hp or not 1 <= here <= limit:
+        return False
+    if origin != MERCENARY_ORIGIN:
+        return 1 <= origin <= limit
+    # The national table also lists companies on offer and companies hired
+    # by other nations, even outside our sight. Only the employer's own
+    # .trn / .2h can supply a live army from these records. Keep the marker
+    # on every rider, passenger and mount so the whole group travels together.
+    nation, = struct.unpack_from("<H", raw, pos + 68)
+    master, = struct.unpack_from("<i", raw, pos + 85)
+    return (nation > 2 and (master in (-1, -2) or 0 < master < 10_000_000)
+            and (not raw.startswith(TURN_MAGIC)
+                 or nation == struct.unpack_from("<I", raw, 26)[0]))
 
 
 def vcr_ranges(raw: bytes) -> list[tuple[int, int]]:
@@ -842,11 +852,19 @@ def current_unit_records(raw: bytes) -> list[dict]:
     :func:`unit_records` when the goal is the battle's start-of-battle
     composition: there the replay snapshots are the wanted records.
     """
-    ranges = vcr_ranges(raw)
-    if not ranges:
-        return unit_records(raw)
-    return [r for r in unit_records(raw)
-            if not any(lo <= r['pos'] < hi for lo, hi in ranges)]
+    offsets = national_unit_offsets(raw)
+    if offsets is not None:
+        # Record positions conventionally start four bytes before the UID.
+        return _records_at(raw, (p - 4 for p in offsets))
+    # On partial saves exclude replays before de-duplicating. A replay with
+    # the same UID must not hide a lone survivor in the current province.
+    def positions():
+        start = 0
+        for lo, hi in vcr_ranges(raw):
+            yield from range(start, lo - TRN_STRIDE + 1)
+            start = hi
+        yield from range(start, len(raw) - TRN_STRIDE + 1)
+    return _records_at(raw, positions())
 
 
 def unit_records(raw: bytes) -> list[dict]:
@@ -860,19 +878,20 @@ def unit_records(raw: bytes) -> list[dict]:
     misses real records that sit behind a shadow record; byte-step is
     slower but correct.
     """
+    return _records_at(raw, range(len(raw) - TRN_STRIDE + 1))
+
+
+def _records_at(raw, positions):
     candidates: dict[int, list[dict]] = {}
     alignments: Counter = Counter()
     limit = _source_limit(raw)
-    pos = 0
-    while pos < len(raw) - TRN_STRIDE:
+    for pos in positions:
         if not _looks_like_record(raw, pos, limit):
-            pos += 1
             continue
         nation = struct.unpack_from("<H", raw, pos + 68)[0]
         uid = struct.unpack_from("<I", raw, pos + 4)[0]
         if nation >= 65535 or nation == 2435 or not (1 <= uid < 10_000_000):
             # Shadow or garbage record — skip.
-            pos += 1
             continue
         candidates.setdefault(uid, []).append({
             "pos": pos,
@@ -884,7 +903,6 @@ def unit_records(raw: bytes) -> list[dict]:
             "nation": nation,
         })
         alignments[pos % TRN_STRIDE] += 1
-        pos += 1  # byte-step — don't jump stride, real records may be sparse
     # A false candidate can have the same uid as a real unit while pointing
     # into an unrelated block (nation 0 is common).  Keeping the first hit
     # then hides the real unit: Bananas uid 1558/1561 lost two Dai Bakemono.
@@ -954,16 +972,6 @@ def split_evenly(units: list[int]) -> list[tuple[int, int]]:
 # --------------------------------------------------------------------------
 # commander records inside a player .trn
 # --------------------------------------------------------------------------
-def _unit_type_map(raw: bytes, provinces: set[int] | None = None) -> dict[int, int]:
-    """unit id -> unit type for every unit record sitting in ``provinces``.
-
-    ``provinces=None`` maps every record in the file; used to locate the
-    pretender, which may stand outside the provinces being copied.
-    """
-    return {rec["uid"]: rec["type"] for rec in unit_records(raw)
-            if provinces is None or rec["province"] in provinces}
-
-
 def pretender_type(raw: bytes, god_name: str,
                    provinces: set[int] | None = None,
                    chassis: set[int] | None = None) -> int | None:
@@ -1029,40 +1037,3 @@ def pretender_type(raw: bytes, god_name: str,
         if provinces is None or rec['province'] in provinces:
             return rec['type']
     return None
-
-
-def commander_type_counts(raw: bytes, provinces: set[int]) -> dict[int, int]:
-    """Commander unit types found in ``provinces`` of a .trn, with counts.
-
-    A .trn stores mid-game unit records as: u32 id at +4, u16 type at +36,
-    province pair at +40/+42.  Commander records look like
-    ``[u32 comid][encoded name][0x4f][u32 unitid]``; a unit claimed by one is
-    a commander, everything else is a plain unit.  A unit *type* is therefore
-    not intrinsically a commander type — this answers "which types actually
-    led units in the source provinces" so an arena rebuild can re-arm them.
-    """
-    unit_type = _unit_type_map(raw, provinces)
-
-    counts: dict[int, int] = {}
-    seen_uids: set[int] = set()
-    for pos in range(len(raw) - 16):
-        q = pos + 4
-        name = []
-        while q < len(raw) and len(name) < 30:
-            c = raw[q] ^ XOR
-            q += 1
-            if c == 0:
-                break
-            if not 32 <= c < 127:
-                break
-            name.append(chr(c))
-        else:
-            continue
-        if len(name) < 3 or len(set(name)) < 2 or raw[q - 1] != XOR:
-            continue
-        uid = struct.unpack_from('<I', raw, q)[0] if q + 4 <= len(raw) else 0
-        typ = unit_type.get(uid)
-        if typ and uid not in seen_uids:
-            seen_uids.add(uid)
-            counts[typ] = counts.get(typ, 0) + 1
-    return counts

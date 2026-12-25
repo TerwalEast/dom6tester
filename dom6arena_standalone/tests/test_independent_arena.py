@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from dom6arena import battle_costs, battlelog, combat_journal, research, savecrc, trn_parse
-from dom6arena.arena import battle_reports, builder, commander_io
+from dom6arena.arena import army_writer, battle_reports, builder, commander_io, independent
 from dom6arena.jobs import recapture, trial
 
 
@@ -54,6 +54,22 @@ class IndependentArenaTests(unittest.TestCase):
     def result(self, log=HOST, roster=None):
         return trial.read_result(self.save, log, 61, 0, 3, {1}, 1,
                                  independents={2: 44} if roster is None else roster)
+
+    def test_muster_preserves_identity_guard_slots_and_total_across_two_leaders(self):
+        group = dict(row="G061.02", index=1, id=541, count=2, troops=[
+            dict(line=0, id=541, count=3), dict(line=2, id=541, count=5)])
+        pick = dict(kind="scout", province=3, nation=0, formation=dict(
+            version=1, base="G061.02", extra="none", groups=[group]))
+        units = independent.members(pick)
+        self.assertEqual([u.kind for u in units], [541] * 10)
+        self.assertEqual([(i, u.name, u.gear) for i, u in enumerate(units) if u.leader is None],
+                         [(0, "Villvacke", (42, 233, 316)), (6, "Villvacke", (42, 233, 316))])
+        self.assertEqual([(u.leader, u.slot) for u in units if u.leader is not None],
+                         [(0, 0)] * 2 + [(0, 1)] * 3 + [(6, 0)] + [(6, 1)] * 2)
+        for changed in (dict(count=11), dict(count=-1), dict(id=0), dict(id=518)):
+            group["troops"][0] = {**dict(line=0, id=541, count=3), **changed}
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                independent.members(pick)
 
     def test_neutral_view_checked_against_log_and_exact_roster(self):
         row = self.result()
@@ -103,6 +119,27 @@ class IndependentArenaTests(unittest.TestCase):
         snaps = battle_reports.scan_vcr_snapshots(raw, report["vcr"], report["bcd"], 0)
         self.assertEqual({i: s["type"] for i, s in snaps.items()}, {2: 44})
         self.assertEqual(set(battle_costs.starting_army(raw, report)), {1, 2})
+
+    def test_surplus_slots_are_free_before_hosting(self):
+        stride = trn_parse.TRN_STRIDE
+        claimed = slot(1, 61, 43)
+        raw = bytearray(claimed + slot(2, 0, 0) + slot(3, 0xFFFF, 44))
+        for off in (stride, stride * 2):
+            struct.pack_into("<i", raw, off + 66, -1)
+        cleared = army_writer.clear_independents(raw, 0, stride, 3, {61, 50})
+        self.assertEqual(cleared, [stride, stride * 2])
+        self.assertEqual(raw[:stride], claimed)
+        for uid, off in enumerate(cleared, 2):
+            self.assertEqual(struct.unpack_from("<I", raw, off)[0], uid)
+            self.assertEqual(struct.unpack_from("<4H", raw, off + 32), (0, 0, 0xFFFF, 0xFFFF))
+            self.assertEqual(struct.unpack_from("<Hi", raw, off + 64), (0xFFFF, 0))
+
+    def test_live_no_one_cannot_pass_roster_validation(self):
+        raw = bytearray(turn(61))
+        struct.pack_into("<i", raw, raw.index(slot(3, 0, 0)) + 66, -1)
+        (self.save / "national.trn").write_bytes(savecrc.fix(raw))
+        with self.assertRaisesRegex(ValueError, "no one"):
+            self.result()
 
     def test_custom_pretender_uses_orders_then_original_turn(self):
         name = "STAR IN THE NIGHT"

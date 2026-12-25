@@ -8,6 +8,53 @@ function endpoint(action, args = null) {
   return url.href;
 }
 
+// Closing or navigating away releases the stream. Switching to another tab
+// leaves it connected even if the browser throttles JavaScript timers.
+function watchDesktop(onQuit) {
+  const name = "dom6tester:" + location.pathname;
+  let stream, peers, lock;
+  function listen() {
+    stream = new EventSource(endpoint("window"));
+    stream.addEventListener("quit", onQuit);
+  }
+  function connect() {
+    if (stream || lock || !window.EventSource) return;
+    if (!navigator.locks || !window.BroadcastChannel) return listen();
+    // One stream per browser, so duplicate tabs don't exhaust HTTP/1 sockets.
+    // When the owner leaves, the next tab in the lock queue takes over.
+    peers = new BroadcastChannel(name);
+    peers.onmessage = event => {
+      if (event.data !== "quit") return;
+      disconnect();
+      onQuit();
+    };
+    lock = new AbortController();
+    const {signal} = lock;
+    navigator.locks.request(name, {signal}, () => {
+      if (signal.aborted) return;
+      listen();
+      return new Promise(release => signal.addEventListener("abort", release, {once:true}));
+    }).catch(() => {
+      if (!signal.aborted) listen();
+    });
+  }
+  function disconnect() {
+    stream?.close();
+    peers?.close();
+    lock?.abort();
+    stream = peers = lock = null;
+  }
+  window.addEventListener("pagehide", disconnect);
+  window.addEventListener("pageshow", connect);
+  connect();
+  return () => {
+    window.removeEventListener("pagehide", disconnect);
+    window.removeEventListener("pageshow", connect);
+    peers?.postMessage("quit");
+    disconnect();
+  };
+}
+
 async function api(action, args = null, body = null, onProgress = null) {
   const response = await fetch(endpoint(action, args), body === null ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
